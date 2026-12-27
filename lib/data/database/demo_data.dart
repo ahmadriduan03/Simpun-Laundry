@@ -203,7 +203,7 @@ class DemoData {
         } else if (daysAgo >= 1) {
           status = ['process', 'ready', 'process'][rnd.nextInt(3)];
         } else {
-          status = rnd.nextBool() ? 'pending' : 'process';
+          status = (n == 39 || rnd.nextBool()) ? 'pending' : 'process';
         }
 
         // Pembayaran: selesai = lunas; lainnya lunas / DP / belum
