@@ -1153,8 +1153,8 @@ class _OrderItemEntry {
 
   _OrderItemEntry({
     required this.service,
-    this.quantity = 1,
-  }) : subtotal = service.price;
+  })  : quantity = 1,
+        subtotal = service.price;
 
   void updateSubtotal() {
     subtotal = (service.price * quantity).round();
