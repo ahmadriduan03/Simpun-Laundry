@@ -1,0 +1,412 @@
+import 'package:sqflite/sqflite.dart';
+import 'package:path/path.dart';
+import 'package:flutter_laundry_offline_app/core/constants/app_constants.dart';
+import 'package:flutter_laundry_offline_app/core/utils/password_helper.dart';
+
+class DatabaseHelper {
+  static final DatabaseHelper instance = DatabaseHelper._init();
+  static Database? _database;
+  static Future<Database>? _opening;
+
+  /// Nama file database. Test mengganti nilai ini supaya tiap file test
+  /// memakai database sendiri.
+  static String databaseName = AppConstants.databaseName;
+
+  DatabaseHelper._init();
+
+  Future<Database> get database async {
+    if (_database != null) return _database!;
+    // Cegah dua pemanggil membuka database bersamaan (onCreate jalan dua kali).
+    _opening ??= _initDB(databaseName);
+    try {
+      _database = await _opening!;
+    } finally {
+      _opening = null;
+    }
+    return _database!;
+  }
+
+  /// Path lengkap file database yang dipakai.
+  Future<String> get databasePath async =>
+      join(await getDatabasesPath(), databaseName);
+
+  Future<Database> _initDB(String filePath) async {
+    final dbPath = await getDatabasesPath();
+    final path = join(dbPath, filePath);
+
+    return await openDatabase(
+      path,
+      version: AppConstants.databaseVersion,
+      onCreate: _createDB,
+      onUpgrade: _upgradeDB,
+      onConfigure: _configureDB,
+    );
+  }
+
+  Future<void> _configureDB(Database db) async {
+    // Enable foreign keys
+    await db.execute('PRAGMA foreign_keys = ON');
+  }
+
+  Future<void> _createDB(Database db, int version) async {
+    // Create Users table
+    await db.execute('''
+      CREATE TABLE users (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        username TEXT UNIQUE NOT NULL,
+        password_hash TEXT NOT NULL,
+        name TEXT NOT NULL,
+        role TEXT NOT NULL,
+        is_active INTEGER DEFAULT 1,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+      )
+    ''');
+
+    // Create Customers table
+    await db.execute('''
+      CREATE TABLE customers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        phone TEXT UNIQUE,
+        address TEXT,
+        notes TEXT,
+        total_orders INTEGER DEFAULT 0,
+        total_spent INTEGER DEFAULT 0,
+        deposit_balance INTEGER DEFAULT 0,
+        quota_kg REAL DEFAULT 0,
+        loyalty_points INTEGER DEFAULT 0,
+        preferences TEXT,
+        last_order_date TEXT,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+      )
+    ''');
+
+    // Create Services table
+    await db.execute('''
+      CREATE TABLE services (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        unit TEXT NOT NULL,
+        price INTEGER NOT NULL,
+        duration_days INTEGER DEFAULT 3,
+        is_active INTEGER DEFAULT 1,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+      )
+    ''');
+
+    // Create Orders table
+    await db.execute('''
+      CREATE TABLE orders (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        invoice_no TEXT UNIQUE NOT NULL,
+        customer_id INTEGER,
+        customer_name TEXT NOT NULL,
+        customer_phone TEXT,
+        order_date TEXT NOT NULL,
+        due_date TEXT,
+        status TEXT NOT NULL,
+        total_items INTEGER DEFAULT 0,
+        total_weight REAL DEFAULT 0,
+        total_price INTEGER NOT NULL,
+        discount INTEGER DEFAULT 0,
+        delivery_fee INTEGER DEFAULT 0,
+        is_delivery INTEGER DEFAULT 0,
+        pickup_address TEXT,
+        courier_name TEXT,
+        rack_location TEXT,
+        paid INTEGER DEFAULT 0,
+        notes TEXT,
+        created_by INTEGER,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE SET NULL,
+        FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+      )
+    ''');
+
+    // Create Order Items table
+    await db.execute('''
+      CREATE TABLE order_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        order_id INTEGER NOT NULL,
+        service_id INTEGER,
+        service_name TEXT NOT NULL,
+        quantity REAL NOT NULL,
+        unit TEXT NOT NULL,
+        price_per_unit INTEGER NOT NULL,
+        subtotal INTEGER NOT NULL,
+        FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
+        FOREIGN KEY (service_id) REFERENCES services(id) ON DELETE SET NULL
+      )
+    ''');
+
+    // Create Payments table
+    await db.execute('''
+      CREATE TABLE payments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        order_id INTEGER NOT NULL,
+        amount INTEGER NOT NULL,
+        change INTEGER DEFAULT 0,
+        payment_date TEXT NOT NULL,
+        payment_method TEXT NOT NULL,
+        notes TEXT,
+        received_by INTEGER,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
+        FOREIGN KEY (received_by) REFERENCES users(id) ON DELETE SET NULL
+      )
+    ''');
+
+    // Create App Settings table
+    await db.execute('''
+      CREATE TABLE app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      )
+    ''');
+
+    // Create Phase A v4 tables
+    await _createV4Tables(db);
+
+    // Create indexes
+    await _createIndexes(db);
+
+    // Seed default data
+    await _seedData(db);
+  }
+
+  Future<void> _createV4Tables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS deposit_transactions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        customer_id INTEGER NOT NULL,
+        type TEXT NOT NULL,
+        amount INTEGER DEFAULT 0,
+        quota_kg REAL DEFAULT 0,
+        order_id INTEGER,
+        notes TEXT,
+        created_by INTEGER,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE CASCADE,
+        FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE SET NULL,
+        FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS expenses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        category TEXT NOT NULL,
+        description TEXT NOT NULL,
+        amount INTEGER NOT NULL,
+        expense_date TEXT NOT NULL,
+        notes TEXT,
+        created_by INTEGER,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS inventory_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        unit TEXT NOT NULL,
+        stock REAL DEFAULT 0,
+        min_stock REAL DEFAULT 0,
+        cost_per_unit INTEGER DEFAULT 0,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS inventory_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        item_id INTEGER NOT NULL,
+        change_amount REAL NOT NULL,
+        type TEXT NOT NULL,
+        notes TEXT,
+        created_by INTEGER,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (item_id) REFERENCES inventory_items(id) ON DELETE CASCADE,
+        FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS audit_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER,
+        username TEXT,
+        action TEXT NOT NULL,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT,
+        details TEXT,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+      )
+    ''');
+
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_deposit_customer ON deposit_transactions(customer_id)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(expense_date)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_inventory_logs_item ON inventory_logs(item_id)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at)');
+  }
+
+  Future<void> _seedDefaultInventory(Database db) async {
+    final countResult = await db.rawQuery('SELECT COUNT(*) as count FROM inventory_items');
+    final count = (countResult.first['count'] as int?) ?? 0;
+    if (count > 0) return;
+
+    final defaults = [
+      {'name': 'Deterjen Cair', 'unit': 'liter', 'stock': 10.0, 'min_stock': 2.0, 'cost_per_unit': 18000},
+      {'name': 'Pewangi / Parfum', 'unit': 'liter', 'stock': 5.0, 'min_stock': 1.0, 'cost_per_unit': 35000},
+      {'name': 'Pelembut Pakaian', 'unit': 'liter', 'stock': 5.0, 'min_stock': 1.0, 'cost_per_unit': 20000},
+      {'name': 'Plastik Packing', 'unit': 'pack', 'stock': 10.0, 'min_stock': 2.0, 'cost_per_unit': 12000},
+    ];
+
+    for (final item in defaults) {
+      await db.insert('inventory_items', item);
+    }
+  }
+
+  Future<void> _createIndexes(Database db) async {
+    // Users indexes
+    await db.execute('CREATE INDEX idx_users_username ON users(username)');
+    await db.execute('CREATE INDEX idx_users_role ON users(role)');
+
+    // Customers indexes
+    await db.execute('CREATE INDEX idx_customers_phone ON customers(phone)');
+    await db.execute('CREATE INDEX idx_customers_name ON customers(name)');
+
+    // Orders indexes
+    await db.execute('CREATE INDEX idx_orders_status ON orders(status)');
+    await db.execute('CREATE INDEX idx_orders_date ON orders(order_date)');
+    await db.execute('CREATE INDEX idx_orders_invoice ON orders(invoice_no)');
+    await db.execute('CREATE INDEX idx_orders_customer ON orders(customer_id)');
+
+    // Order Items indexes
+    await db.execute('CREATE INDEX idx_order_items_order ON order_items(order_id)');
+
+    // Payments indexes
+    await db.execute('CREATE INDEX idx_payments_order ON payments(order_id)');
+    await db.execute('CREATE INDEX idx_payments_date ON payments(payment_date)');
+  }
+
+  Future<void> _seedData(Database db) async {
+    // Seed default owner
+    final passwordHash = PasswordHelper.hashPassword(AppConstants.defaultOwnerPassword);
+    await db.insert('users', {
+      'username': AppConstants.defaultOwnerUsername,
+      'password_hash': passwordHash,
+      'name': AppConstants.defaultOwnerName,
+      'role': 'owner',
+      'is_active': 1,
+    });
+
+    // Seed default services
+    final services = [
+      {'name': 'Cuci Kering', 'unit': 'kg', 'price': 8000, 'duration_days': 3},
+      {'name': 'Cuci Setrika', 'unit': 'kg', 'price': 10000, 'duration_days': 3},
+      {'name': 'Setrika Saja', 'unit': 'kg', 'price': 5000, 'duration_days': 2},
+      {'name': 'Cuci Bed Cover', 'unit': 'pcs', 'price': 25000, 'duration_days': 4},
+      {'name': 'Cuci Karpet', 'unit': 'pcs', 'price': 35000, 'duration_days': 5},
+      {'name': 'Cuci Boneka', 'unit': 'pcs', 'price': 15000, 'duration_days': 3},
+    ];
+
+    for (final service in services) {
+      await db.insert('services', {
+        ...service,
+        'is_active': 1,
+      });
+    }
+
+    // Seed default settings
+    final settings = {
+      AppConstants.keyLaundryName: AppConstants.defaultLaundryName,
+      AppConstants.keyLaundryAddress: AppConstants.defaultLaundryAddress,
+      AppConstants.keyLaundryPhone: AppConstants.defaultLaundryPhone,
+      AppConstants.keyInvoicePrefix: AppConstants.defaultInvoicePrefix,
+      AppConstants.keyPrinterAddress: '',
+      AppConstants.keyLastInvoiceDate: '',
+      AppConstants.keyLastInvoiceNumber: '0',
+      AppConstants.keyQrisPayload: '',
+    };
+
+    for (final entry in settings.entries) {
+      await db.insert('app_settings', {
+        'key': entry.key,
+        'value': entry.value,
+      });
+    }
+
+    await _seedDefaultInventory(db);
+  }
+
+  /// Migrasi hanya MENAMBAH kolom; data lama tidak pernah dihapus.
+  /// Setiap langkah dicek dulu supaya aman bila dijalankan ulang.
+  Future<void> _upgradeDB(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      // Add change column to payments table
+      await _addColumnIfMissing(db, 'payments', 'change', 'INTEGER DEFAULT 0');
+    }
+    if (oldVersion < 3) {
+      // Diskon per order (rupiah) - versi resmi Des 2026
+      await _addColumnIfMissing(db, 'orders', 'discount', 'INTEGER DEFAULT 0');
+    }
+    if (oldVersion < 4) {
+      // Customers v4 columns (deposit, kuota kg, loyalitas, preferensi)
+      await _addColumnIfMissing(db, 'customers', 'deposit_balance', 'INTEGER DEFAULT 0');
+      await _addColumnIfMissing(db, 'customers', 'quota_kg', 'REAL DEFAULT 0');
+      await _addColumnIfMissing(db, 'customers', 'loyalty_points', 'INTEGER DEFAULT 0');
+      await _addColumnIfMissing(db, 'customers', 'preferences', 'TEXT');
+
+      // Orders v4 columns (antar-jemput & nomor rak)
+      await _addColumnIfMissing(db, 'orders', 'delivery_fee', 'INTEGER DEFAULT 0');
+      await _addColumnIfMissing(db, 'orders', 'is_delivery', 'INTEGER DEFAULT 0');
+      await _addColumnIfMissing(db, 'orders', 'pickup_address', 'TEXT');
+      await _addColumnIfMissing(db, 'orders', 'courier_name', 'TEXT');
+      await _addColumnIfMissing(db, 'orders', 'rack_location', 'TEXT');
+
+      // New v4 tables & defaults
+      await _createV4Tables(db);
+      await _seedDefaultInventory(db);
+      await db.rawInsert(
+        'INSERT OR IGNORE INTO app_settings (key, value) VALUES (?, ?)',
+        [AppConstants.keyQrisPayload, ''],
+      );
+    }
+  }
+
+  Future<void> _addColumnIfMissing(
+    Database db,
+    String table,
+    String column,
+    String definition,
+  ) async {
+    final info = await db.rawQuery('PRAGMA table_info($table)');
+    final exists = info.any((c) => c['name'] == column);
+    if (!exists) {
+      await db.execute('ALTER TABLE $table ADD COLUMN "$column" $definition');
+    }
+  }
+
+  // Utility methods
+  Future<void> close() async {
+    final db = _database;
+    _database = null;
+    if (db != null && db.isOpen) await db.close();
+  }
+
+  Future<void> deleteDatabase() async {
+    await close();
+    await databaseFactory.deleteDatabase(await databasePath);
+  }
+
+  Future<void> resetDatabase() async {
+    await deleteDatabase();
+    await database; // This will recreate the database
+  }
+}
