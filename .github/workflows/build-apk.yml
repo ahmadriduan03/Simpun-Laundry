@@ -52,7 +52,7 @@ jobs:
 
       - name: Run tests
         if: ${{ inputs.run_analyze }}
-        run: flutter test
+        run: flutter test -r expanded
 
       - name: Build APK (Universal)
         if: ${{ !inputs.split_per_abi }}
