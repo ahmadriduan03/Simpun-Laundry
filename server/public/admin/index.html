@@ -406,8 +406,8 @@
         { label: 'Nov 2026', amount: 890000 },
         { label: 'Des 2026', amount: 979000 }
       ],
-      gateway: { provider: 'doit', mode: 'sandbox', serverKey: 'doit-api-key-••••••••', clientKey: 'doit-merchant-••••••••', bankInfo: 'BCA 1234567890 a.n. Simpun Laundry' },
-      smtp: { host: 'smtp-relay.brevo.com', port: '587', sender: 'noreply@simpunlaundry.id', password: '••••••••••••', template: 'Halo {nama_owner},\n\nTerima kasih telah berlangganan paket {paket} Simpun Laundry.\nStatus: {status}\nBerlaku sampai: {expired_date}\n\nSalam,\nTim Simpun Laundry' }
+      gateway: { provider: 'doit', mode: 'sandbox', baseUrl: 'https://pay.doit.id', apiKey: 'pb_test_••••••••', webhookSecret: 'whsec_••••••••', bankInfo: 'BCA 1234567890 a.n. Simpun Laundry' },
+      email: { baseUrl: 'https://api.brevo.com/v3', apiKey: 'xkeysib-••••••••••••', senderEmail: 'noreply@simpunlaundry.id', senderName: 'Simpun Laundry', template: 'Halo {nama_owner},\n\nTerima kasih telah berlangganan paket {paket} Simpun Laundry.\nStatus: {status}\nBerlaku sampai: {expired_date}\n\nSalam,\nTim Simpun Laundry' }
     };
 
     const TITLES = {
@@ -630,33 +630,40 @@
                 <option value="production" ${g.mode === 'production' ? 'selected' : ''}>Production (Live)</option>
               </select>
             </div>
-            <div class="field"><label>API Key doit.id (Terenkripsi di Server)</label><input id="gwServerKey" value="${g.serverKey}" /></div>
-            <div class="field"><label>Merchant ID doit.id</label><input id="gwClientKey" value="${g.clientKey}" /></div>
+            <div class="field"><label>Base URL doit.id</label><input id="gwBaseUrl" value="${g.baseUrl}" /></div>
+            <div class="field"><label>API Key (pb_test_ / pb_live_)</label><input id="gwApiKey" type="password" value="${g.apiKey}" /></div>
+            <div class="field"><label>Webhook Signing Secret (PayBridge-Signature)</label><input id="gwWebhookSecret" type="password" value="${g.webhookSecret}" /></div>
+            <div class="field"><label>Info Rekening Transfer Manual</label><input id="gwBank" value="${g.bankInfo}" /></div>
           </div>
-          <div class="field"><label>Info Rekening Transfer Manual</label><input id="gwBank" value="${g.bankInfo}" /></div>
+          <p style="font-size:12px;color:var(--muted);margin-bottom:12px;">
+            Endpoint: <code>POST /v1/payments</code> (header <code>Authorization: Bearer</code> &amp; <code>Idempotency-Key</code>). Webhook memverifikasi header <code>PayBridge-Signature</code> (HMAC-SHA256) untuk event <code>payment.paid</code> &amp; <code>payment.expired</code>.
+          </p>
           <button class="btn btn-primary" onclick="saveGateway()">Simpan Pengaturan Gateway</button>
         </div>
       `;
     }
 
     function renderEmail() {
-      const s = STATE.smtp;
+      const s = STATE.email;
       return `
         <div class="card">
-          <div class="card-title">Konfigurasi Brevo (SMTP / Email Notifikasi)</div>
+          <div class="card-title">Konfigurasi Brevo API (Email Transaksional)</div>
           <div class="form-grid">
-            <div class="field"><label>SMTP Host (Brevo)</label><input id="smtpHost" value="${s.host}" /></div>
-            <div class="field"><label>SMTP Port</label><input id="smtpPort" value="${s.port}" /></div>
-            <div class="field"><label>Email Pengirim Terverifikasi</label><input id="smtpSender" value="${s.sender}" /></div>
-            <div class="field"><label>SMTP Key Brevo</label><input id="smtpPass" type="password" value="${s.password}" /></div>
+            <div class="field"><label>Base URL Brevo API</label><input id="emailBaseUrl" value="${s.baseUrl}" /></div>
+            <div class="field"><label>API Key Brevo (header api-key)</label><input id="emailApiKey" type="password" value="${s.apiKey}" /></div>
+            <div class="field"><label>Email Pengirim Terverifikasi</label><input id="emailSender" value="${s.senderEmail}" /></div>
+            <div class="field"><label>Nama Pengirim</label><input id="emailSenderName" value="${s.senderName}" /></div>
           </div>
+          <p style="font-size:12px;color:var(--muted);margin-bottom:12px;">
+            Endpoint kirim: <code>POST /v3/smtp/email</code> dengan header <code>api-key</code> (terenkripsi di server).
+          </p>
           <div class="field">
             <label>Template Email Aktivasi / Perpanjangan</label>
-            <textarea id="smtpTemplate">${s.template}</textarea>
+            <textarea id="emailTemplate">${s.template}</textarea>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="btn btn-primary" onclick="saveSmtp()">Simpan Konfigurasi</button>
-            <button class="btn" onclick="showToast('Email uji coba disimulasikan terkirim ke ' + document.getElementById('smtpSender').value)">Kirim Test Email</button>
+            <button class="btn btn-primary" onclick="saveEmail()">Simpan Konfigurasi</button>
+            <button class="btn" onclick="showToast('Simulasi kirim email via Brevo API ke ' + document.getElementById('emailSender').value)">Kirim Test Email</button>
           </div>
         </div>
       `;
@@ -701,16 +708,17 @@
     function saveGateway() {
       STATE.gateway.provider = document.getElementById('gwProvider').value;
       STATE.gateway.mode = document.getElementById('gwMode').value;
+      STATE.gateway.baseUrl = document.getElementById('gwBaseUrl').value;
       STATE.gateway.bankInfo = document.getElementById('gwBank').value;
-      showToast('Pengaturan Payment Gateway disimpan');
+      showToast('Pengaturan doit.id disimpan');
     }
 
-    function saveSmtp() {
-      STATE.smtp.host = document.getElementById('smtpHost').value;
-      STATE.smtp.port = document.getElementById('smtpPort').value;
-      STATE.smtp.sender = document.getElementById('smtpSender').value;
-      STATE.smtp.template = document.getElementById('smtpTemplate').value;
-      showToast('Konfigurasi Email Notifikasi disimpan');
+    function saveEmail() {
+      STATE.email.baseUrl = document.getElementById('emailBaseUrl').value;
+      STATE.email.senderEmail = document.getElementById('emailSender').value;
+      STATE.email.senderName = document.getElementById('emailSenderName').value;
+      STATE.email.template = document.getElementById('emailTemplate').value;
+      showToast('Konfigurasi Brevo API disimpan');
     }
 
     function render() {

@@ -262,8 +262,16 @@ Khusus untuk **`super_admin`** (pemilik platform Simpun Laundry) mengelola selur
 - **Mengatur Harga Paket (`plans`):** atur nama paket (`Free`, `Pro`, dsb.), harga bulanan/tahunan, batas `max_outlets`, dan daftar fitur aktif.
 - **Daftar Pembelian (`subscription_orders`):** riwayat seluruh transaksi langganan (`pending` / `paid` / `expired` / konfirmasi manual) + pencarian & filter.
 - **Rincian Pendapatan:** grafik & total pendapatan langganan harian/bulanan/tahunan serta ringkasan per paket.
-- **Pengaturan Payment Gateway (`platform_settings`):** integrasi **doit.id** (dengan opsi fallback transfer manual), mode *sandbox/production*, API key, Merchant ID, dan webhook URL *(disimpan terenkripsi di server, jangan pernah dikirim balik ke frontend dalam teks polos)*.
-- **Email Notifikasi (`platform_settings`):** menggunakan **Brevo** (`smtp-relay.brevo.com`, port `587`, email pengirim terverifikasi, SMTP Key terenkripsi) & template email selamat datang, tagihan, bukti lunas, dan pengingat perpanjangan.
+- **Pengaturan Payment Gateway (`platform_settings`):** integrasi **doit.id** (`https://doit.id/docs/`, fallback transfer manual):
+  - **Base URL:** `https://pay.doit.id`
+  - **Auth:** `Authorization: Bearer pb_test_xxx` (sandbox) / `pb_live_xxx` (live)
+  - **Buat Tagihan:** `POST /v1/payments` dengan header `Idempotency-Key` dan body `{ amount, rail, reference }` (mis. `qris` atau VA)
+  - **Webhook:** menerima event `payment.paid` & `payment.expired`, wajib memverifikasi header **`PayBridge-Signature: t=...,v1=...`** (`v1 = HMAC-SHA256(signing_secret, t + "." + rawBody)` dengan perbandingan *constant-time*) serta *idempotent* terhadap webhook ganda.
+  - Semua secret (`api_key`, `signing_secret`) disimpan terenkripsi di server dan tidak pernah dikirim balik ke frontend dalam teks polos.
+- **Email Notifikasi (`platform_settings`):** menggunakan **Brevo HTTP API** (bukan SMTP):
+  - **Base URL:** `https://api.brevo.com/v3`
+  - **Endpoint:** `POST /v3/smtp/email` dengan header `api-key: <BREVO_API_KEY>` (terenkripsi di server)
+  - Menyimpan `sender_email`, `sender_name`, serta template email selamat datang, tagihan, bukti lunas, dan pengingat perpanjangan.
 
 ---
 
