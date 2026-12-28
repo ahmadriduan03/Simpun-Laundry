@@ -1,12 +1,13 @@
-# Rencana Pengembangan Fase B: Fitur Online / Hybrid (2026+)
+# Rencana Pengembangan Fase B: Fitur Online / Hybrid (Fokus UMKM)
 
-Dokumen ini menjelaskan rancangan teknis untuk mengembangkan **Laundry JagoFlutter** dari aplikasi **100% offline** menjadi **hybrid (offline-first + cloud sync)** guna mendukung 3 fitur skala lanjut tren 2026:
+Dokumen ini menjelaskan rancangan teknis untuk mengembangkan **Simpun Laundry** dari aplikasi **100% offline** menjadi **hybrid (offline-first + cloud sync)** dengan **3 fokus utama untuk UMKM**:
 
-1. **Link Tracking Status Publik (Real-Time)**
-2. **Multi-Cabang (Multi-Outlet)**
-3. **Koneksi IoT Mesin Cuci (Self-Service QRIS)**
+1. **B1 — Backup Cloud Otomatis (Google Drive / Cloud Storage)**
+2. **B2 — Link Tracking Status Publik (Real-Time via WhatsApp)**
+3. **B3 — Multi-Cabang (Multi-Outlet) & Dashboard Owner**
 
-> **Prinsip Utama:** Aplikasi kasir di gerai harus tetap bisa beroperasi normal saat internet mati (*offline-first*). Cloud hanya bertindak sebagai lapisan sinkronisasi, portal pelanggan, dan pengendali perangkat IoT.
+> **Prinsip Utama:** Aplikasi kasir di gerai harus tetap bisa beroperasi normal saat internet mati (*offline-first*). Cloud hanya bertindak sebagai lapisan backup, sinkronisasi, dan portal pelanggan.  
+> **Catatan:** Fitur **IoT Mesin Cuci (Self-Service QRIS)** dipindahkan ke bagian **Arsip / Ditunda** di bawah karena di luar kebutuhan utama UMKM saat ini.
 
 ---
 
@@ -92,7 +93,36 @@ Tambahkan kolom di hampir semua tabel inti:
 
 ---
 
-## 4. Fitur B3: Koneksi IoT Mesin Cuci (Self-Service QRIS)
+## 4. Fitur B1: Backup Cloud Otomatis (Google Drive / Cloud Storage)
+
+Melengkapi fitur *Backup & Pulihkan* lokal dengan cadangan otomatis ke cloud agar data usaha tetap aman walaupun HP hilang atau rusak total.
+
+- Export database SQLite terenkripsi secara berkala (harian/mingguan saat ada Wi-Fi).
+- Menyimpan riwayat 7–30 cadangan terakhir di akun cloud owner (Google Drive atau Supabase Storage / S3).
+- Pemulihan 1 klik saat login di HP baru.
+
+---
+
+## 5. Tahapan Implementasi yang Disarankan
+
+| Fase | Fokus | Estimasi | Ketergantungan |
+|---|---|---|---|
+| **B.1** | Stabilisasi Offline + Backup Cloud Otomatis (Google Drive / Storage) | 1–2 minggu | Setelah Fase A selesai |
+| **B.2** | Backend API + UUID Global + `sync_queue` + Link Tracking Publik | 3–4 minggu | B.1 |
+| **B.3** | Multi-Cabang (RBAC Cloud + Dashboard Owner Web/Mobile) | 4–6 minggu | B.2 |
+
+---
+
+## 6. Estimasi Biaya Operasional Awal (Skala UMKM)
+- **Supabase / Cloud DB Free Tier:** Rp0 / bulan (cukup untuk 1–3 cabang awal).
+- **Web Tracking (Cloudflare Pages / Vercel Free):** Rp0 / bulan.
+- **Domain khusus (`.id` / `.com`):** ~Rp150.000 – Rp250.000 / tahun.
+
+---
+
+## Arsip / Ditunda: IoT Mesin Cuci (Self-Service QRIS)
+
+> *Disimpan sebagai referensi jangka panjang — tidak masuk fokus UMKM saat ini.*
 
 Pelanggan scan stiker QR di mesin cuci → bayar QRIS → mesin menyala otomatis selama durasi paket (mis. 45 menit).
 
@@ -120,21 +150,6 @@ Pelanggan scan stiker QR di mesin cuci → bayar QRIS → mesin menyala otomatis
 
 ---
 
-## 5. Tahapan Implementasi yang Disarankan
-
-| Fase | Fokus | Estimasi | Ketergantungan |
-|---|---|---|---|
-| **B.1** | Stabilisasi Offline + Backup Cloud Otomatis (Google Drive/S3) | 1–2 minggu | Setelah Fase A selesai |
-| **B.2** | Backend API + UUID Global + `sync_queue` + Link Tracking Publik | 3–4 minggu | B.1 |
-| **B.3** | Multi-Cabang (RBAC Cloud + Dashboard Owner Web/Mobile) | 4–6 minggu | B.2 |
-| **B.4** | Integrasi Payment Gateway QRIS Dinamis (Auto-Verify) | 2–3 minggu | B.2 |
-| **B.5** | IoT Mesin Cuci (Prototype 1 mesin → uji lapangan → rollout) | 4–8 minggu | B.4 + Hardware |
-
----
-
-## 6. Estimasi Biaya Operasional Awal (Skala UMKM)
-- **Supabase / Cloud DB Free Tier:** Rp0 / bulan (cukup untuk 1–3 cabang awal).
-- **Web Tracking (Cloudflare Pages / Vercel Free):** Rp0 / bulan.
-- **Domain khusus (`.id` / `.com`):** ~Rp150.000 – Rp250.000 / tahun.
+### D. Catatan Biaya Hardware (Jika Nanti Diaktifkan)
+- **Hardware IoT per mesin:** ~Rp150.000 – Rp350.000 / mesin (ESP32 + relay + adaptor + box IP65).
 - **Fee QRIS Payment Gateway:** mengikuti regulasi MDR BI / penyedia gateway (~0,7% per transaksi).
-- **Hardware IoT per mesin (opsional):** ~Rp150.000 – Rp350.000 / mesin (ESP32 + relay + adaptor + box).
