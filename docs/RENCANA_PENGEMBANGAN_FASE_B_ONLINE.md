@@ -81,6 +81,7 @@ api.domainmu.id {
 
 ```text
 tenants (1 pengusaha / brand laundry)
+ │        kolom langganan: plan, max_outlets, subscription_status, expires_at
  ├── owner_users (akun owner / branch manager milik tenant tsb)
  └── outlets (cabang-cabang milik tenant tsb)
        ├── orders         (tenant_id + outlet_id + entity_uuid + tracking_token)
@@ -89,6 +90,18 @@ tenants (1 pengusaha / brand laundry)
        ├── inventory_logs (tenant_id + outlet_id + delta)
        └── audit_logs     (tenant_id + outlet_id + append-only)
 ```
+
+### Alur Pendaftaran Owner & Langganan (100% di Web)
+Seluruh pendaftaran akun owner dan pembayaran langganan dilakukan **di web**, bukan di dalam APK:
+1. **Marketing (`domainmu.id`):** Pengusaha melihat fitur & pilihan paket (*Offline Gratis*, *1 Cabang + Tracking*, *Pro Multi-Cabang*) → klik **Daftar Sekarang**.
+2. **Registrasi Owner (`cabang.domainmu.id`):** Mengisi *Nama Usaha, Nama Owner, Email / No. WA, Password*. Server membuat:
+   - 1 baris baru di **`tenants`** (`plan`, `max_outlets`, `subscription_status = 'trial' | 'pending_payment'`, `expires_at`)
+   - 1 akun di **`owner_users`**
+   - 1 cabang awal (*"Cabang Utama"*) di **`outlets`** lengkap dengan **`store_key`**
+3. **Pembayaran Langganan (Hanya di Web):** Tahap awal bisa lewat transfer manual / konfirmasi WA lalu admin klik *Aktifkan*; tahap lanjut bisa memakai payment gateway. Setelah lunas, server memperbarui `plan`, `max_outlets`, `subscription_status = 'active'`, dan `expires_at`.
+4. **Jika Masa Aktif Habis (`expires_at` lewat):** Data lokal di HP tetap aman dan aplikasi kasir tetap jalan *offline*; hanya fitur online (*Link Tracking Publik* & *Sync Dashboard Owner*) yang dijeda sementara sampai diperpanjang di web.
+
+> **Catatan Google Play Store:** Karena seluruh pembayaran berada di web, **jangan** menampilkan tombol *"Beli / Bayar / Upgrade"* beserta tautan checkout di dalam APK Android (menghindari pelanggaran kebijakan *Google Play Billing*). Di dalam APK cukup tampilkan status koneksi cloud secara netral.
 
 ### Alur Aktivasi & Operasional Tiap Cabang
 1. **Owner** login ke **`cabang.domainmu.id`** → tambah cabang baru (mis. *Cabang Utama*, *Cabang Banjarbaru*).
