@@ -39,6 +39,7 @@ max_connections = 30
 | **`domainmu.id` & `www.domainmu.id`** | Calon pelanggan / pengusaha (Marketing) | `public/landing/index.html` (landing page promosi, fitur, harga, download APK/Play Store, tombol WA) |
 | **`track.domainmu.id`** | Pelanggan (dari link WA) | `public/track/index.html` + `GET /api/v1/tracking/*` saja *(endpoint admin & sync ditutup)* |
 | **`cabang.domainmu.id`** | Owner & Branch Manager | `public/owner/index.html` + `/api/v1/owner/*` *(wajib login JWT)* |
+| **`admin.domainmu.id`** | Super Admin (Pemilik Platform) | `public/admin/index.html` + `/api/v1/admin/*` *(wajib login JWT `super_admin`)* |
 | **`api.domainmu.id`** | Aplikasi HP Kasir | `/api/v1/sync/*` + `/health` *(wajib header `x-store-key` per cabang)* |
 
 ### Contoh `Caddyfile`
@@ -63,6 +64,14 @@ track.domainmu.id {
 cabang.domainmu.id {
     root * /opt/simpun/public/owner
     handle /api/v1/owner/* {
+        reverse_proxy localhost:8080
+    }
+    file_server
+}
+
+admin.domainmu.id {
+    root * /opt/simpun/public/admin
+    handle /api/v1/admin/* {
         reverse_proxy localhost:8080
     }
     file_server
@@ -216,7 +225,8 @@ server/
 └── public/
     ├── landing/index.html    # Halaman utama marketing Simpun Laundry
     ├── track/index.html      # Halaman Tracking biru Simpun Laundry
-    └── owner/index.html      # Dashboard Owner Multi-Cabang statis
+    ├── owner/index.html      # Dashboard Owner Multi-Cabang statis
+    └── admin/index.html      # Panel Super Admin Platform statis
 ```
 
 ---
@@ -242,6 +252,18 @@ server/
 - **Prototype Web (dapat dibuka langsung di browser):**
   - `server/public/track/index.html` — Halaman Tracking Publik (*mobile-first*, timeline 4 langkah, nomor rak, ringkasan bayar, tombol WA cabang).
   - `server/public/owner/index.html` — Dashboard Multi-Cabang Owner responsif (sidebar desktop / drawer mobile, 7 menu interaktif, filter cabang & periode).
+
+---
+
+### Panel Super Admin Platform (`admin.domainmu.id`)
+Khusus untuk **`super_admin`** (pemilik platform Simpun Laundry) mengelola seluruh pengusaha dan pendapatan langganan:
+- **Daftar Pengusaha (`tenants`) & Ringkasan Platform:** total tenant, Pro aktif, jumlah cabang, dan daftar akun yang akan *expired* dalam 7 hari.
+- **Aktivasi / Perpanjang / Suspend Paket:** aktifkan Pro (`+30 hari` / `+1 tahun`), ubah `max_outlets`, atau tangguhkan akun spam.
+- **Mengatur Harga Paket (`plans`):** atur nama paket (`Free`, `Pro`, dsb.), harga bulanan/tahunan, batas `max_outlets`, dan daftar fitur aktif.
+- **Daftar Pembelian (`subscription_orders`):** riwayat seluruh transaksi langganan (`pending` / `paid` / `expired` / konfirmasi manual) + pencarian & filter.
+- **Rincian Pendapatan:** grafik & total pendapatan langganan harian/bulanan/tahunan serta ringkasan per paket.
+- **Pengaturan Payment Gateway (`platform_settings`):** pilih mode transfer manual atau payment gateway (Midtrans/Xendit/Tripay), mode *sandbox/production*, API key, dan webhook URL *(disimpan terenkripsi di server, jangan pernah dikirim balik ke frontend dalam teks polos)*.
+- **Email Notifikasi (`platform_settings`):** konfigurasi SMTP (host, port, pengirim, password terenkripsi) & template email selamat datang, tagihan, bukti lunas, dan pengingat perpanjangan.
 
 ---
 
