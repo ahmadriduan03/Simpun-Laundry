@@ -96,8 +96,9 @@ tenants (1 pengusaha / brand laundry)
 3. Di **HP kasir cabang tersebut**, owner membuka **Settings → Koneksi Cabang** → masukkan `store_key` 1 kali.
 4. HP otomatis terikat ke **`(tenant_id, outlet_id)`** cabang tersebut.
 5. Di dalam HP, owner menambahkan **user kasir lokal** per cabang lewat menu **Kelola User** yang sudah ada.
-6. **Owner memantau semua cabang** lewat browser di `cabang.domainmu.id` (filter *Semua Cabang* atau per cabang tertentu).
-7. **Pengguna offline murni** cukup membiarkan `store_key` kosong — aplikasi tetap jalan 100% offline.
+6. **Identitas & No. WA Per Cabang:** Setiap cabang memiliki `outlets.phone` sendiri (diisi di *Kelola Cabang* maupun di *Settings → Informasi Laundry → Nomor HP* pada HP cabang). Pesan **Share WA**, nota, struk thermal, dan tombol **"Chat WhatsApp Cabang"** pada halaman `track.domainmu.id` otomatis memakai nomor WA cabang tempat order dibuat (bukan nomor owner pusat).
+7. **Owner memantau semua cabang** lewat browser di `cabang.domainmu.id` (filter *Semua Cabang* atau per cabang tertentu).
+8. **Pengguna offline murni** cukup membiarkan `store_key` kosong — aplikasi tetap jalan 100% offline.
 
 ---
 
@@ -188,7 +189,7 @@ server/
 | **4** | **Pelanggan & Deposit** | Daftar pelanggan, saldo deposit (Rp), kuota (kg), poin loyalitas, preferensi cucian, total belanja | `customers`, `deposit_transactions` |
 | **5** | **Stok Bahan Baku** | Daftar stok per cabang, indikator merah/kuning untuk `stock <= min_stock`, riwayat stok masuk/keluar | `inventory_items`, `inventory_logs` |
 | **6** | **Log Audit** | Pantau hapus order, ubah rak/kurir, pengeluaran, stok, deposit, kelola user, setting QRIS | `audit_logs` |
-| **7** | **Kelola Cabang** | Tambah/edit cabang, generate & rotasi `store_key`, status sync terakhir tiap HP, daftar user kasir | `outlets`, `owner_users`, `users` |
+| **7** | **Kelola Cabang** | Tambah/edit cabang (termasuk **No. WA Cabang**), generate & rotasi `store_key`, status sync terakhir tiap HP, daftar user kasir | `outlets`, `owner_users`, `users` |
 
 - **Filter Global:** Pilih Cabang (*Semua Cabang* / per cabang) & Periode (*Hari Ini* / *7 Hari* / *Bulan Ini* / *Kustom*).
 - **Prinsip Aman:** Data operasional mayoritas *read-only* di web (input tetap di HP kasir cabang). Aksi tulis dari web hanya kelola cabang, rotasi `store_key`, akun manager, dan profil usaha.

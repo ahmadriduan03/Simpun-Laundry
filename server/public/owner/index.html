@@ -491,8 +491,8 @@
   <script>
     const DATA = {
       outlets: [
-        { id: 'pusat', name: 'Cabang Utama', address: 'Jl. Ahmad Yani No. 12', cashiers: 2, syncText: '2 menit lalu', online: true, key: 'sk_live_pusat_9f8c...2a1b' },
-        { id: 'bjb', name: 'Cabang Banjarbaru', address: 'Jl. Panglima Batur No. 45', cashiers: 1, syncText: '14 menit lalu', online: true, key: 'sk_live_bjb_44de...7c90' }
+        { id: 'pusat', name: 'Cabang Utama', address: 'Jl. Ahmad Yani No. 12', phone: '085248481527', cashiers: 2, syncText: '2 menit lalu', online: true, key: 'sk_live_pusat_9f8c...2a1b' },
+        { id: 'bjb', name: 'Cabang Banjarbaru', address: 'Jl. Panglima Batur No. 45', phone: '081255550199', cashiers: 1, syncText: '14 menit lalu', online: true, key: 'sk_live_bjb_44de...7c90' }
       ],
       orders: [
         { invoice: 'LNDR-261228-0009', outlet: 'pusat', customer: 'Siti', status: 'pending', unit: '4,5 kg', rack: '-', delivery: 'Jemput (Rudi)', total: 36000, paid: 0, overdue: false },
@@ -833,12 +833,13 @@
           </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Nama Cabang</th><th>Alamat</th><th>Kasir Aktif</th><th>Status Sync</th><th>Store Key</th><th>Aksi</th></tr></thead>
+              <thead><tr><th>Nama Cabang</th><th>Alamat</th><th>No. WA Cabang</th><th>Kasir Aktif</th><th>Status Sync</th><th>Store Key</th><th>Aksi</th></tr></thead>
               <tbody>
                 ${DATA.outlets.map((o) => `
                   <tr>
                     <td><strong>${o.name}</strong></td>
                     <td>${o.address}</td>
+                    <td>${o.phone}</td>
                     <td>${o.cashiers} user</td>
                     <td><span class="sync-dot" style="background:${o.online ? '#16A34A' : '#DC2626'}"></span>${o.syncText}</td>
                     <td><span class="key-box">${o.key}</span></td>
