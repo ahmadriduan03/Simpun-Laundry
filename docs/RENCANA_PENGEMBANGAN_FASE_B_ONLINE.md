@@ -271,7 +271,8 @@ Khusus untuk **`super_admin`** (pemilik platform Simpun Laundry) mengelola selur
 - **Email Notifikasi (`platform_settings`):** menggunakan **Brevo HTTP API** (bukan SMTP):
   - **Base URL:** `https://api.brevo.com/v3`
   - **Endpoint:** `POST /v3/smtp/email` dengan header `api-key: <BREVO_API_KEY>` (terenkripsi di server)
-  - Menyimpan `sender_email`, `sender_name`, serta template email selamat datang, tagihan, bukti lunas, dan pengingat perpanjangan.
+  - **Aturan Trigger:** Email **hanya dikirim ketika pembayaran terverifikasi `paid`** (dari webhook `doit.id` event `payment.paid` yang valid atau klik *Konfirmasi Lunas* oleh admin pada transfer manual).
+  - **Isi Email:** detail pembelian (*invoice, paket, nominal, masa berlaku*), kredensial awal acak, `store_key` Cabang Utama, link Dashboard Owner (`cabang.domainmu.id`), serta **link download APK** (`apk_download_url` — bisa diisi link **Google Drive** sebelum rilis atau **Google Play Store** setelah resmi rilis).
 
 ---
 

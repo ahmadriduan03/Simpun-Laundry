@@ -407,7 +407,14 @@
         { label: 'Des 2026', amount: 979000 }
       ],
       gateway: { provider: 'doit', mode: 'sandbox', baseUrl: 'https://pay.doit.id', apiKey: 'pb_test_••••••••', webhookSecret: 'whsec_••••••••', bankInfo: 'BCA 1234567890 a.n. Simpun Laundry' },
-      email: { baseUrl: 'https://api.brevo.com/v3', apiKey: 'xkeysib-••••••••••••', senderEmail: 'noreply@simpunlaundry.id', senderName: 'Simpun Laundry', template: 'Halo {nama_owner},\n\nTerima kasih telah berlangganan paket {paket} Simpun Laundry.\nStatus: {status}\nBerlaku sampai: {expired_date}\n\nSalam,\nTim Simpun Laundry' }
+      email: {
+        baseUrl: 'https://api.brevo.com/v3',
+        apiKey: 'xkeysib-••••••••••••',
+        senderEmail: 'noreply@simpunlaundry.id',
+        senderName: 'Simpun Laundry',
+        apkDownloadUrl: 'https://drive.google.com/... (ganti ke Play Store setelah rilis)',
+        template: 'Halo {nama_owner},\n\nPembayaran Anda telah terverifikasi LUNAS (paid).\n\nDetail Pembelian:\n- No. Invoice: {invoice_no}\n- Paket: {paket}\n- Nominal: {nominal}\n- Berlaku sampai: {expired_date}\n\nAktivasi Aplikasi & Dashboard:\n- Link Download APK: {link_download_apk}\n- Dashboard Owner: {link_dashboard}\n- Username Awal: {username_awal}\n- Password Awal: {password_awal}\n- Store Key Cabang Utama: {store_key}\n\nSimpan email ini baik-baik. Segera ganti password setelah login pertama.\n\nSalam,\nTim Simpun Laundry'
+      }
     };
 
     const TITLES = {
@@ -654,12 +661,16 @@
             <div class="field"><label>Email Pengirim Terverifikasi</label><input id="emailSender" value="${s.senderEmail}" /></div>
             <div class="field"><label>Nama Pengirim</label><input id="emailSenderName" value="${s.senderName}" /></div>
           </div>
+          <div class="field">
+            <label>Link Download APK (Google Drive / Google Play Store)</label>
+            <input id="emailApkUrl" value="${s.apkDownloadUrl}" />
+          </div>
           <p style="font-size:12px;color:var(--muted);margin-bottom:12px;">
-            Endpoint kirim: <code>POST /v3/smtp/email</code> dengan header <code>api-key</code> (terenkripsi di server).
+            <strong>Aturan kirim:</strong> Email <strong>hanya</strong> dikirim otomatis saat pembayaran terverifikasi <code>paid</code> (webhook <code>doit.id</code> atau konfirmasi manual admin) lewat <code>POST /v3/smtp/email</code>.
           </p>
           <div class="field">
-            <label>Template Email Aktivasi / Perpanjangan</label>
-            <textarea id="emailTemplate">${s.template}</textarea>
+            <label>Template Email Detail Pembelian &amp; Aktivasi (Saat Paid)</label>
+            <textarea id="emailTemplate" style="min-height:190px;">${s.template}</textarea>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button class="btn btn-primary" onclick="saveEmail()">Simpan Konfigurasi</button>
@@ -694,7 +705,7 @@
       if (!p) return;
       p.status = 'paid';
       updateBadges();
-      showToast(`Pembelian ${id} ditandai Lunas`);
+      showToast(`Pembelian ${id} Lunas — email detail & link APK dikirim via Brevo`);
       render();
     }
 
@@ -717,6 +728,7 @@
       STATE.email.baseUrl = document.getElementById('emailBaseUrl').value;
       STATE.email.senderEmail = document.getElementById('emailSender').value;
       STATE.email.senderName = document.getElementById('emailSenderName').value;
+      STATE.email.apkDownloadUrl = document.getElementById('emailApkUrl').value;
       STATE.email.template = document.getElementById('emailTemplate').value;
       showToast('Konfigurasi Brevo API disimpan');
     }
