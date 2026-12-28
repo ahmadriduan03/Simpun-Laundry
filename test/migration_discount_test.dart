@@ -60,7 +60,7 @@ void main() {
     await buatDbVersi1(await DatabaseHelper.instance.databasePath);
 
     final db = await DatabaseHelper.instance.database;
-    expect(await db.getVersion(), 4);
+    expect(await db.getVersion(), 5);
     final order = (await db.query('orders')).single;
     expect(order['invoice_no'], 'LNDR-260101-0001');
     expect(order['discount'], 0);

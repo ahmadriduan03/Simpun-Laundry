@@ -297,6 +297,23 @@ class OrderRepository {
     );
   }
 
+  /// Get unclaimed orders (status = 'ready') waiting at least [minDays] days
+  Future<List<Order>> getUnclaimedOrders({int minDays = 3}) async {
+    final db = await _databaseHelper.database;
+    final cutoff = DateTime.now()
+        .subtract(Duration(days: minDays))
+        .toIso8601String();
+
+    final result = await db.query(
+      'orders',
+      where: 'status = ? AND updated_at <= ?',
+      whereArgs: [OrderStatus.ready.value, cutoff],
+      orderBy: 'updated_at ASC',
+    );
+
+    return result.map((map) => Order.fromMap(map)).toList();
+  }
+
   /// Search orders
   Future<List<Order>> searchOrders(String query) async {
     final db = await _databaseHelper.database;

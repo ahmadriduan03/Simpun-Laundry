@@ -463,4 +463,71 @@ class LaundryPrint {
 
     return bytes;
   }
+
+  /// Cetak label / tag kantong pakaian pendek (58mm/80mm)
+  Future<List<int>> printBagLabel(
+    Order order, {
+    PaperSize paperSize = PaperSize.mm58,
+    String paperSizeMm = '58',
+  }) async {
+    final profile = await CapabilityProfile.load();
+    final generator = Generator(paperSize, profile);
+    final separator = paperSizeMm == '80' ? '------------------------------------------------' : '--------------------------------';
+    List<int> bytes = [];
+
+    bytes += generator.text(
+      separator,
+      styles: const PosStyles(align: PosAlign.center),
+    );
+    bytes += generator.text(
+      ReceiptText.clean(order.invoiceNo),
+      styles: const PosStyles(
+        bold: true,
+        align: PosAlign.center,
+        height: PosTextSize.size2,
+        width: PosTextSize.size2,
+      ),
+    );
+    bytes += generator.text(
+      ReceiptText.clean(order.customerName),
+      styles: const PosStyles(
+        bold: true,
+        align: PosAlign.center,
+        height: PosTextSize.size2,
+      ),
+    );
+    if (order.rackLocation != null && order.rackLocation!.isNotEmpty) {
+      bytes += generator.text(
+        'RAK: ${ReceiptText.clean(order.rackLocation!)}',
+        styles: const PosStyles(bold: true, align: PosAlign.center),
+      );
+    }
+    bytes += generator.text(
+      separator,
+      styles: const PosStyles(align: PosAlign.center),
+    );
+    bytes += generator.text(
+      'Item: ${order.totalItems} | Berat: ${QuantityFormatter.format(order.totalWeight)} kg',
+      styles: const PosStyles(align: PosAlign.center),
+    );
+    if (order.dueDate != null) {
+      bytes += generator.text(
+        'Ambil: ${DateFormatter.formatDate(order.dueDate!)}',
+        styles: const PosStyles(align: PosAlign.center),
+      );
+    }
+    bytes += generator.text(
+      order.isPaid ? 'STATUS: LUNAS' : 'SISA: ${CurrencyFormatter.format(order.remainingPayment)}',
+      styles: const PosStyles(bold: true, align: PosAlign.center),
+    );
+    bytes += generator.text(
+      separator,
+      styles: const PosStyles(align: PosAlign.center),
+    );
+    bytes += generator.feed(2);
+    if (paperSizeMm == '80') {
+      bytes += generator.cut();
+    }
+    return bytes;
+  }
 }

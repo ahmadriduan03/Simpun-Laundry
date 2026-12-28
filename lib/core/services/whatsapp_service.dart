@@ -197,4 +197,96 @@ class WhatsAppService {
 
     return buffer.toString();
   }
+
+  /// Kirim pengingat WhatsApp untuk cucian mengendap (belum diambil)
+  Future<bool> sendUnclaimedReminder(Order order, int daysWaiting) async {
+    if (order.customerPhone == null || order.customerPhone!.isEmpty) {
+      throw Exception('Nomor HP pelanggan tidak tersedia');
+    }
+
+    final laundryInfo = await _getLaundryInfo();
+    final phoneNumber = order.whatsappNumber;
+    if (phoneNumber.isEmpty) {
+      throw Exception('Format nomor HP tidak valid');
+    }
+
+    final buffer = StringBuffer();
+    buffer.writeln('Halo ${order.customerName},');
+    buffer.writeln();
+    buffer.writeln(
+      'Pengingat ramah: laundry Anda (*${order.invoiceNumber}*) sudah siap diambil sejak *$daysWaiting hari lalu*.',
+    );
+    if (order.rackLocation != null && order.rackLocation!.isNotEmpty) {
+      buffer.writeln('Lokasi rak: *${order.rackLocation}*');
+    }
+    if (order.remainingPayment > 0) {
+      buffer.writeln(
+        'Sisa pembayaran: *${CurrencyFormatter.format(order.remainingPayment)}*',
+      );
+    } else {
+      buffer.writeln('Status pembayaran: *LUNAS*');
+    }
+    buffer.writeln();
+    buffer.writeln('Silakan diambil di: ${laundryInfo['address']}');
+    buffer.writeln('Terima kasih 🙏');
+    buffer.writeln('${laundryInfo['name']}');
+
+    final url = Uri.parse(
+      'https://wa.me/$phoneNumber?text=${Uri.encodeComponent(buffer.toString())}',
+    );
+    if (await canLaunchUrl(url)) {
+      await launchUrl(url, mode: LaunchMode.externalApplication);
+      return true;
+    }
+    throw Exception('Tidak dapat membuka WhatsApp');
+  }
+
+  /// Kirim tagihan gabungan B2B lewat WhatsApp
+  Future<bool> sendB2bInvoice({
+    required String customerName,
+    required String phone,
+    required String invoiceNo,
+    required String periodLabel,
+    required int orderCount,
+    required int totalAmount,
+    required int paidAmount,
+    DateTime? dueDate,
+  }) async {
+    var cleaned = phone.replaceAll(RegExp(r'[^0-9]'), '');
+    if (cleaned.startsWith('0')) cleaned = '62${cleaned.substring(1)}';
+    if (cleaned.isEmpty) throw Exception('Nomor HP tidak valid');
+
+    final laundryInfo = await _getLaundryInfo();
+    final remaining = (totalAmount - paidAmount).clamp(0, totalAmount);
+
+    final buffer = StringBuffer();
+    buffer.writeln('*TAGIHAN GABUNGAN (B2B)*');
+    buffer.writeln('${laundryInfo['name']}');
+    buffer.writeln('--------------------------------');
+    buffer.writeln('No: $invoiceNo');
+    buffer.writeln('Mitra: $customerName');
+    buffer.writeln('Periode: $periodLabel');
+    buffer.writeln('Jumlah Order: $orderCount');
+    buffer.writeln('Total: *${CurrencyFormatter.format(totalAmount)}*');
+    buffer.writeln('Dibayar: ${CurrencyFormatter.format(paidAmount)}');
+    buffer.writeln(
+      remaining == 0
+          ? 'Status: *LUNAS*'
+          : 'Sisa: *${CurrencyFormatter.format(remaining)}*',
+    );
+    if (dueDate != null) {
+      buffer.writeln('Jatuh Tempo: ${DateFormatter.formatDate(dueDate)}');
+    }
+    buffer.writeln('--------------------------------');
+    buffer.writeln('Terima kasih atas kerja samanya 🙏');
+
+    final url = Uri.parse(
+      'https://wa.me/$cleaned?text=${Uri.encodeComponent(buffer.toString())}',
+    );
+    if (await canLaunchUrl(url)) {
+      await launchUrl(url, mode: LaunchMode.externalApplication);
+      return true;
+    }
+    throw Exception('Tidak dapat membuka WhatsApp');
+  }
 }

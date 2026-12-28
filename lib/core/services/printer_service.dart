@@ -219,4 +219,24 @@ class PrinterService {
       throw Exception('Gagal mencetak: ${e.toString()}');
     }
   }
+
+  /// Cetak label / tag kantong pakaian pendek
+  Future<bool> printBagLabel(Order order) async {
+    if (!await ensureConnected()) {
+      throw Exception('Printer tidak terhubung. Silakan hubungkan printer di Settings.');
+    }
+
+    try {
+      final bytes = await LaundryPrint.instance.printBagLabel(
+        order,
+        paperSize: getPaperSizeEnum(),
+        paperSizeMm: _paperSize,
+      );
+      final result =
+          await PrintBluetoothThermal.writeBytes(bytes).timeout(pluginTimeout);
+      return result;
+    } catch (e) {
+      throw Exception('Gagal mencetak label: ${e.toString()}');
+    }
+  }
 }

@@ -24,6 +24,11 @@ import 'package:flutter_laundry_offline_app/presentation/screens/inventory/inven
 import 'package:flutter_laundry_offline_app/presentation/screens/audit/audit_log_screen.dart';
 import 'package:flutter_laundry_offline_app/presentation/screens/settings/qris_settings_screen.dart';
 import 'package:flutter_laundry_offline_app/presentation/screens/settings/printer_settings_screen.dart';
+import 'package:flutter_laundry_offline_app/presentation/screens/shifts/shift_screen.dart';
+import 'package:flutter_laundry_offline_app/presentation/screens/orders/unclaimed_orders_screen.dart';
+import 'package:flutter_laundry_offline_app/presentation/screens/commissions/commission_screen.dart';
+import 'package:flutter_laundry_offline_app/presentation/screens/machines/machine_screen.dart';
+import 'package:flutter_laundry_offline_app/presentation/screens/b2b/b2b_invoice_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -612,6 +617,87 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     MaterialPageRoute(
                                       builder: (_) => const OwnerOnly(
                                         child: AuditLogScreen(),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                              _buildDivider(),
+                              _buildSettingTile(
+                                context: context,
+                                icon: Icons.point_of_sale,
+                                title: 'Shift Kasir & Tutup Buku',
+                                subtitle: 'Kas awal, rekonsiliasi laci & selisih kas',
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => const ShiftScreen(),
+                                    ),
+                                  );
+                                },
+                              ),
+                              _buildDivider(),
+                              _buildSettingTile(
+                                context: context,
+                                icon: Icons.hourglass_bottom,
+                                title: 'Cucian Mengendap & Label',
+                                subtitle: 'Pengingat WA & cetak label kantong thermal',
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => const UnclaimedOrdersScreen(),
+                                    ),
+                                  );
+                                },
+                              ),
+                              _buildDivider(),
+                              _buildSettingTile(
+                                context: context,
+                                icon: Icons.badge,
+                                title: 'Komisi Karyawan / Borongan',
+                                subtitle: 'Skema komisi cuci, setrika, kurir & rekap',
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => const OwnerOnly(
+                                        child: CommissionScreen(),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                              _buildDivider(),
+                              _buildSettingTile(
+                                context: context,
+                                icon: Icons.build_circle_outlined,
+                                title: 'Aset & Jadwal Servis Mesin',
+                                subtitle: 'Catat perawatan mesin cuci & pengering',
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => const OwnerOnly(
+                                        child: MachineScreen(),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                              _buildDivider(),
+                              _buildSettingTile(
+                                context: context,
+                                icon: Icons.business_center_outlined,
+                                title: 'Tagihan Gabungan B2B',
+                                subtitle: 'Rekap order tempo bulanan kos/hotel/klinik',
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => const OwnerOnly(
+                                        child: B2bInvoiceScreen(),
                                       ),
                                     ),
                                   );

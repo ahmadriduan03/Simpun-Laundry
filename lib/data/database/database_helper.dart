@@ -170,6 +170,9 @@ class DatabaseHelper {
     // Create Phase A v4 tables
     await _createV4Tables(db);
 
+    // Create Phase A+ v5 tables (shift, komisi, mesin, B2B)
+    await _createV5Tables(db);
+
     // Create indexes
     await _createIndexes(db);
 
@@ -378,6 +381,111 @@ class DatabaseHelper {
         [AppConstants.keyQrisPayload, ''],
       );
     }
+    if (oldVersion < 5) {
+      await _createV5Tables(db);
+    }
+  }
+
+  Future<void> _createV5Tables(Database db) async {
+    // 1. Shift Kasir & Tutup Buku
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS cashier_shifts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER,
+        username TEXT NOT NULL,
+        opening_cash INTEGER NOT NULL DEFAULT 0,
+        expected_cash INTEGER NOT NULL DEFAULT 0,
+        closing_cash INTEGER,
+        difference INTEGER,
+        status TEXT NOT NULL DEFAULT 'open',
+        opened_at TEXT NOT NULL,
+        closed_at TEXT,
+        notes TEXT,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+      )
+    ''');
+
+    // 4. Komisi Karyawan / Borongan
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS employees (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        role TEXT NOT NULL,
+        commission_rate INTEGER NOT NULL DEFAULT 0,
+        rate_type TEXT NOT NULL DEFAULT 'per_kg',
+        is_active INTEGER DEFAULT 1,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS commissions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        employee_id INTEGER NOT NULL,
+        order_id INTEGER,
+        invoice_no TEXT,
+        quantity REAL NOT NULL DEFAULT 1,
+        amount INTEGER NOT NULL,
+        notes TEXT,
+        commission_date TEXT NOT NULL,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE,
+        FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE SET NULL
+      )
+    ''');
+
+    // 6. Manajemen Aset & Jadwal Servis Mesin
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS machines (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        type TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'active',
+        last_service_date TEXT,
+        next_service_date TEXT,
+        notes TEXT,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS machine_services (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        machine_id INTEGER NOT NULL,
+        service_date TEXT NOT NULL,
+        description TEXT NOT NULL,
+        cost INTEGER NOT NULL DEFAULT 0,
+        notes TEXT,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (machine_id) REFERENCES machines(id) ON DELETE CASCADE
+      )
+    ''');
+
+    // 7. Tagihan Gabungan B2B (Tempo / Bulanan)
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS b2b_invoices (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        invoice_no TEXT UNIQUE NOT NULL,
+        customer_id INTEGER,
+        customer_name TEXT NOT NULL,
+        customer_phone TEXT,
+        period_label TEXT NOT NULL,
+        order_count INTEGER NOT NULL DEFAULT 0,
+        total_amount INTEGER NOT NULL DEFAULT 0,
+        paid_amount INTEGER NOT NULL DEFAULT 0,
+        due_date TEXT,
+        status TEXT NOT NULL DEFAULT 'unpaid',
+        notes TEXT,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE SET NULL
+      )
+    ''');
+
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_shifts_status ON cashier_shifts(status)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_commissions_emp ON commissions(employee_id)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_commissions_date ON commissions(commission_date)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_machine_services_mid ON machine_services(machine_id)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_b2b_status ON b2b_invoices(status)');
   }
 
   Future<void> _addColumnIfMissing(
