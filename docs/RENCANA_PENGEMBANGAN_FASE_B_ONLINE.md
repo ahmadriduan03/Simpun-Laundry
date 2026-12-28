@@ -178,7 +178,31 @@ server/
 
 ---
 
-## 8. Tahapan Pengerjaan
+## 8. Spesifikasi 7 Menu Dashboard Owner (`cabang.domainmu.id`)
+
+| # | Menu | Isi & Metrik Utama (Sesuai Tabel APK) | Sumber Data APK |
+|---|---|---|---|
+| **1** | **Ringkasan** | KPI (Omzet, Uang Masuk Bersih, Pengeluaran, Laba Bersih, Piutang), grafik omzet harian, perbandingan antar cabang, status order & overdue, peringatan stok menipis | `orders`, `payments`, `expenses`, `inventory_items` |
+| **2** | **Order & Logistik** | Cari invoice/nama, filter status, antar-jemput (`is_delivery`, kurir, ongkir), nomor rak (`rack_location`), detail item (`kg`/`pcs`/`m²`), diskon, riwayat bayar, link tracking | `orders`, `order_items`, `payments` |
+| **3** | **Keuangan & Laporan** | Pemasukan per metode bayar (Cash, Transfer, QRIS, Deposit), pengeluaran per kategori, laba bersih per cabang, layanan terlaris, export Excel/CSV | `payments`, `expenses`, `order_items` |
+| **4** | **Pelanggan & Deposit** | Daftar pelanggan, saldo deposit (Rp), kuota (kg), poin loyalitas, preferensi cucian, total belanja | `customers`, `deposit_transactions` |
+| **5** | **Stok Bahan Baku** | Daftar stok per cabang, indikator merah/kuning untuk `stock <= min_stock`, riwayat stok masuk/keluar | `inventory_items`, `inventory_logs` |
+| **6** | **Log Audit** | Pantau hapus order, ubah rak/kurir, pengeluaran, stok, deposit, kelola user, setting QRIS | `audit_logs` |
+| **7** | **Kelola Cabang** | Tambah/edit cabang, generate & rotasi `store_key`, status sync terakhir tiap HP, daftar user kasir | `outlets`, `owner_users`, `users` |
+
+- **Filter Global:** Pilih Cabang (*Semua Cabang* / per cabang) & Periode (*Hari Ini* / *7 Hari* / *Bulan Ini* / *Kustom*).
+- **Prinsip Aman:** Data operasional mayoritas *read-only* di web (input tetap di HP kasir cabang). Aksi tulis dari web hanya kelola cabang, rotasi `store_key`, akun manager, dan profil usaha.
+
+### Identitas Visual & Prototype Interaktif
+- **Palet Warna (selaras dengan APK):** Primary `#0B63E5`, Light `#2196F3`, Dark `#0842A0`, Surface `#E8F3FF`, Background `#F4F8FE`, Card `#FFFFFF`.
+- **Tipografi:** Poppins (`font-variant-numeric: tabular-nums` untuk angka Rupiah).
+- **Prototype Web (dapat dibuka langsung di browser):**
+  - `server/public/track/index.html` — Halaman Tracking Publik (*mobile-first*, timeline 4 langkah, nomor rak, ringkasan bayar, tombol WA cabang).
+  - `server/public/owner/index.html` — Dashboard Multi-Cabang Owner responsif (sidebar desktop / drawer mobile, 7 menu interaktif, filter cabang & periode).
+
+---
+
+## 9. Tahapan Pengerjaan
 
 | Tahap | Fokus | Hasil |
 |---|---|---|
@@ -188,7 +212,7 @@ server/
 
 ---
 
-## 9. Keputusan yang Ditunda / Diarsipkan
+## 10. Keputusan yang Ditunda / Diarsipkan
 
 - **Backup Cloud Otomatis per Pemilik Usaha (Google Drive / S3):** *Dibatalkan* karena setup OAuth/API per pemilik terlalu rumit untuk UMKM. Metode **Backup & Pulihkan 1-klik lokal/share** yang sudah ada tetap dipertahankan.
 - **IoT Mesin Cuci (Self-Service QRIS + ESP32 + MQTT):** *Diarsipkan* sebagai referensi jangka panjang jika nanti menyasar segmen laundry *self-service* skala besar (di luar fokus UMKM saat ini).

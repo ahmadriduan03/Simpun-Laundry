@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tracking Cucian — Simpun Laundry</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --primary: #0B63E5;
+      --primary-light: #2196F3;
+      --primary-dark: #0842A0;
+      --primary-surface: #E8F3FF;
+      --bg: #F4F8FE;
+      --card: #FFFFFF;
+      --text: #1A1A2E;
+      --muted: #64748B;
+      --border: #E2E8F0;
+      --success: #16A34A;
+      --success-bg: #DCFCE7;
+      --warning: #D97706;
+      --warning-bg: #FEF3C7;
+      --info: #0B63E5;
+      --info-bg: #DBEAFE;
+      --danger: #DC2626;
+      --danger-bg: #FEE2E2;
+      --done: #475569;
+      --done-bg: #F1F5F9;
+      --radius: 16px;
+      --shadow: 0 8px 24px rgba(11, 99, 229, 0.08);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding-bottom: 36px;
+    }
+
+    .demo-bar {
+      width: 100%;
+      max-width: 460px;
+      padding: 12px 16px 6px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .demo-label {
+      font-size: 11px;
+      color: var(--muted);
+      width: 100%;
+      text-align: center;
+      margin-bottom: 2px;
+    }
+
+    .demo-btn {
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 500;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .demo-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    .phone-frame {
+      width: 100%;
+      max-width: 460px;
+      padding: 8px 16px 0;
+    }
+
+    .card-shell {
+      background: var(--card);
+      border-radius: 22px;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+      border: 1px solid rgba(11, 99, 229, 0.08);
+    }
+
+    .header {
+      background: linear-gradient(135deg, #1E88E5 0%, #0B63E5 100%);
+      color: #fff;
+      padding: 24px 20px 28px;
+      position: relative;
+    }
+
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .brand-logo {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    }
+
+    .brand-logo svg { width: 28px; height: 28px; color: var(--primary); }
+
+    .brand-name { font-size: 17px; font-weight: 700; line-height: 1.2; }
+    .outlet-name { font-size: 12px; opacity: 0.9; }
+
+    .invoice-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.18);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .content { padding: 18px 20px 22px; }
+
+    .status-box {
+      border-radius: var(--radius);
+      padding: 16px;
+      background: var(--primary-surface);
+      border: 1px solid rgba(11, 99, 229, 0.12);
+      margin-top: -28px;
+      position: relative;
+      z-index: 2;
+      box-shadow: 0 4px 14px rgba(11, 99, 229, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .status-caption { font-size: 11px; color: var(--muted); font-weight: 500; }
+    .status-title {
+      font-size: 17px;
+      font-weight: 700;
+      margin-top: 2px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .rack-badge {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 12px;
+      text-align: center;
+      min-width: 82px;
+    }
+
+    .rack-label { font-size: 10px; color: var(--muted); font-weight: 500; }
+    .rack-value { font-size: 15px; font-weight: 700; color: var(--primary-dark); }
+
+    .customer-line {
+      margin-top: 16px;
+      font-size: 13px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .customer-line strong { color: var(--text); font-weight: 600; }
+
+    .section-title {
+      font-size: 13px;
+      font-weight: 600;
+      margin: 20px 0 12px;
+      color: var(--text);
+    }
+
+    .timeline { list-style: none; position: relative; padding-left: 30px; }
+
+    .timeline::before {
+      content: '';
+      position: absolute;
+      left: 9px;
+      top: 10px;
+      bottom: 10px;
+      width: 2px;
+      background: var(--border);
+    }
+
+    .step { position: relative; padding-bottom: 16px; }
+    .step:last-child { padding-bottom: 0; }
+
+    .step-icon {
+      position: absolute;
+      left: -30px;
+      top: 2px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #fff;
+      border: 2px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1;
+    }
+
+    .step.completed .step-icon {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    .step.active .step-icon {
+      background: var(--success);
+      border-color: var(--success);
+      color: #fff;
+      box-shadow: 0 0 0 4px rgba(22, 163, 74, 0.18);
+    }
+
+    .step-title { font-size: 13px; font-weight: 600; color: var(--muted); }
+    .step.completed .step-title,
+    .step.active .step-title { color: var(--text); }
+    .step-time { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+    .payment-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+    }
+
+    .pay-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      padding: 4px 0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pay-row span:first-child { color: var(--muted); }
+    .pay-row strong { font-weight: 600; }
+    .pay-divider { height: 1px; background: var(--border); margin: 8px 0; }
+
+    .pay-total { font-size: 14px; font-weight: 700; }
+
+    .paid-pill {
+      background: var(--success-bg);
+      color: var(--success);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+
+    .unpaid-value { color: var(--danger); font-weight: 700; }
+
+    .wa-btn {
+      margin-top: 18px;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      text-decoration: none;
+      background: #16A34A;
+      color: #fff;
+      font-weight: 600;
+      font-size: 13px;
+      padding: 13px 16px;
+      border-radius: 14px;
+      transition: transform 0.12s ease, opacity 0.12s ease;
+    }
+
+    .wa-btn:hover { opacity: 0.94; transform: translateY(-1px); }
+
+    .outlet-footer {
+      margin-top: 14px;
+      text-align: center;
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .empty-card {
+      text-align: center;
+      padding: 32px 16px;
+    }
+
+    .empty-icon {
+      width: 56px;
+      height: 56px;
+      border-radius: 16px;
+      background: var(--danger-bg);
+      color: var(--danger);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 12px;
+    }
+
+    .empty-title { font-size: 16px; font-weight: 700; margin-bottom: 6px; }
+    .empty-desc { font-size: 13px; color: var(--muted); line-height: 1.5; }
+
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <!-- Demo switcher (hanya untuk preview prototype di browser) -->
+  <div class="demo-bar" aria-label="Preview status order">
+    <div class="demo-label">Preview Prototype — pilih status untuk melihat tampilan pelanggan:</div>
+    <button class="demo-btn" data-status="pending">Pending</button>
+    <button class="demo-btn" data-status="process">Proses</button>
+    <button class="demo-btn active" data-status="ready">Siap Diambil</button>
+    <button class="demo-btn" data-status="done">Selesai</button>
+    <button class="demo-btn" data-status="invalid">Token Salah</button>
+  </div>
+
+  <main class="phone-frame">
+    <div class="card-shell">
+      <header class="header">
+        <div class="brand-row">
+          <div class="brand-logo" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="4" y="2" width="16" height="20" rx="3"></rect>
+              <circle cx="12" cy="13" r="4.5"></circle>
+              <line x1="8" y1="6" x2="10" y2="6"></line>
+              <line x1="14" y1="6" x2="16" y2="6"></line>
+            </svg>
+          </div>
+          <div>
+            <div class="brand-name" id="brandName">Simpun Laundry</div>
+            <div class="outlet-name" id="outletName">Cabang Utama</div>
+          </div>
+        </div>
+        <div class="invoice-pill" id="invoicePill">No. LNDR-261228-0004</div>
+      </header>
+
+      <section class="content" id="orderView">
+        <div class="status-box" id="statusBox">
+          <div>
+            <div class="status-caption">Status Saat Ini</div>
+            <div class="status-title" id="statusTitle">
+              <span class="dot" id="statusDot"></span>
+              <span id="statusText">Siap Diambil</span>
+            </div>
+          </div>
+          <div class="rack-badge" id="rackBadge">
+            <div class="rack-label">Lokasi Rak</div>
+            <div class="rack-value" id="rackValue">A-02</div>
+          </div>
+        </div>
+
+        <div class="customer-line">
+          <span>Pelanggan: <strong id="customerName">Budi</strong></span>
+          <span>Estimasi: <strong id="dueDate">30 Des 2026</strong></span>
+        </div>
+
+        <h2 class="section-title">Progres Cucian</h2>
+        <ul class="timeline" id="timeline"></ul>
+
+        <h2 class="section-title">Ringkasan Pembayaran</h2>
+        <div class="payment-card">
+          <div class="pay-row">
+            <span>Total Tagihan</span>
+            <strong id="totalPrice">Rp 45.000</strong>
+          </div>
+          <div class="pay-row">
+            <span>Sudah Dibayar</span>
+            <strong id="paidAmount">Rp 20.000</strong>
+          </div>
+          <div class="pay-divider"></div>
+          <div class="pay-row pay-total" id="remainingRow">
+            <span>Sisa Pembayaran</span>
+            <span class="unpaid-value" id="remainingAmount">Rp 25.000</span>
+          </div>
+        </div>
+
+        <a class="wa-btn" id="waLink" href="https://wa.me/6285248481527" target="_blank" rel="noopener">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
+          </svg>
+          Chat WhatsApp Cabang
+        </a>
+
+        <div class="outlet-footer" id="outletFooter">
+          Jl. Ahmad Yani No. 12, Banjarbaru • Buka setiap hari 07.00 – 21.00<br />
+          Data diperbarui otomatis dari sistem Simpun Laundry
+        </div>
+      </section>
+
+      <section class="content empty-card hidden" id="invalidView">
+        <div class="empty-icon">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="8" x2="12" y2="12"></line>
+            <line x1="12" y1="16" x2="12.01" y2="16"></line>
+          </svg>
+        </div>
+        <div class="empty-title">Link Order Tidak Ditemukan</div>
+        <p class="empty-desc">
+          Maaf, tautan tracking tidak valid atau sudah diarsipkan.
+          Silakan hubungi cabang kami untuk bantuan.
+        </p>
+        <a class="wa-btn" href="https://wa.me/6285248481527" target="_blank" rel="noopener">
+          Hubungi WhatsApp Cabang
+        </a>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const MOCK_ORDERS = {
+      pending: {
+        invoice_no: 'LNDR-261228-0009',
+        customer_name: 'Siti',
+        status: 'pending',
+        rack_location: '-',
+        due_date: '31 Des 2026',
+        total_price: 32000,
+        paid: 0,
+        times: ['28 Des 14:15', '', '', '']
+      },
+      process: {
+        invoice_no: 'LNDR-261228-0007',
+        customer_name: 'Andi',
+        status: 'process',
+        rack_location: '-',
+        due_date: '30 Des 2026',
+        total_price: 55000,
+        paid: 25000,
+        times: ['28 Des 09:05', '28 Des 10:20', '', '']
+      },
+      ready: {
+        invoice_no: 'LNDR-261228-0004',
+        customer_name: 'Budi',
+        status: 'ready',
+        rack_location: 'A-02',
+        due_date: '30 Des 2026',
+        total_price: 45000,
+        paid: 20000,
+        times: ['28 Des 08:10', '28 Des 09:30', '29 Des 15:00', '']
+      },
+      done: {
+        invoice_no: 'LNDR-261226-0012',
+        customer_name: 'Dewi',
+        status: 'done',
+        rack_location: 'Diambil',
+        due_date: '29 Des 2026',
+        total_price: 60000,
+        paid: 60000,
+        times: ['26 Des 08:30', '26 Des 11:00', '28 Des 13:15', '28 Des 17:40']
+      }
+    };
+
+    const STATUS_META = {
+      pending: { label: 'Menunggu Diproses', color: '#D97706', bg: '#FEF3C7', step: 0 },
+      process: { label: 'Sedang Diproses', color: '#0B63E5', bg: '#DBEAFE', step: 1 },
+      ready:   { label: 'Siap Diambil', color: '#16A34A', bg: '#DCFCE7', step: 2 },
+      done:    { label: 'Selesai Diambil', color: '#475569', bg: '#F1F5F9', step: 3 }
+    };
+
+    const STEP_LABELS = [
+      'Order Diterima',
+      'Sedang Diproses',
+      'Siap Diambil',
+      'Selesai Diambil'
+    ];
+
+    const rupiah = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+
+    function renderOrder(key) {
+      const orderView = document.getElementById('orderView');
+      const invalidView = document.getElementById('invalidView');
+      const invoicePill = document.getElementById('invoicePill');
+
+      if (key === 'invalid') {
+        orderView.classList.add('hidden');
+        invalidView.classList.remove('hidden');
+        invoicePill.textContent = 'Link Tidak Valid';
+        return;
+      }
+
+      const data = MOCK_ORDERS[key];
+      const meta = STATUS_META[data.status];
+
+      invalidView.classList.add('hidden');
+      orderView.classList.remove('hidden');
+
+      invoicePill.textContent = 'No. ' + data.invoice_no;
+      document.getElementById('customerName').textContent = data.customer_name;
+      document.getElementById('dueDate').textContent = data.due_date;
+      document.getElementById('rackValue').textContent = data.rack_location || '-';
+
+      const statusBox = document.getElementById('statusBox');
+      statusBox.style.background = meta.bg;
+      document.getElementById('statusDot').style.background = meta.color;
+      const statusText = document.getElementById('statusText');
+      statusText.textContent = meta.label;
+      statusText.style.color = meta.color;
+
+      const timeline = document.getElementById('timeline');
+      timeline.innerHTML = STEP_LABELS.map((label, idx) => {
+        const cls = idx < meta.step ? 'completed' : (idx === meta.step ? 'active' : '');
+        const check = idx <= meta.step
+          ? '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg>'
+          : '';
+        return `
+          <li class="step ${cls}">
+            <span class="step-icon">${check}</span>
+            <div class="step-title">${label}</div>
+            <div class="step-time">${data.times[idx] || 'Menunggu'}</div>
+          </li>
+        `;
+      }).join('');
+
+      document.getElementById('totalPrice').textContent = rupiah(data.total_price);
+      document.getElementById('paidAmount').textContent = rupiah(data.paid);
+      const remaining = Math.max(data.total_price - data.paid, 0);
+      const remainingRow = document.getElementById('remainingRow');
+      if (remaining === 0) {
+        remainingRow.innerHTML = '<span>Status Pembayaran</span><span class="paid-pill">LUNAS</span>';
+      } else {
+        remainingRow.innerHTML = `<span>Sisa Pembayaran</span><span class="unpaid-value">${rupiah(remaining)}</span>`;
+      }
+    }
+
+    document.querySelectorAll('.demo-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.demo-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        renderOrder(btn.dataset.status);
+      });
+    });
+
+    renderOrder('ready');
+  </script>
+</body>
+</html>

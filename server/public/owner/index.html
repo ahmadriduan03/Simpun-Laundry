@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard Multi-Cabang — Simpun Laundry</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --primary: #0B63E5;
+      --primary-light: #2196F3;
+      --primary-dark: #0842A0;
+      --primary-surface: #E8F3FF;
+      --bg: #F4F8FE;
+      --card: #FFFFFF;
+      --text: #1A1A2E;
+      --muted: #64748B;
+      --border: #E2E8F0;
+      --success: #16A34A;
+      --success-bg: #DCFCE7;
+      --warning: #D97706;
+      --warning-bg: #FEF3C7;
+      --danger: #DC2626;
+      --danger-bg: #FEE2E2;
+      --done: #475569;
+      --done-bg: #F1F5F9;
+      --sidebar-w: 250px;
+      --radius: 14px;
+      --shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    .app {
+      display: flex;
+      min-height: 100vh;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      width: var(--sidebar-w);
+      background: var(--card);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      inset: 0 auto 0 0;
+      z-index: 40;
+      transition: transform 0.2s ease;
+    }
+
+    .brand {
+      padding: 20px 18px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #1E88E5, #0B63E5);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .brand-title { font-size: 15px; font-weight: 700; line-height: 1.2; }
+    .brand-sub { font-size: 11px; color: var(--muted); }
+
+    .nav { padding: 14px 10px; flex: 1; overflow-y: auto; }
+
+    .nav-btn {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      margin-bottom: 4px;
+      text-align: left;
+      transition: all 0.15s ease;
+    }
+
+    .nav-btn:hover { background: var(--bg); color: var(--text); }
+    .nav-btn.active {
+      background: var(--primary-surface);
+      color: var(--primary);
+      font-weight: 600;
+    }
+
+    .nav-btn svg { width: 18px; height: 18px; flex-shrink: 0; }
+
+    .nav-badge {
+      margin-left: auto;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: var(--danger-bg);
+      color: var(--danger);
+    }
+
+    .sidebar-footer {
+      padding: 14px 16px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+    }
+
+    .owner-name { font-weight: 600; color: var(--text); }
+    .owner-role { font-size: 11px; color: var(--muted); }
+
+    /* Main */
+    .main {
+      flex: 1;
+      margin-left: var(--sidebar-w);
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .topbar {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .topbar-left { display: flex; align-items: center; gap: 12px; }
+    .menu-toggle {
+      display: none;
+      border: 1px solid var(--border);
+      background: var(--card);
+      border-radius: 10px;
+      width: 38px;
+      height: 38px;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .page-title { font-size: 18px; font-weight: 700; }
+
+    .filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    select, .btn {
+      font-family: inherit;
+      font-size: 13px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      background: var(--card);
+      color: var(--text);
+    }
+
+    .btn { cursor: pointer; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+      font-weight: 600;
+    }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-sm { padding: 6px 10px; font-size: 12px; }
+
+    .content { padding: 20px 24px 36px; max-width: 1280px; width: 100%; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .kpi-label { font-size: 12px; color: var(--muted); font-weight: 500; }
+    .kpi-value {
+      font-size: 22px;
+      font-weight: 700;
+      margin-top: 6px;
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+    .text-success { color: var(--success); }
+    .text-danger { color: var(--danger); }
+    .text-primary { color: var(--primary); }
+    .text-warning { color: var(--warning); }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    .card-title { font-size: 14px; font-weight: 600; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+
+    .bar-list { display: flex; flex-direction: column; gap: 12px; }
+    .bar-row-top { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
+    .bar-track { height: 8px; border-radius: 999px; background: var(--bg); overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #2196F3, #0B63E5); }
+
+    .status-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .status-mini {
+      padding: 12px;
+      border-radius: 12px;
+      background: var(--bg);
+      text-align: center;
+    }
+    .status-mini .num { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .status-mini .lbl { font-size: 11px; color: var(--muted); }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); font-weight: 600; background: var(--bg); }
+    tr:last-child td { border-bottom: 0; }
+
+    .chip {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .chip-pending { background: var(--warning-bg); color: var(--warning); }
+    .chip-process { background: var(--primary-surface); color: var(--primary); }
+    .chip-ready { background: var(--success-bg); color: var(--success); }
+    .chip-done { background: var(--done-bg); color: var(--done); }
+    .chip-danger { background: var(--danger-bg); color: var(--danger); }
+
+    .search-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .search-input {
+      flex: 1;
+      min-width: 200px;
+      font-family: inherit;
+      font-size: 13px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+
+    .sync-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+      margin-right: 6px;
+    }
+
+    .alert-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--danger-bg);
+      color: var(--danger);
+      font-size: 12px;
+      font-weight: 500;
+      margin-bottom: 8px;
+    }
+
+    .key-box {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: var(--bg);
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      border: 1px solid var(--border);
+    }
+
+    .overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.35);
+      z-index: 30;
+    }
+    .overlay.show { display: block; }
+
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      z-index: 60;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.show { display: flex; }
+    .modal {
+      background: var(--card);
+      border-radius: 18px;
+      max-width: 420px;
+      width: 100%;
+      padding: 20px;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.2);
+    }
+    .modal h3 { font-size: 16px; margin-bottom: 8px; }
+    .modal p { font-size: 13px; color: var(--muted); line-height: 1.5; margin-bottom: 14px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+    @media (max-width: 960px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 780px) {
+      .sidebar { transform: translateX(-100%); }
+      .sidebar.open { transform: translateX(0); }
+      .main { margin-left: 0; }
+      .menu-toggle { display: inline-flex; }
+      .content { padding: 16px; }
+      .topbar { padding: 12px 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="overlay" id="overlay"></div>
+
+  <div class="app">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="4" y="2" width="16" height="20" rx="3"></rect>
+            <circle cx="12" cy="13" r="4.5"></circle>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">Simpun Laundry</div>
+          <div class="brand-sub">Owner Multi-Cabang</div>
+        </div>
+      </div>
+
+      <nav class="nav" id="navMenu">
+        <button class="nav-btn active" data-page="summary">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+          Ringkasan
+        </button>
+        <button class="nav-btn" data-page="orders">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/></svg>
+          Order & Logistik
+          <span class="nav-badge" id="overdueBadge">1</span>
+        </button>
+        <button class="nav-btn" data-page="finance">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+          Keuangan & Laporan
+        </button>
+        <button class="nav-btn" data-page="customers">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          Pelanggan & Deposit
+        </button>
+        <button class="nav-btn" data-page="inventory">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+          Stok Bahan Baku
+          <span class="nav-badge" id="lowStockBadge">2</span>
+        </button>
+        <button class="nav-btn" data-page="audit">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v4l3 3"/><circle cx="12" cy="12" r="9"/></svg>
+          Log Audit
+        </button>
+        <button class="nav-btn" data-page="outlets">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          Kelola Cabang
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="owner-name">H. Hairi Hasbi</div>
+        <div class="owner-role">Owner • @hairihasbi</div>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="menu-toggle" id="menuToggle" aria-label="Buka menu">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <h1 class="page-title" id="pageTitle">Ringkasan</h1>
+        </div>
+        <div class="filters">
+          <select id="outletFilter" aria-label="Filter cabang">
+            <option value="all">Semua Cabang</option>
+            <option value="pusat">Cabang Utama</option>
+            <option value="bjb">Cabang Banjarbaru</option>
+          </select>
+          <select id="periodFilter" aria-label="Filter periode">
+            <option value="month">Bulan Ini</option>
+            <option value="week">7 Hari Terakhir</option>
+            <option value="today">Hari Ini</option>
+          </select>
+        </div>
+      </header>
+
+      <main class="content" id="pageContent"></main>
+    </div>
+  </div>
+
+  <!-- Modal -->
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal">
+      <h3 id="modalTitle">Konfirmasi</h3>
+      <p id="modalDesc"></p>
+      <div class="modal-actions">
+        <button class="btn" id="modalCancel">Tutup</button>
+        <button class="btn btn-primary" id="modalConfirm">Ya, Lanjutkan</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DATA = {
+      outlets: [
+        { id: 'pusat', name: 'Cabang Utama', address: 'Jl. Ahmad Yani No. 12', cashiers: 2, syncText: '2 menit lalu', online: true, key: 'sk_live_pusat_9f8c...2a1b' },
+        { id: 'bjb', name: 'Cabang Banjarbaru', address: 'Jl. Panglima Batur No. 45', cashiers: 1, syncText: '14 menit lalu', online: true, key: 'sk_live_bjb_44de...7c90' }
+      ],
+      orders: [
+        { invoice: 'LNDR-261228-0009', outlet: 'pusat', customer: 'Siti', status: 'pending', unit: '4,5 kg', rack: '-', delivery: 'Jemput (Rudi)', total: 36000, paid: 0, overdue: false },
+        { invoice: 'LNDR-261228-0007', outlet: 'pusat', customer: 'Andi', status: 'process', unit: '6,0 kg', rack: '-', delivery: '-', total: 60000, paid: 30000, overdue: false },
+        { invoice: 'LNDR-261228-0004', outlet: 'bjb', customer: 'Budi', status: 'ready', unit: '2,5 m²', rack: 'A-02', delivery: 'Antar (Dian)', total: 45000, paid: 20000, overdue: false },
+        { invoice: 'LNDR-261225-0011', outlet: 'bjb', customer: 'Rina', status: 'ready', unit: '5,0 kg', rack: 'B-01', delivery: '-', total: 50000, paid: 50000, overdue: true },
+        { invoice: 'LNDR-261226-0012', outlet: 'pusat', customer: 'Dewi', status: 'done', unit: '2 pcs', rack: 'Diambil', delivery: '-', total: 60000, paid: 60000, overdue: false }
+      ],
+      finance: {
+        month: {
+          pusat: { revenue: 7100000, paid: 6800000, expense: 2450000, methods: { Cash: 3600000, Transfer: 1400000, QRIS: 1350000, Deposit: 450000 } },
+          bjb:   { revenue: 5300000, paid: 5000000, expense: 1750000, methods: { Cash: 2700000, Transfer: 1050000, QRIS: 950000, Deposit: 300000 } }
+        },
+        week: {
+          pusat: { revenue: 1850000, paid: 1750000, expense: 620000, methods: { Cash: 950000, Transfer: 350000, QRIS: 320000, Deposit: 130000 } },
+          bjb:   { revenue: 1420000, paid: 1300000, expense: 490000, methods: { Cash: 720000, Transfer: 280000, QRIS: 220000, Deposit: 80000 } }
+        },
+        today: {
+          pusat: { revenue: 320000, paid: 280000, expense: 95000, methods: { Cash: 160000, Transfer: 50000, QRIS: 70000, Deposit: 0 } },
+          bjb:   { revenue: 245000, paid: 220000, expense: 60000, methods: { Cash: 120000, Transfer: 45000, QRIS: 55000, Deposit: 0 } }
+        }
+      },
+      expenses: [
+        { outlet: 'pusat', category: 'Listrik & Air', desc: 'Token listrik cabang utama', amount: 650000, date: '24 Des 2026' },
+        { outlet: 'pusat', category: 'Deterjen & Parfum', desc: 'Restock deterjen cair 20L', amount: 360000, date: '22 Des 2026' },
+        { outlet: 'bjb', category: 'Gaji Karyawan', desc: 'Uang harian kasir', amount: 1200000, date: '25 Des 2026' },
+        { outlet: 'bjb', category: 'Plastik & Kemasan', desc: 'Plastik packing 5 pack', amount: 60000, date: '20 Des 2026' }
+      ],
+      customers: [
+        { outlet: 'pusat', name: 'Dewi Lestari', phone: '0812-****-4412', orders: 18, spent: 920000, deposit: 150000, quota: 12.5, points: 180, pref: 'Parfum lavender, lipat rapi' },
+        { outlet: 'pusat', name: 'Andi Pratama', phone: '0852-****-9021', orders: 11, spent: 640000, deposit: 0, quota: 5.0, points: 110, pref: 'Tanpa pemutih' },
+        { outlet: 'bjb', name: 'Budi Santoso', phone: '0813-****-7780', orders: 14, spent: 780000, deposit: 200000, quota: 0, points: 140, pref: 'Gantung kemeja' }
+      ],
+      inventory: [
+        { outlet: 'pusat', name: 'Deterjen Cair', stock: 1.2, min: 2.0, unit: 'liter' },
+        { outlet: 'pusat', name: 'Pewangi Lavender', stock: 3.5, min: 1.0, unit: 'liter' },
+        { outlet: 'bjb', name: 'Plastik Packing', stock: 1.0, min: 2.0, unit: 'pack' },
+        { outlet: 'bjb', name: 'Pelembut Pakaian', stock: 4.0, min: 1.0, unit: 'liter' }
+      ],
+      audit: [
+        { outlet: 'bjb', user: 'kasir_dian', action: 'UPDATE_ORDER_LOGISTICS', detail: 'Rak A-02, Kurir: Dian', time: '28 Des 15:02' },
+        { outlet: 'pusat', user: 'owner', action: 'CREATE_EXPENSE', detail: 'Listrik & Air - Rp 650.000', time: '28 Des 13:20' },
+        { outlet: 'pusat', user: 'kasir_rina', action: 'STOCK_OUT', detail: 'Deterjen Cair -0.5 liter', time: '28 Des 11:05' },
+        { outlet: 'bjb', user: 'owner', action: 'DEPOSIT_TOPUP', detail: 'Budi Santoso +Rp 200.000', time: '27 Des 18:10' }
+      ]
+    };
+
+    const TITLES = {
+      summary: 'Ringkasan',
+      orders: 'Order & Logistik',
+      finance: 'Keuangan & Laporan',
+      customers: 'Pelanggan & Deposit',
+      inventory: 'Stok Bahan Baku',
+      audit: 'Log Audit',
+      outlets: 'Kelola Cabang'
+    };
+
+    const state = { page: 'summary', outlet: 'all', period: 'month', search: '' };
+    const rupiah = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+    const outletName = (id) => (DATA.outlets.find((o) => o.id === id) || {}).name || id;
+    const matchOutlet = (id) => state.outlet === 'all' || id === state.outlet;
+
+    function getFinanceTotals() {
+      const p = DATA.finance[state.period];
+      const keys = state.outlet === 'all' ? Object.keys(p) : [state.outlet];
+      const out = { revenue: 0, paid: 0, expense: 0, methods: { Cash: 0, Transfer: 0, QRIS: 0, Deposit: 0 } };
+      keys.forEach((k) => {
+        out.revenue += p[k].revenue;
+        out.paid += p[k].paid;
+        out.expense += p[k].expense;
+        Object.keys(out.methods).forEach((m) => (out.methods[m] += p[k].methods[m]));
+      });
+      return out;
+    }
+
+    function renderSummary() {
+      const fin = getFinanceTotals();
+      const profit = fin.paid - fin.expense;
+      const unpaid = fin.revenue - fin.paid;
+      const orders = DATA.orders.filter((o) => matchOutlet(o.outlet));
+      const lowStock = DATA.inventory.filter((i) => matchOutlet(i.outlet) && i.stock <= i.min);
+      const countStatus = (s) => orders.filter((o) => o.status === s).length;
+      const overdue = orders.filter((o) => o.overdue).length;
+
+      const p = DATA.finance[state.period];
+      const maxRev = Math.max(...Object.values(p).map((x) => x.revenue), 1);
+
+      return `
+        <div class="kpi-grid">
+          <div class="card">
+            <div class="kpi-label">Total Omzet</div>
+            <div class="kpi-value text-primary">${rupiah(fin.revenue)}</div>
+            <div class="kpi-sub">Tagihan semua order</div>
+          </div>
+          <div class="card">
+            <div class="kpi-label">Uang Masuk Bersih</div>
+            <div class="kpi-value text-success">${rupiah(fin.paid)}</div>
+            <div class="kpi-sub">Piutang: ${rupiah(unpaid)}</div>
+          </div>
+          <div class="card">
+            <div class="kpi-label">Pengeluaran</div>
+            <div class="kpi-value text-danger">${rupiah(fin.expense)}</div>
+            <div class="kpi-sub">Biaya operasional</div>
+          </div>
+          <div class="card">
+            <div class="kpi-label">Laba Bersih</div>
+            <div class="kpi-value">${rupiah(profit)}</div>
+            <div class="kpi-sub">Masuk dikurangi biaya</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title">Perbandingan Omzet Antar Cabang</div>
+            <div class="bar-list">
+              ${DATA.outlets.map((o) => {
+                const rev = p[o.id].revenue;
+                const pct = Math.round((rev / maxRev) * 100);
+                return `
+                  <div>
+                    <div class="bar-row-top">
+                      <span><strong>${o.name}</strong></span>
+                      <span>${rupiah(rev)}</span>
+                    </div>
+                    <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">Peringatan Stok Menipis</div>
+            ${lowStock.length === 0
+              ? '<div style="font-size:13px;color:var(--muted)">Semua stok bahan baku aman.</div>'
+              : lowStock.map((i) => `
+                <div class="alert-item">
+                  <span>${i.name} (${outletName(i.outlet)})</span>
+                  <strong>${i.stock} / min ${i.min} ${i.unit}</strong>
+                </div>
+              `).join('')}
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>Status Order</span>
+            ${overdue > 0 ? `<span class="chip chip-danger">${overdue} Overdue</span>` : ''}
+          </div>
+          <div class="status-strip">
+            <div class="status-mini"><div class="num text-warning">${countStatus('pending')}</div><div class="lbl">Pending</div></div>
+            <div class="status-mini"><div class="num text-primary">${countStatus('process')}</div><div class="lbl">Proses</div></div>
+            <div class="status-mini"><div class="num text-success">${countStatus('ready')}</div><div class="lbl">Siap Ambil</div></div>
+            <div class="status-mini"><div class="num">${countStatus('done')}</div><div class="lbl">Selesai</div></div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderOrders() {
+      const q = state.search.toLowerCase();
+      const rows = DATA.orders.filter((o) =>
+        matchOutlet(o.outlet) &&
+        (!q || o.invoice.toLowerCase().includes(q) || o.customer.toLowerCase().includes(q))
+      );
+      const chipMap = { pending: 'chip-pending', process: 'chip-process', ready: 'chip-ready', done: 'chip-done' };
+      const labelMap = { pending: 'Pending', process: 'Proses', ready: 'Siap Ambil', done: 'Selesai' };
+
+      return `
+        <div class="card">
+          <div class="search-row">
+            <input class="search-input" id="orderSearch" placeholder="Cari no invoice atau nama pelanggan..." value="${state.search}" />
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Invoice</th><th>Cabang</th><th>Pelanggan</th><th>Qty</th>
+                  <th>Status</th><th>Rak</th><th>Antar-Jemput</th><th>Total</th><th>Sisa</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rows.map((o) => `
+                  <tr>
+                    <td><strong>${o.invoice}</strong>${o.overdue ? ' <span class="chip chip-danger">Overdue</span>' : ''}</td>
+                    <td>${outletName(o.outlet)}</td>
+                    <td>${o.customer}</td>
+                    <td>${o.unit}</td>
+                    <td><span class="chip ${chipMap[o.status]}">${labelMap[o.status]}</span></td>
+                    <td>${o.rack}</td>
+                    <td>${o.delivery}</td>
+                    <td>${rupiah(o.total)}</td>
+                    <td class="${o.total - o.paid > 0 ? 'text-danger' : 'text-success'}">${o.total - o.paid > 0 ? rupiah(o.total - o.paid) : 'Lunas'}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderFinance() {
+      const fin = getFinanceTotals();
+      const maxM = Math.max(...Object.values(fin.methods), 1);
+      const exps = DATA.expenses.filter((e) => matchOutlet(e.outlet));
+
+      return `
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title">
+              <span>Pemasukan per Metode Bayar</span>
+              <button class="btn btn-sm" onclick="openModal('Export Laporan', 'Pada versi produksi, tombol ini mengunduh file Excel (.xlsx) sesuai filter cabang & periode aktif.')">Export Excel</button>
+            </div>
+            <div class="bar-list">
+              ${Object.entries(fin.methods).map(([k, v]) => `
+                <div>
+                  <div class="bar-row-top"><span><strong>${k}</strong></span><span>${rupiah(v)}</span></div>
+                  <div class="bar-track"><div class="bar-fill" style="width:${Math.round((v / maxM) * 100)}%"></div></div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">Ringkasan Laba Bersih</div>
+            <div class="bar-row-top"><span>Uang Masuk Bersih</span><strong class="text-success">${rupiah(fin.paid)}</strong></div>
+            <div class="bar-row-top"><span>Total Pengeluaran</span><strong class="text-danger">${rupiah(fin.expense)}</strong></div>
+            <hr style="border:0;border-top:1px solid var(--border);margin:10px 0" />
+            <div class="bar-row-top" style="font-size:15px"><span><strong>Laba Bersih</strong></span><strong class="text-primary">${rupiah(fin.paid - fin.expense)}</strong></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Rincian Pengeluaran Terbaru</div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Tanggal</th><th>Cabang</th><th>Kategori</th><th>Deskripsi</th><th>Nominal</th></tr></thead>
+              <tbody>
+                ${exps.map((e) => `
+                  <tr><td>${e.date}</td><td>${outletName(e.outlet)}</td><td>${e.category}</td><td>${e.desc}</td><td class="text-danger">${rupiah(e.amount)}</td></tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderCustomers() {
+      const list = DATA.customers.filter((c) => matchOutlet(c.outlet));
+      return `
+        <div class="card">
+          <div class="card-title">Pelanggan, Saldo Deposit, Kuota & Loyalitas</div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Nama</th><th>Cabang</th><th>No HP</th><th>Order</th><th>Total Belanja</th><th>Saldo</th><th>Kuota</th><th>Poin</th><th>Preferensi</th></tr></thead>
+              <tbody>
+                ${list.map((c) => `
+                  <tr>
+                    <td><strong>${c.name}</strong></td>
+                    <td>${outletName(c.outlet)}</td>
+                    <td>${c.phone}</td>
+                    <td>${c.orders}</td>
+                    <td>${rupiah(c.spent)}</td>
+                    <td class="text-success">${rupiah(c.deposit)}</td>
+                    <td>${c.quota} kg</td>
+                    <td>${c.points}</td>
+                    <td>${c.pref}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderInventory() {
+      const list = DATA.inventory.filter((i) => matchOutlet(i.outlet));
+      return `
+        <div class="card">
+          <div class="card-title">Stok Bahan Baku Lintas Cabang</div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Bahan Baku</th><th>Cabang</th><th>Stok</th><th>Minimum</th><th>Status</th></tr></thead>
+              <tbody>
+                ${list.map((i) => {
+                  const low = i.stock <= i.min;
+                  return `
+                    <tr>
+                      <td><strong>${i.name}</strong></td>
+                      <td>${outletName(i.outlet)}</td>
+                      <td>${i.stock} ${i.unit}</td>
+                      <td>${i.min} ${i.unit}</td>
+                      <td><span class="chip ${low ? 'chip-danger' : 'chip-ready'}">${low ? 'Menipis' : 'Aman'}</span></td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAudit() {
+      const list = DATA.audit.filter((a) => matchOutlet(a.outlet));
+      return `
+        <div class="card">
+          <div class="card-title">Log Audit Aktivitas (Anti-Fraud)</div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Waktu</th><th>Cabang</th><th>User</th><th>Aksi</th><th>Detail</th></tr></thead>
+              <tbody>
+                ${list.map((a) => `
+                  <tr>
+                    <td>${a.time}</td>
+                    <td>${outletName(a.outlet)}</td>
+                    <td>@${a.user}</td>
+                    <td><span class="chip chip-process">${a.action}</span></td>
+                    <td>${a.detail}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderOutlets() {
+      return `
+        <div class="card">
+          <div class="card-title">
+            <span>Daftar Cabang & Koneksi HP Kasir</span>
+            <button class="btn btn-primary btn-sm" onclick="openModal('Tambah Cabang Baru', 'Di versi produksi, form ini membuat outlet_id dan store_key unik yang dimasukkan 1 kali ke menu Settings → Koneksi Cabang pada HP kasir.')">+ Tambah Cabang</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Nama Cabang</th><th>Alamat</th><th>Kasir Aktif</th><th>Status Sync</th><th>Store Key</th><th>Aksi</th></tr></thead>
+              <tbody>
+                ${DATA.outlets.map((o) => `
+                  <tr>
+                    <td><strong>${o.name}</strong></td>
+                    <td>${o.address}</td>
+                    <td>${o.cashiers} user</td>
+                    <td><span class="sync-dot" style="background:${o.online ? '#16A34A' : '#DC2626'}"></span>${o.syncText}</td>
+                    <td><span class="key-box">${o.key}</span></td>
+                    <td><button class="btn btn-sm" onclick="openModal('Rotasi Store Key?', 'Store key lama untuk ${o.name} akan dinonaktifkan. Pastikan memasukkan key baru ke HP kasir cabang tersebut.')">Rotasi Key</button></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function render() {
+      document.getElementById('pageTitle').textContent = TITLES[state.page];
+      const map = {
+        summary: renderSummary,
+        orders: renderOrders,
+        finance: renderFinance,
+        customers: renderCustomers,
+        inventory: renderInventory,
+        audit: renderAudit,
+        outlets: renderOutlets
+      };
+      document.getElementById('pageContent').innerHTML = map[state.page]();
+
+      const searchEl = document.getElementById('orderSearch');
+      if (searchEl) {
+        searchEl.addEventListener('input', (e) => {
+          state.search = e.target.value;
+          const pos = e.target.selectionStart;
+          render();
+          const newEl = document.getElementById('orderSearch');
+          if (newEl) { newEl.focus(); newEl.setSelectionRange(pos, pos); }
+        });
+      }
+    }
+
+    function openModal(title, desc) {
+      document.getElementById('modalTitle').textContent = title;
+      document.getElementById('modalDesc').textContent = desc;
+      document.getElementById('modalBackdrop').classList.add('show');
+    }
+
+    document.getElementById('modalCancel').addEventListener('click', () => {
+      document.getElementById('modalBackdrop').classList.remove('show');
+    });
+    document.getElementById('modalConfirm').addEventListener('click', () => {
+      document.getElementById('modalBackdrop').classList.remove('show');
+    });
+
+    document.querySelectorAll('.nav-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.nav-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.page = btn.dataset.page;
+        document.getElementById('sidebar').classList.remove('open');
+        document.getElementById('overlay').classList.remove('show');
+        render();
+      });
+    });
+
+    document.getElementById('outletFilter').addEventListener('change', (e) => {
+      state.outlet = e.target.value;
+      render();
+    });
+
+    document.getElementById('periodFilter').addEventListener('change', (e) => {
+      state.period = e.target.value;
+      render();
+    });
+
+    document.getElementById('menuToggle').addEventListener('click', () => {
+      document.getElementById('sidebar').classList.add('open');
+      document.getElementById('overlay').classList.add('show');
+    });
+
+    document.getElementById('overlay').addEventListener('click', () => {
+      document.getElementById('sidebar').classList.remove('open');
+      document.getElementById('overlay').classList.remove('show');
+    });
+
+    render();
+  </script>
+</body>
+</html>
