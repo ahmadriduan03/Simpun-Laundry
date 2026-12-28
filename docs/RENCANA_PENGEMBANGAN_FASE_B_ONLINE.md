@@ -1,155 +1,183 @@
-# Rencana Pengembangan Fase B: Fitur Online / Hybrid (Fokus UMKM)
+# Rencana Pengembangan Fase B: Multi-Tenant Hybrid (Go + PostgreSQL + Caddy + systemd)
 
-Dokumen ini menjelaskan rancangan teknis untuk mengembangkan **Simpun Laundry** dari aplikasi **100% offline** menjadi **hybrid (offline-first + cloud sync)** dengan **3 fokus utama untuk UMKM**:
+Dokumen ini adalah **rancangan final** pengembangan **Simpun Laundry** dari aplikasi offline menjadi platform **hybrid (*offline-first* + cloud sync)** yang mendukung **banyak pengusaha (*multi-tenant*)** dan **banyak cabang (*multi-outlet*)** dengan **cukup 1 aplikasi (1 APK)**.
 
-1. **B1 — Backup Cloud Otomatis (Google Drive / Cloud Storage)**
-2. **B2 — Link Tracking Status Publik (Real-Time via WhatsApp)**
-3. **B3 — Multi-Cabang (Multi-Outlet) & Dashboard Owner**
-
-> **Prinsip Utama:** Aplikasi kasir di gerai harus tetap bisa beroperasi normal saat internet mati (*offline-first*). Cloud hanya bertindak sebagai lapisan backup, sinkronisasi, dan portal pelanggan.  
-> **Catatan:** Fitur **IoT Mesin Cuci (Self-Service QRIS)** dipindahkan ke bagian **Arsip / Ditunda** di bawah karena di luar kebutuhan utama UMKM saat ini.
+> **Prinsip Utama:**
+> 1. **100% *Offline-First*:** Aplikasi kasir tetap beroperasi normal saat internet mati.
+> 2. **Tanpa Docker & Super Irit RAM:** Berjalan native di VPS kecil (**512 MB – 1 GB RAM**).
+> 3. **1 APK untuk Semua Skala:** Melayani pengguna *offline murni*, 1 cabang + *Link Tracking*, maupun banyak pengusaha dengan banyak cabang (SaaS).
+> 4. **Tanpa WhatsApp Business API Berbayar:** Pengiriman link tracking memakai tombol **Share WA** (`wa.me`) yang sudah ada di aplikasi.
 
 ---
 
-## 1. Arsitektur Umum (Hybrid Offline-First)
+## 1. Stack Teknologi Final (Tanpa Docker)
 
-```text
-┌───────────────────────────┐        HTTPS / REST API         ┌──────────────────────────┐
-│  Aplikasi Kasir (Flutter) │ ◄─────────────────────────────► │     Backend Cloud API    │
-│  SQLite + Sync Queue      │    (Sync saat ada internet)     │  (Supabase / Node / Go)  │
-└───────────────────────────┘                                 └────────────┬─────────────┘
-                                                                           │
-                          ┌────────────────────────────────────────────────┼────────────────────┐
-                          ▼                                                ▼                    ▼
-              ┌───────────────────────┐                      ┌──────────────────────┐  ┌──────────────────┐
-              │  Web Tracking Publik  │                      │  Dashboard Owner     │  │  MQTT / Webhook  │
-              │  (Next.js / HTML)     │                      │  Multi-Cabang        │  │  ESP32 Mesin     │
-              └───────────────────────┘                      └──────────────────────┘  └──────────────────┘
+| Komponen | Teknologi | Estimasi RAM | Fungsi |
+|---|---|---|---|
+| **Backend API** | **Go (`net/http` atau Chi + `pgx/v5`)** | ~10–25 MB | 1 binary statis (~10 MB), performa maksimal, tanpa runtime berat |
+| **Database** | **PostgreSQL 16/17** *(native, di-tuning ringan)* | ~60–100 MB | Transaksi ACID, `UUID`, `JSONB`, indeks gabungan multi-tenant, mudah `pg_dump` |
+| **Reverse Proxy & SSL** | **Caddy** *(native)* | ~15–30 MB | Auto-HTTPS Let's Encrypt, routing 3 subdomain, menyajikan web statis |
+| **Process Manager** | **`systemd`** *(bawaan Linux)* | ~0 MB | Auto-restart saat crash atau VPS reboot |
+| **Web Frontend** | **HTML + CSS + JS statis** | 0 MB tambahan | Halaman Tracking & Dashboard Owner ringan (disajikan langsung oleh Caddy) |
+
+**Total estimasi RAM:** **~100–160 MB** — sanggup berjalan mulus di VPS kecil (1 vCPU / 1 GB RAM) dan melayani puluhan hingga ratusan gerai UMKM karena HP kasir hanya mengirim delta perubahan kecil.
+
+### Tuning Hemat RAM untuk PostgreSQL (VPS 1 GB)
+```conf
+shared_buffers = 128MB
+work_mem = 4MB
+maintenance_work_mem = 64MB
+max_connections = 30
 ```
 
-### Rekomendasi Tech Stack Backend (Efisien untuk UMKM)
-- **Database & Auth Cloud:** **Supabase (PostgreSQL)** atau **Firebase Firestore** (gratis untuk skala awal, ada Row Level Security).
-- **API / Webhook:** Supabase Edge Functions atau Node.js (Fastify/Express) / Go.
-- **Web Tracking Publik:** Next.js / Astro / Cloudflare Pages (ringan & gratis hosting).
-- **Payment Gateway QRIS Dinamis:** Midtrans, Xendit, atau Tripay (untuk verifikasi bayar otomatis via webhook).
-- **IoT Hardware:** ESP32 + modul relay + MQTT Broker (HiveMQ Cloud / EMQX).
+---
+
+## 2. Arsitektur 3 Subdomain (1 VPS, 1 IP)
+
+| Subdomain | Pengguna | Route yang Dibuka |
+|---|---|---|
+| **`track.domainmu.id`** | Pelanggan (dari link WA) | `public/track/index.html` + `GET /api/v1/tracking/*` saja *(endpoint admin & sync ditutup)* |
+| **`cabang.domainmu.id`** | Owner & Branch Manager | `public/owner/index.html` + `/api/v1/owner/*` *(wajib login JWT)* |
+| **`api.domainmu.id`** | Aplikasi HP Kasir | `/api/v1/sync/*` + `/health` *(wajib header `x-store-key` per cabang)* |
+
+### Contoh `Caddyfile`
+```caddy
+track.domainmu.id {
+    root * /opt/simpun/public/track
+    handle /api/v1/tracking/* {
+        reverse_proxy localhost:8080
+    }
+    file_server
+}
+
+cabang.domainmu.id {
+    root * /opt/simpun/public/owner
+    handle /api/v1/owner/* {
+        reverse_proxy localhost:8080
+    }
+    file_server
+}
+
+api.domainmu.id {
+    reverse_proxy localhost:8080
+}
+```
+
+> **Catatan Multi-Tenant:** Tidak perlu membuat subdomain baru untuk setiap owner. Semua owner berbagi 3 subdomain yang sama; data dipisahkan otomatis berdasarkan `tenant_id` dan `outlet_id`.
 
 ---
 
-## 2. Fitur B1: Link Tracking Status Publik (Real-Time)
+## 3. Arsitektur Multi-Tenant & Multi-Cabang (1 APK)
 
-Pelanggan menerima tautan di nota WhatsApp, misalnya:
-`https://track.namalaundry.id/LNDR-260115-0001?t=<token_acak>`
+```text
+tenants (1 pengusaha / brand laundry)
+ ├── owner_users (akun owner / branch manager milik tenant tsb)
+ └── outlets (cabang-cabang milik tenant tsb)
+       ├── orders         (tenant_id + outlet_id + entity_uuid + tracking_token)
+       ├── payments       (tenant_id + outlet_id + append-only)
+       ├── expenses       (tenant_id + outlet_id + append-only)
+       ├── inventory_logs (tenant_id + outlet_id + delta)
+       └── audit_logs     (tenant_id + outlet_id + append-only)
+```
 
-### A. Perubahan Database
-1. **Di SQLite lokal (`orders`):**
-   - `public_tracking_token TEXT` (random UUID/hex 16–32 karakter agar tidak mudah ditebak orang lain).
-   - `last_synced_at TEXT` (timestamp sinkronisasi terakhir).
-2. **Di PostgreSQL Cloud (`public_order_status`):**
-   - Menyimpan **hanya data non-sensitif**: `tracking_token`, `invoice_no`, `outlet_name`, `customer_first_name`, `status`, `due_date`, `rack_location`, `total_price`, `paid`, `updated_at`.
-   - **Jangan** mengekspos nomor HP lengkap, alamat lengkap, atau data pelanggan lain.
-
-### B. Alur Kerja
-1. Kasir membuat order / mengubah status di aplikasi Flutter.
-2. Status disimpan ke SQLite lokal terlebih dahulu (instan, tidak tergantung sinyal).
-3. Record ditambahkan ke tabel antrean **`sync_queue`**.
-4. Saat ada internet, background worker mengirim perubahan ke endpoint `POST /api/tracking/upsert`.
-5. Saat pelanggan membuka link dari WA, halaman web menampilkan progres timeline (*Pending → Proses → Siap Ambil → Selesai*) dan sisa pembayaran.
-
-### C. Keamanan
-- Gunakan **token acak** (`tracking_token`), bukan angka `id` berurutan (`?id=123`) untuk mencegah enumerasi order.
-- Tambahkan **rate limiting** pada endpoint publik.
-- Hapus/arsipkan link otomatis 30 hari setelah status `done`.
+### Alur Aktivasi & Operasional Tiap Cabang
+1. **Owner** login ke **`cabang.domainmu.id`** → tambah cabang baru (mis. *Cabang Utama*, *Cabang Banjarbaru*).
+2. Server membuatkan **`store_key` unik** per cabang (disimpan dalam bentuk hash SHA-256 di tabel `outlets`).
+3. Di **HP kasir cabang tersebut**, owner membuka **Settings → Koneksi Cabang** → masukkan `store_key` 1 kali.
+4. HP otomatis terikat ke **`(tenant_id, outlet_id)`** cabang tersebut.
+5. Di dalam HP, owner menambahkan **user kasir lokal** per cabang lewat menu **Kelola User** yang sudah ada.
+6. **Owner memantau semua cabang** lewat browser di `cabang.domainmu.id` (filter *Semua Cabang* atau per cabang tertentu).
+7. **Pengguna offline murni** cukup membiarkan `store_key` kosong — aplikasi tetap jalan 100% offline.
 
 ---
 
-## 3. Fitur B2: Multi-Cabang (Multi-Outlet)
+## 4. Fitur B2: Link Tracking Status Publik (Via Share WA)
 
-Memungkinkan *owner* memantau beberapa gerai dari satu dashboard secara terpusat.
+**Tidak membutuhkan WhatsApp Business API resmi.**
 
-### A. Perubahan Skema Data
-Tambahkan kolom di hampir semua tabel inti:
-- `outlets` (tabel baru): `id`, `code`, `name`, `address`, `phone`, `is_active`
-- `outlet_id TEXT` pada: `users`, `customers` (opsional global/per outlet), `orders`, `payments`, `expenses`, `inventory_items`, `audit_logs`
-- Gunakan **`uuid TEXT` sebagai ID sinkronisasi global** (selain `id INTEGER AUTOINCREMENT` lokal) agar tidak terjadi bentrok ID antar cabang!
-- Tambahkan kolom `updated_at` dan `deleted_at` (*soft delete*) di semua tabel yang di-sync.
+1. Kasir buat order / ubah status → tersimpan lokal di SQLite terlebih dahulu.
+2. Saat ada internet, HP mengirim update ringkas ke `POST https://api.domainmu.id/api/v1/sync/push` (timeout 5 detik, gagal = tetap tersimpan di `sync_pending = 1`, tidak mengganggu kasir).
+3. Kasir tekan tombol **Share WA** → WhatsApp terbuka otomatis berisi nota + link tracking:
+   ```text
+   Cek status laundry Anda:
+   https://track.domainmu.id/?t=<tracking_token_acak>
+   ```
+4. Kasir tinggal tekan **Kirim**.
+5. Pelanggan membuka link tersebut dan melihat **nama usaha, nama cabang, alamat cabang, timeline status** (*Pending → Proses → Siap Ambil → Selesai*), estimasi selesai, nomor rak, dan sisa bayar.
 
-### B. Mekanisme Sinkronisasi (*Sync Engine*)
-1. **Tabel `sync_queue` di lokal:**
-   - `id`, `entity_type`, `entity_uuid`, `operation` (`insert`/`update`/`delete`), `payload_json`, `retry_count`, `created_at`.
-2. **Aturan Conflict Resolution:**
-   - **Order & Status:** *Last-Write-Wins* berdasarkan `updated_at` UTC server.
-   - **Payments / Expenses / Audit Logs:** *Append-only* (tidak pernah di-overwrite, selalu ditambah sebagai transaksi baru).
-   - **Stok Bahan Baku:** Sinkronisasi berbasis *delta* (`inventory_logs`), bukan menimpa angka akhir.
-3. **Hak Akses (RBAC Cloud):**
-   - `super_owner`: lihat semua cabang & bandingkan performa antar outlet.
-   - `branch_manager`: kelola 1 cabang tertentu.
-   - `kasir`: hanya input order & lihat data cabang tempat bertugas.
-
-### C. Dashboard Owner
-- Perbandingan omzet & laba bersih antar cabang.
-- Ringkasan order tertunda/overdue per cabang.
-- Peringatan stok bahan baku menipis di tiap gerai.
+*(Jika sedang offline, tombol Share WA tetap berjalan normal mengirim nota teks biasa tanpa error.)*
 
 ---
 
-## 4. Fitur B1: Backup Cloud Otomatis (Google Drive / Cloud Storage)
+## 5. Aturan Sinkronisasi & Keamanan Data
 
-Melengkapi fitur *Backup & Pulihkan* lokal dengan cadangan otomatis ke cloud agar data usaha tetap aman walaupun HP hilang atau rusak total.
+### Resolusi Konflik (*Offline-First*)
+- **`orders`:** *Last-Write-Wins* berdasarkan `updated_at` UTC server.
+- **`payments`, `expenses`, `audit_logs`:** *Append-only* (tidak pernah di-overwrite).
+- **`inventory_logs`:** Berbasis *delta* (+/-), bukan menimpa angka akhir stok.
 
-- Export database SQLite terenkripsi secara berkala (harian/mingguan saat ada Wi-Fi).
-- Menyimpan riwayat 7–30 cadangan terakhir di akun cloud owner (Google Drive atau Supabase Storage / S3).
-- Pemulihan 1 klik saat login di HP baru.
-
----
-
-## 5. Tahapan Implementasi yang Disarankan
-
-| Fase | Fokus | Estimasi | Ketergantungan |
-|---|---|---|---|
-| **B.1** | Stabilisasi Offline + Backup Cloud Otomatis (Google Drive / Storage) | 1–2 minggu | Setelah Fase A selesai |
-| **B.2** | Backend API + UUID Global + `sync_queue` + Link Tracking Publik | 3–4 minggu | B.1 |
-| **B.3** | Multi-Cabang (RBAC Cloud + Dashboard Owner Web/Mobile) | 4–6 minggu | B.2 |
+### Isolasi Data Antar Pengusaha (Wajib)
+- Setiap `x-store-key` cabang di server di-resolve ke `(tenant_id, outlet_id)`. Cabang A **tidak bisa** mengirim atau membaca data Cabang B maupun Owner lain.
+- JWT login owner di `cabang.domainmu.id` selalu membawa `tenant_id` dan `role` (`super_admin` / `owner` / `branch_manager`).
+- Semua query SQL wajib memfilter `WHERE tenant_id = $1`.
+- Index gabungan `(tenant_id, outlet_id, updated_at)` untuk performa cepat.
+- *(Opsional pengaman ganda)*: **PostgreSQL Row Level Security (RLS)**.
+- **Privasi publik:** Tabel/endpoint `tracking` hanya mengembalikan **1 order** berdasarkan `tracking_token` acak (tanpa nomor HP lengkap & tanpa alamat rumah pelanggan).
 
 ---
 
-## 6. Estimasi Biaya Operasional Awal (Skala UMKM)
-- **Supabase / Cloud DB Free Tier:** Rp0 / bulan (cukup untuk 1–3 cabang awal).
-- **Web Tracking (Cloudflare Pages / Vercel Free):** Rp0 / bulan.
-- **Domain khusus (`.id` / `.com`):** ~Rp150.000 – Rp250.000 / tahun.
+## 6. Endpoint API Go (Ringkas)
+
+### Publik (`track.domainmu.id`)
+- `GET /api/v1/tracking/{token}` — ambil 1 status order publik
+
+### Sync HP Cabang (`api.domainmu.id`, wajib `x-store-key`)
+- `GET /health` — cek server & koneksi DB
+- `POST /api/v1/sync/push` — kirim batch perubahan dari HP ke server
+- *(Tahap lanjutan)* `GET /api/v1/sync/pull?since=<timestamp>` — jika 1 cabang memiliki > 1 HP kasir
+
+### Dashboard Owner (`cabang.domainmu.id`, wajib JWT)
+- `POST /api/v1/owner/login` — login owner / manager
+- `GET /api/v1/owner/outlets` & `POST /api/v1/owner/outlets` — kelola cabang & rotasi `store_key`
+- `GET /api/v1/owner/summary?from=...&to=...&outlet_id=...` — omzet, pengeluaran, laba bersih, order tertunda, perbandingan antar cabang
+- `GET /api/v1/owner/audit?outlet_id=...` — pantau aktivitas penting kasir
 
 ---
 
-## Arsip / Ditunda: IoT Mesin Cuci (Self-Service QRIS)
+## 7. Struktur Folder Backend (`server/`)
 
-> *Disimpan sebagai referensi jangka panjang — tidak masuk fokus UMKM saat ini.*
-
-Pelanggan scan stiker QR di mesin cuci → bayar QRIS → mesin menyala otomatis selama durasi paket (mis. 45 menit).
-
-### A. Komponen Perangkat Keras (per Mesin)
-- **ESP32** (Wi-Fi built-in, hemat daya)
-- **Relay Module** (terisolasi dengan *optocoupler* untuk memicu tombol Start/power panel mesin)
-- **Box pelindung IP65** (tahan percikan air & kelembapan ruang laundry)
-- *(Opsional)* **Sensor arus ACS712 / PZEM-004T** untuk memverifikasi mesin benar-benar sedang berputar/berjalan.
-
-### B. Arsitektur & Alur Transaksi
-1. Setiap mesin ditempel QR unik: `https://pay.namalaundry.id/m/<outlet_code>-<machine_id>`.
-2. Pelanggan memilih program (cuci 30 menit / 45 menit / pengering 40 menit) → sistem membuat transaksi **QRIS Dinamis** lewat Payment Gateway.
-3. Setelah pembayaran sukses, Payment Gateway mengirim **webhook terverifikasi (signature check)** ke backend.
-4. Backend menyimpan transaksi dan mengirim perintah JSON via **MQTT (TLS/SSL)**:
-   - Topic: `laundry/<outlet_id>/machines/<machine_id>/cmd`
-   - Payload: `{"action":"START","duration_minutes":45,"tx_id":"TX-2026...","nonce":"..."}`
-5. ESP32 memvalidasi `nonce` (mencegah *replay attack*), menyalakan relay sesuai durasi, lalu mengirim status ACK kembali ke topic `.../status`.
-6. Aplikasi kasir menampilkan status tiap mesin secara *live*: `Idle`, `Running (sisa menit)`, `Offline`, `Error`.
-
-### C. Pengamanan & Fallback
-- **Idempotency:** Satu `tx_id` hanya boleh menyalakan mesin **1 kali**.
-- **Safety Timeout:** ESP32 memiliki timer lokal — jika koneksi internet putus di tengah jalan, mesin tetap menyelesaikan durasi dan mati otomatis tepat waktu.
-- **Manual Override Kasir:** Kasir/owner tetap bisa menyalakan mesin secara manual dari app (tercatat di `audit_logs`) jika webhook payment gateway terlambat.
-- **Sertifikasi Keselamatan Listrik:** Pemasangan relay ke mesin tegangan tinggi (220V) wajib dikerjakan oleh teknisi listrik berlisensi.
+```text
+server/
+├── go.mod
+├── cmd/server/main.go        # Entry point Go HTTP server + graceful shutdown
+├── internal/
+│   ├── config/               # Baca .env (DATABASE_URL, JWT_SECRET, PORT)
+│   ├── db/                   # pgxpool PostgreSQL
+│   ├── auth/                 # Hash store_key & JWT owner
+│   └── handlers/             # tracking, sync, owner
+├── sql/
+│   └── 001_init.sql          # Skema multi-tenant lengkap (siap B2 + B3)
+├── deploy/
+│   ├── Caddyfile             # Routing 3 subdomain + auto-HTTPS
+│   └── simpun-api.service    # Unit systemd native
+└── public/
+    ├── track/index.html      # Halaman Tracking biru Simpun Laundry
+    └── owner/index.html      # Dashboard Owner Multi-Cabang statis
+```
 
 ---
 
-### D. Catatan Biaya Hardware (Jika Nanti Diaktifkan)
-- **Hardware IoT per mesin:** ~Rp150.000 – Rp350.000 / mesin (ESP32 + relay + adaptor + box IP65).
-- **Fee QRIS Payment Gateway:** mengikuti regulasi MDR BI / penyedia gateway (~0,7% per transaksi).
+## 8. Tahapan Pengerjaan
+
+| Tahap | Fokus | Hasil |
+|---|---|---|
+| **Tahap 1** | Pondasi Backend + **B2 Link Tracking** | Folder `server/` (Go + PostgreSQL + Caddy + `systemd`, skema sudah multi-tenant), halaman `track.`, dan `TrackingSyncService` + integrasi Share WA di HP |
+| **Tahap 2** | **B3 Multi-Cabang + Dashboard Owner Web** | Sync penuh `payments`, `expenses`, `inventory_logs`, `audit_logs`, halaman `cabang.` (filter gabungan / per cabang), manajemen `store_key` |
+| **Tahap 3** | *Monetisasi / SaaS (Opsional)* | Manajemen `tenants` (`plan`, `max_outlets`, `expires_at`) untuk banyak pengusaha berlangganan |
+
+---
+
+## 9. Keputusan yang Ditunda / Diarsipkan
+
+- **Backup Cloud Otomatis per Pemilik Usaha (Google Drive / S3):** *Dibatalkan* karena setup OAuth/API per pemilik terlalu rumit untuk UMKM. Metode **Backup & Pulihkan 1-klik lokal/share** yang sudah ada tetap dipertahankan.
+- **IoT Mesin Cuci (Self-Service QRIS + ESP32 + MQTT):** *Diarsipkan* sebagai referensi jangka panjang jika nanti menyasar segmen laundry *self-service* skala besar (di luar fokus UMKM saat ini).
