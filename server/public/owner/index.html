@@ -459,6 +459,7 @@
           <h1 class="page-title" id="pageTitle">Ringkasan</h1>
         </div>
         <div class="filters">
+          <span class="chip chip-process" title="Status langganan dari server whoami">Paket: PRO</span>
           <select id="outletFilter" aria-label="Filter cabang">
             <option value="all">Semua Cabang</option>
             <option value="pusat">Cabang Utama</option>
@@ -625,7 +626,7 @@
           </div>
 
           <div class="card">
-            <div class="card-title">Peringatan Stok Menipis</div>
+            <div class="card-title">Peringatan Stok & Anti-Fraud</div>
             ${lowStock.length === 0
               ? '<div style="font-size:13px;color:var(--muted)">Semua stok bahan baku aman.</div>'
               : lowStock.map((i) => `
@@ -634,6 +635,10 @@
                   <strong>${i.stock} / min ${i.min} ${i.unit}</strong>
                 </div>
               `).join('')}
+            <div class="alert-item" style="background:var(--warning-bg);color:var(--warning);margin-bottom:0;">
+              <span>Alert Shift: Selisih kas minus</span>
+              <strong>-Rp 15.000 (Bjb)</strong>
+            </div>
           </div>
         </div>
 
@@ -848,6 +853,16 @@
                 `).join('')}
               </tbody>
             </table>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:16px;">
+          <div class="card-title">
+            <span>Custom Branding &amp; Banner Promo (Halaman Tracking)</span>
+            <button class="btn btn-sm" onclick="openModal('Simpan Branding Tracking?', 'Logo usaha dan teks promo ini akan tampil di track.domainmu.id/?t=... setiap kali pelanggan mengecek status cucian.')">Simpan Promo</button>
+          </div>
+          <div style="font-size:13px;color:var(--muted);">
+            Teks banner aktif: <strong style="color:var(--text)">Diskon 20% cuci karpet &amp; bed cover minggu ini!</strong>
           </div>
         </div>
       `;
