@@ -32,7 +32,7 @@ max_connections = 30
 
 ---
 
-## 2. Arsitektur Domain & 3 Subdomain (1 VPS, 1 IP)
+## 2. Arsitektur 1 Domain Utama & 4 Subdomain (1 VPS, 1 IP)
 
 | Domain / Subdomain | Pengguna | Route yang Dibuka |
 |---|---|---|
@@ -82,7 +82,7 @@ api.domainmu.id {
 }
 ```
 
-> **Catatan Multi-Tenant:** Tidak perlu membuat subdomain baru untuk setiap owner. Semua owner berbagi 3 subdomain yang sama; data dipisahkan otomatis berdasarkan `tenant_id` dan `outlet_id`.
+> **Catatan Multi-Tenant:** Total **1 domain utama (`domainmu.id`) + 4 subdomain (`track.`, `cabang.`, `admin.`, `api.`)** pada 1 VPS yang sama. Tidak perlu membuat subdomain baru untuk setiap owner; data dipisahkan otomatis berdasarkan `tenant_id` dan `outlet_id`.
 
 ---
 
@@ -262,8 +262,8 @@ Khusus untuk **`super_admin`** (pemilik platform Simpun Laundry) mengelola selur
 - **Mengatur Harga Paket (`plans`):** atur nama paket (`Free`, `Pro`, dsb.), harga bulanan/tahunan, batas `max_outlets`, dan daftar fitur aktif.
 - **Daftar Pembelian (`subscription_orders`):** riwayat seluruh transaksi langganan (`pending` / `paid` / `expired` / konfirmasi manual) + pencarian & filter.
 - **Rincian Pendapatan:** grafik & total pendapatan langganan harian/bulanan/tahunan serta ringkasan per paket.
-- **Pengaturan Payment Gateway (`platform_settings`):** pilih mode transfer manual atau payment gateway (Midtrans/Xendit/Tripay), mode *sandbox/production*, API key, dan webhook URL *(disimpan terenkripsi di server, jangan pernah dikirim balik ke frontend dalam teks polos)*.
-- **Email Notifikasi (`platform_settings`):** konfigurasi SMTP (host, port, pengirim, password terenkripsi) & template email selamat datang, tagihan, bukti lunas, dan pengingat perpanjangan.
+- **Pengaturan Payment Gateway (`platform_settings`):** integrasi **doit.id** (dengan opsi fallback transfer manual), mode *sandbox/production*, API key, Merchant ID, dan webhook URL *(disimpan terenkripsi di server, jangan pernah dikirim balik ke frontend dalam teks polos)*.
+- **Email Notifikasi (`platform_settings`):** menggunakan **Brevo** (`smtp-relay.brevo.com`, port `587`, email pengirim terverifikasi, SMTP Key terenkripsi) & template email selamat datang, tagihan, bukti lunas, dan pengingat perpanjangan.
 
 ---
 

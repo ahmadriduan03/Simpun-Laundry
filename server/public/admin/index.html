@@ -394,7 +394,7 @@
       purchases: [
         { id: 'SUB-261228-01', tenant: 'Berkah Laundry', plan: 'Pro Tahunan', method: 'Transfer Manual', amount: 890000, status: 'paid', date: '28 Des 2026' },
         { id: 'SUB-261228-02', tenant: 'Kiloan Barokah', plan: 'Pro Bulanan', method: 'Transfer Manual', amount: 89000, status: 'pending', date: '28 Des 2026' },
-        { id: 'SUB-261222-03', tenant: 'Bersih Wangi Express', plan: 'Pro Bulanan', method: 'QRIS Midtrans', amount: 89000, status: 'paid', date: '22 Des 2026' },
+        { id: 'SUB-261222-03', tenant: 'Bersih Wangi Express', plan: 'Pro Bulanan', method: 'QRIS doit.id', amount: 89000, status: 'paid', date: '22 Des 2026' },
         { id: 'SUB-261215-04', tenant: 'Cahaya Laundry', plan: 'Pro Bulanan', method: 'Transfer Manual', amount: 89000, status: 'expired', date: '15 Des 2026' }
       ],
       plans: [
@@ -406,8 +406,8 @@
         { label: 'Nov 2026', amount: 890000 },
         { label: 'Des 2026', amount: 979000 }
       ],
-      gateway: { provider: 'manual', mode: 'sandbox', serverKey: 'SB-Mid-server-••••••••', clientKey: 'SB-Mid-client-••••••••', bankInfo: 'BCA 1234567890 a.n. Simpun Laundry' },
-      smtp: { host: 'smtp.gmail.com', port: '587', sender: 'noreply@simpunlaundry.id', password: '••••••••••••', template: 'Halo {nama_owner},\n\nTerima kasih telah berlangganan paket {paket} Simpun Laundry.\nStatus: {status}\nBerlaku sampai: {expired_date}\n\nSalam,\nTim Simpun Laundry' }
+      gateway: { provider: 'doit', mode: 'sandbox', serverKey: 'doit-api-key-••••••••', clientKey: 'doit-merchant-••••••••', bankInfo: 'BCA 1234567890 a.n. Simpun Laundry' },
+      smtp: { host: 'smtp-relay.brevo.com', port: '587', sender: 'noreply@simpunlaundry.id', password: '••••••••••••', template: 'Halo {nama_owner},\n\nTerima kasih telah berlangganan paket {paket} Simpun Laundry.\nStatus: {status}\nBerlaku sampai: {expired_date}\n\nSalam,\nTim Simpun Laundry' }
     };
 
     const TITLES = {
@@ -619,10 +619,8 @@
             <div class="field">
               <label>Penyedia Pembayaran</label>
               <select id="gwProvider">
+                <option value="doit" ${g.provider === 'doit' ? 'selected' : ''}>doit.id (Otomatis)</option>
                 <option value="manual" ${g.provider === 'manual' ? 'selected' : ''}>Transfer Manual (Konfirmasi Admin)</option>
-                <option value="midtrans" ${g.provider === 'midtrans' ? 'selected' : ''}>Midtrans</option>
-                <option value="xendit" ${g.provider === 'xendit' ? 'selected' : ''}>Xendit</option>
-                <option value="tripay" ${g.provider === 'tripay' ? 'selected' : ''}>Tripay</option>
               </select>
             </div>
             <div class="field">
@@ -632,8 +630,8 @@
                 <option value="production" ${g.mode === 'production' ? 'selected' : ''}>Production (Live)</option>
               </select>
             </div>
-            <div class="field"><label>Server Key (Terenkripsi di Server)</label><input id="gwServerKey" value="${g.serverKey}" /></div>
-            <div class="field"><label>Client Key</label><input id="gwClientKey" value="${g.clientKey}" /></div>
+            <div class="field"><label>API Key doit.id (Terenkripsi di Server)</label><input id="gwServerKey" value="${g.serverKey}" /></div>
+            <div class="field"><label>Merchant ID doit.id</label><input id="gwClientKey" value="${g.clientKey}" /></div>
           </div>
           <div class="field"><label>Info Rekening Transfer Manual</label><input id="gwBank" value="${g.bankInfo}" /></div>
           <button class="btn btn-primary" onclick="saveGateway()">Simpan Pengaturan Gateway</button>
@@ -645,12 +643,12 @@
       const s = STATE.smtp;
       return `
         <div class="card">
-          <div class="card-title">Konfigurasi SMTP & Template Email Notifikasi</div>
+          <div class="card-title">Konfigurasi Brevo (SMTP / Email Notifikasi)</div>
           <div class="form-grid">
-            <div class="field"><label>SMTP Host</label><input id="smtpHost" value="${s.host}" /></div>
+            <div class="field"><label>SMTP Host (Brevo)</label><input id="smtpHost" value="${s.host}" /></div>
             <div class="field"><label>SMTP Port</label><input id="smtpPort" value="${s.port}" /></div>
-            <div class="field"><label>Email Pengirim</label><input id="smtpSender" value="${s.sender}" /></div>
-            <div class="field"><label>Password / App Password</label><input id="smtpPass" type="password" value="${s.password}" /></div>
+            <div class="field"><label>Email Pengirim Terverifikasi</label><input id="smtpSender" value="${s.sender}" /></div>
+            <div class="field"><label>SMTP Key Brevo</label><input id="smtpPass" type="password" value="${s.password}" /></div>
           </div>
           <div class="field">
             <label>Template Email Aktivasi / Perpanjangan</label>
