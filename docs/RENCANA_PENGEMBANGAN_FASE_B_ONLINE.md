@@ -32,16 +32,26 @@ max_connections = 30
 
 ---
 
-## 2. Arsitektur 3 Subdomain (1 VPS, 1 IP)
+## 2. Arsitektur Domain & 3 Subdomain (1 VPS, 1 IP)
 
-| Subdomain | Pengguna | Route yang Dibuka |
+| Domain / Subdomain | Pengguna | Route yang Dibuka |
 |---|---|---|
+| **`domainmu.id` & `www.domainmu.id`** | Calon pelanggan / pengusaha (Marketing) | `public/landing/index.html` (landing page promosi, fitur, harga, download APK/Play Store, tombol WA) |
 | **`track.domainmu.id`** | Pelanggan (dari link WA) | `public/track/index.html` + `GET /api/v1/tracking/*` saja *(endpoint admin & sync ditutup)* |
 | **`cabang.domainmu.id`** | Owner & Branch Manager | `public/owner/index.html` + `/api/v1/owner/*` *(wajib login JWT)* |
 | **`api.domainmu.id`** | Aplikasi HP Kasir | `/api/v1/sync/*` + `/health` *(wajib header `x-store-key` per cabang)* |
 
 ### Contoh `Caddyfile`
 ```caddy
+www.domainmu.id {
+    redir https://domainmu.id{uri} permanent
+}
+
+domainmu.id {
+    root * /opt/simpun/public/landing
+    file_server
+}
+
 track.domainmu.id {
     root * /opt/simpun/public/track
     handle /api/v1/tracking/* {
@@ -161,6 +171,7 @@ server/
 │   ├── Caddyfile             # Routing 3 subdomain + auto-HTTPS
 │   └── simpun-api.service    # Unit systemd native
 └── public/
+    ├── landing/index.html    # Halaman utama marketing Simpun Laundry
     ├── track/index.html      # Halaman Tracking biru Simpun Laundry
     └── owner/index.html      # Dashboard Owner Multi-Cabang statis
 ```
