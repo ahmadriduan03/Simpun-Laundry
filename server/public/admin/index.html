@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Super Admin Platform — Simpun Laundry</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --primary: #0B63E5;
+      --primary-light: #2196F3;
+      --primary-dark: #0842A0;
+      --primary-surface: #E8F3FF;
+      --bg: #F4F8FE;
+      --card: #FFFFFF;
+      --text: #1A1A2E;
+      --muted: #64748B;
+      --border: #E2E8F0;
+      --success: #16A34A;
+      --success-bg: #DCFCE7;
+      --warning: #D97706;
+      --warning-bg: #FEF3C7;
+      --danger: #DC2626;
+      --danger-bg: #FEE2E2;
+      --done: #475569;
+      --done-bg: #F1F5F9;
+      --sidebar-w: 256px;
+      --radius: 14px;
+      --shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    .app { display: flex; min-height: 100vh; }
+
+    .sidebar {
+      width: var(--sidebar-w);
+      background: var(--card);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      inset: 0 auto 0 0;
+      z-index: 40;
+      transition: transform 0.2s ease;
+    }
+
+    .brand {
+      padding: 20px 18px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #0842A0, #0B63E5);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .brand-title { font-size: 15px; font-weight: 700; line-height: 1.2; }
+    .brand-sub { font-size: 11px; color: var(--muted); }
+
+    .nav { padding: 14px 10px; flex: 1; overflow-y: auto; }
+    .nav-btn {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      margin-bottom: 4px;
+      text-align: left;
+      transition: all 0.15s ease;
+    }
+    .nav-btn:hover { background: var(--bg); color: var(--text); }
+    .nav-btn.active { background: var(--primary-surface); color: var(--primary); font-weight: 600; }
+    .nav-btn svg { width: 18px; height: 18px; flex-shrink: 0; }
+    .nav-badge {
+      margin-left: auto;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: var(--warning-bg);
+      color: var(--warning);
+    }
+
+    .sidebar-footer {
+      padding: 14px 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+    }
+    .admin-name { font-weight: 600; }
+    .admin-role { font-size: 11px; color: var(--muted); }
+
+    .logout-btn {
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--danger);
+      background: var(--danger-bg);
+      border: 0;
+      border-radius: 8px;
+      padding: 6px 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .main { flex: 1; margin-left: var(--sidebar-w); display: flex; flex-direction: column; min-width: 0; }
+    .topbar {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .topbar-left { display: flex; align-items: center; gap: 12px; }
+    .menu-toggle {
+      display: none;
+      border: 1px solid var(--border);
+      background: var(--card);
+      border-radius: 10px;
+      width: 38px;
+      height: 38px;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .page-title { font-size: 18px; font-weight: 700; }
+    .content { padding: 20px 24px 36px; max-width: 1280px; width: 100%; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+    .kpi-grid .card, .grid-2 .card { margin-bottom: 0; }
+    .kpi-label { font-size: 12px; color: var(--muted); font-weight: 500; }
+    .kpi-value { font-size: 22px; font-weight: 700; margin-top: 6px; font-variant-numeric: tabular-nums; }
+    .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+    .card-title { font-size: 14px; font-weight: 600; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .text-primary { color: var(--primary); }
+    .text-success { color: var(--success); }
+    .text-warning { color: var(--warning); }
+    .text-danger { color: var(--danger); }
+
+    .bar-list { display: flex; flex-direction: column; gap: 12px; }
+    .bar-row-top { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
+    .bar-track { height: 8px; border-radius: 999px; background: var(--bg); overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #2196F3, #0B63E5); }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); font-weight: 600; background: var(--bg); }
+    tr:last-child td { border-bottom: 0; }
+
+    .chip { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+    .chip-pro { background: var(--primary-surface); color: var(--primary); }
+    .chip-free { background: var(--done-bg); color: var(--done); }
+    .chip-paid { background: var(--success-bg); color: var(--success); }
+    .chip-pending { background: var(--warning-bg); color: var(--warning); }
+    .chip-expired { background: var(--danger-bg); color: var(--danger); }
+
+    .btn {
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      padding: 7px 12px;
+      background: var(--card);
+      color: var(--text);
+      cursor: pointer;
+    }
+    .btn:hover { background: var(--bg); }
+    .btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-success { background: var(--success); border-color: var(--success); color: #fff; }
+    .btn-danger { background: var(--danger-bg); border-color: transparent; color: var(--danger); }
+
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+    .field label { font-size: 12px; font-weight: 600; color: var(--text); }
+    .field input, .field select, .field textarea {
+      font-family: inherit;
+      font-size: 13px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+    }
+    .field textarea { min-height: 92px; resize: vertical; }
+
+    .plan-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .search-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    .search-input {
+      flex: 1; min-width: 200px; font-family: inherit; font-size: 13px;
+      padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border);
+    }
+
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; background: #1A1A2E; color: #fff;
+      padding: 11px 16px; border-radius: 12px; font-size: 13px; font-weight: 500;
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.25); opacity: 0; transform: translateY(10px);
+      pointer-events: none; transition: all 0.2s ease; z-index: 80;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    .overlay { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.35); z-index: 30; }
+    .overlay.show { display: block; }
+
+    .modal-backdrop {
+      display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45);
+      z-index: 60; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-backdrop.show { display: flex; }
+    .modal {
+      background: var(--card); border-radius: 18px; max-width: 420px; width: 100%; padding: 20px;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.2);
+    }
+    .modal h3 { font-size: 16px; margin-bottom: 8px; }
+    .modal p { font-size: 13px; color: var(--muted); line-height: 1.5; margin-bottom: 14px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+    @media (max-width: 960px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-2, .plan-grid, .form-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 780px) {
+      .sidebar { transform: translateX(-100%); }
+      .sidebar.open { transform: translateX(0); }
+      .main { margin-left: 0; }
+      .menu-toggle { display: inline-flex; }
+      .content { padding: 16px; }
+      .topbar { padding: 12px 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="overlay" id="overlay"></div>
+
+  <div class="app">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">Simpun Admin</div>
+          <div class="brand-sub">Super Admin Platform</div>
+        </div>
+      </div>
+
+      <nav class="nav" id="navMenu">
+        <button class="nav-btn active" data-page="overview">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+          Ringkasan Platform
+        </button>
+        <button class="nav-btn" data-page="tenants">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/></svg>
+          Daftar Pengusaha
+        </button>
+        <button class="nav-btn" data-page="orders">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/></svg>
+          Daftar Pembelian
+          <span class="nav-badge" id="pendingBadge">1</span>
+        </button>
+        <button class="nav-btn" data-page="revenue">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+          Rincian Pendapatan
+        </button>
+        <button class="nav-btn" data-page="plans">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+          Harga Paket
+        </button>
+        <button class="nav-btn" data-page="gateway">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
+          Payment Gateway
+        </button>
+        <button class="nav-btn" data-page="email">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+          Email Notifikasi
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div>
+          <div class="admin-name">H. Hairi Hasbi</div>
+          <div class="admin-role">Super Admin</div>
+        </div>
+        <button class="logout-btn" id="logoutBtn" type="button">Logout</button>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="menu-toggle" id="menuToggle" aria-label="Buka menu">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <h1 class="page-title" id="pageTitle">Ringkasan Platform</h1>
+        </div>
+        <span class="chip chip-pro">Prototype Mode</span>
+      </header>
+
+      <main class="content" id="pageContent"></main>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal">
+      <h3 id="modalTitle">Konfirmasi</h3>
+      <p id="modalDesc"></p>
+      <div class="modal-actions">
+        <button class="btn" id="modalCancel">Tutup</button>
+        <button class="btn btn-primary" id="modalConfirm">Ya, Lanjutkan</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STATE = {
+      page: 'overview',
+      tenantSearch: '',
+      orderFilter: 'all',
+      tenants: [
+        { id: 1, name: 'Berkah Laundry', owner: 'Ahmad Fauzi', phone: '081234567890', plan: 'pro', status: 'active', outlets: 3, maxOutlets: 5, expires: '2027-01-25' },
+        { id: 2, name: 'Bersih Wangi Express', owner: 'Siti Aminah', phone: '085299881122', plan: 'pro', status: 'active', outlets: 2, maxOutlets: 3, expires: '2027-01-02' },
+        { id: 3, name: 'Kiloan Barokah', owner: 'Rudi Hartono', phone: '081377665544', plan: 'free', status: 'active', outlets: 1, maxOutlets: 1, expires: '-' },
+        { id: 4, name: 'Cahaya Laundry', owner: 'Nita Sari', phone: '085712340987', plan: 'pro', status: 'suspended', outlets: 1, maxOutlets: 3, expires: '2026-12-20' }
+      ],
+      purchases: [
+        { id: 'SUB-261228-01', tenant: 'Berkah Laundry', plan: 'Pro Tahunan', method: 'Transfer Manual', amount: 890000, status: 'paid', date: '28 Des 2026' },
+        { id: 'SUB-261228-02', tenant: 'Kiloan Barokah', plan: 'Pro Bulanan', method: 'Transfer Manual', amount: 89000, status: 'pending', date: '28 Des 2026' },
+        { id: 'SUB-261222-03', tenant: 'Bersih Wangi Express', plan: 'Pro Bulanan', method: 'QRIS Midtrans', amount: 89000, status: 'paid', date: '22 Des 2026' },
+        { id: 'SUB-261215-04', tenant: 'Cahaya Laundry', plan: 'Pro Bulanan', method: 'Transfer Manual', amount: 89000, status: 'expired', date: '15 Des 2026' }
+      ],
+      plans: [
+        { code: 'free', name: 'Free (Offline)', monthly: 0, yearly: 0, maxOutlets: 1, active: true, desc: 'Mode offline lokal penuh, tanpa sync cloud.' },
+        { code: 'pro', name: 'Pro (Cloud & Multi-Cabang)', monthly: 89000, yearly: 890000, maxOutlets: 5, active: true, desc: 'Link Tracking WA, Dashboard Owner, Cloud Restore, Anti-Fraud, Deposit lintas cabang.' }
+      ],
+      monthlyRevenue: [
+        { label: 'Okt 2026', amount: 623000 },
+        { label: 'Nov 2026', amount: 890000 },
+        { label: 'Des 2026', amount: 979000 }
+      ],
+      gateway: { provider: 'manual', mode: 'sandbox', serverKey: 'SB-Mid-server-••••••••', clientKey: 'SB-Mid-client-••••••••', bankInfo: 'BCA 1234567890 a.n. Simpun Laundry' },
+      smtp: { host: 'smtp.gmail.com', port: '587', sender: 'noreply@simpunlaundry.id', password: '••••••••••••', template: 'Halo {nama_owner},\n\nTerima kasih telah berlangganan paket {paket} Simpun Laundry.\nStatus: {status}\nBerlaku sampai: {expired_date}\n\nSalam,\nTim Simpun Laundry' }
+    };
+
+    const TITLES = {
+      overview: 'Ringkasan Platform',
+      tenants: 'Daftar Pengusaha',
+      orders: 'Daftar Pembelian',
+      revenue: 'Rincian Pendapatan',
+      plans: 'Mengatur Harga Paket',
+      gateway: 'Pengaturan Payment Gateway',
+      email: 'Email Notifikasi'
+    };
+
+    const rupiah = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    function updateBadges() {
+      const pending = STATE.purchases.filter((p) => p.status === 'pending').length;
+      const badge = document.getElementById('pendingBadge');
+      badge.textContent = pending;
+      badge.style.display = pending > 0 ? 'inline-block' : 'none';
+    }
+
+    function renderOverview() {
+      const proActive = STATE.tenants.filter((t) => t.plan === 'pro' && t.status === 'active').length;
+      const totalOutlets = STATE.tenants.reduce((s, t) => s + t.outlets, 0);
+      const revThisMonth = STATE.purchases.filter((p) => p.status === 'paid').reduce((s, p) => s + p.amount, 0);
+      const pendingCount = STATE.purchases.filter((p) => p.status === 'pending').length;
+      const maxRev = Math.max(...STATE.monthlyRevenue.map((m) => m.amount), 1);
+
+      return `
+        <div class="kpi-grid">
+          <div class="card">
+            <div class="kpi-label">Total Pengusaha</div>
+            <div class="kpi-value text-primary">${STATE.tenants.length}</div>
+            <div class="kpi-sub">${totalOutlets} cabang terdaftar</div>
+          </div>
+          <div class="card">
+            <div class="kpi-label">Pelanggan Pro Aktif</div>
+            <div class="kpi-value text-success">${proActive}</div>
+            <div class="kpi-sub">Berlangganan aktif</div>
+          </div>
+          <div class="card">
+            <div class="kpi-label">Pendapatan Terkonfirmasi</div>
+            <div class="kpi-value">${rupiah(revThisMonth)}</div>
+            <div class="kpi-sub">Dari pembelian Lunas</div>
+          </div>
+          <div class="card">
+            <div class="kpi-label">Menunggu Konfirmasi</div>
+            <div class="kpi-value text-warning">${pendingCount}</div>
+            <div class="kpi-sub">Transfer manual pending</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title">Tren Pendapatan Langganan</div>
+            <div class="bar-list">
+              ${STATE.monthlyRevenue.map((m) => `
+                <div>
+                  <div class="bar-row-top"><span><strong>${m.label}</strong></span><span>${rupiah(m.amount)}</span></div>
+                  <div class="bar-track"><div class="bar-fill" style="width:${Math.round((m.amount / maxRev) * 100)}%"></div></div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">Akun Perlu Tindak Lanjut</div>
+            ${STATE.tenants.filter((t) => t.status === 'suspended' || t.expires === '2027-01-02').map((t) => `
+              <div class="bar-row-top" style="padding:10px;border-radius:10px;background:var(--bg);margin-bottom:8px;">
+                <div><strong>${t.name}</strong><div style="font-size:11px;color:var(--muted)">${t.owner} • Exp: ${t.expires}</div></div>
+                <span class="chip ${t.status === 'suspended' ? 'chip-expired' : 'chip-pending'}">${t.status === 'suspended' ? 'Suspend' : 'Segera Habis'}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderTenants() {
+      const q = STATE.tenantSearch.toLowerCase();
+      const rows = STATE.tenants.filter((t) =>
+        !q || t.name.toLowerCase().includes(q) || t.owner.toLowerCase().includes(q)
+      );
+      return `
+        <div class="card">
+          <div class="search-row">
+            <input class="search-input" id="tenantSearch" placeholder="Cari nama usaha atau owner..." value="${STATE.tenantSearch}" />
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Usaha</th><th>Owner / WA</th><th>Paket</th><th>Cabang</th><th>Expired</th><th>Status</th><th>Aksi</th></tr></thead>
+              <tbody>
+                ${rows.map((t) => `
+                  <tr>
+                    <td><strong>${t.name}</strong></td>
+                    <td>${t.owner}<div style="font-size:11px;color:var(--muted)">${t.phone}</div></td>
+                    <td><span class="chip ${t.plan === 'pro' ? 'chip-pro' : 'chip-free'}">${t.plan.toUpperCase()}</span></td>
+                    <td>${t.outlets} / ${t.maxOutlets}</td>
+                    <td>${t.expires}</td>
+                    <td><span class="chip ${t.status === 'active' ? 'chip-paid' : 'chip-expired'}">${t.status === 'active' ? 'Aktif' : 'Suspend'}</span></td>
+                    <td>
+                      <button class="btn btn-primary" onclick="extendTenant(${t.id}, 30)">+30 Hari Pro</button>
+                      <button class="btn ${t.status === 'active' ? 'btn-danger' : 'btn-success'}" onclick="toggleTenant(${t.id})">${t.status === 'active' ? 'Suspend' : 'Aktifkan'}</button>
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderOrders() {
+      const list = STATE.purchases.filter((p) => STATE.orderFilter === 'all' || p.status === STATE.orderFilter);
+      return `
+        <div class="card">
+          <div class="card-title">
+            <span>Daftar Pembelian Langganan</span>
+            <select id="orderFilter" class="btn">
+              <option value="all" ${STATE.orderFilter === 'all' ? 'selected' : ''}>Semua Status</option>
+              <option value="paid" ${STATE.orderFilter === 'paid' ? 'selected' : ''}>Lunas</option>
+              <option value="pending" ${STATE.orderFilter === 'pending' ? 'selected' : ''}>Pending</option>
+              <option value="expired" ${STATE.orderFilter === 'expired' ? 'selected' : ''}>Expired</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Invoice</th><th>Tanggal</th><th>Usaha</th><th>Paket</th><th>Metode</th><th>Nominal</th><th>Status</th><th>Aksi</th></tr></thead>
+              <tbody>
+                ${list.map((p) => `
+                  <tr>
+                    <td><strong>${p.id}</strong></td>
+                    <td>${p.date}</td>
+                    <td>${p.tenant}</td>
+                    <td>${p.plan}</td>
+                    <td>${p.method}</td>
+                    <td>${rupiah(p.amount)}</td>
+                    <td><span class="chip chip-${p.status}">${p.status === 'paid' ? 'Lunas' : p.status === 'pending' ? 'Pending' : 'Expired'}</span></td>
+                    <td>${p.status === 'pending' ? `<button class="btn btn-success" onclick="confirmPurchase('${p.id}')">Konfirmasi Lunas</button>` : '-'}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderRevenue() {
+      const paid = STATE.purchases.filter((p) => p.status === 'paid');
+      const total = paid.reduce((s, p) => s + p.amount, 0);
+      const manual = paid.filter((p) => p.method === 'Transfer Manual').reduce((s, p) => s + p.amount, 0);
+      const gateway = total - manual;
+      return `
+        <div class="kpi-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));">
+          <div class="card"><div class="kpi-label">Total Pendapatan Lunas</div><div class="kpi-value text-primary">${rupiah(total)}</div></div>
+          <div class="card"><div class="kpi-label">Via Transfer Manual</div><div class="kpi-value text-success">${rupiah(manual)}</div></div>
+          <div class="card"><div class="kpi-label">Via Payment Gateway</div><div class="kpi-value">${rupiah(gateway)}</div></div>
+        </div>
+        <div class="card">
+          <div class="card-title">
+            <span>Rincian Transaksi Lunas</span>
+            <button class="btn" onclick="showToast('Export CSV disiapkan pada versi backend Go')">Export CSV</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Invoice</th><th>Tanggal</th><th>Usaha</th><th>Paket</th><th>Metode</th><th>Nominal</th></tr></thead>
+              <tbody>
+                ${paid.map((p) => `<tr><td>${p.id}</td><td>${p.date}</td><td>${p.tenant}</td><td>${p.plan}</td><td>${p.method}</td><td class="text-success"><strong>${rupiah(p.amount)}</strong></td></tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPlans() {
+      return `
+        <div class="plan-grid">
+          ${STATE.plans.map((pl, idx) => `
+            <div class="card">
+              <div class="card-title"><span>${pl.name}</span><span class="chip ${pl.code === 'pro' ? 'chip-pro' : 'chip-free'}">${pl.code.toUpperCase()}</span></div>
+              <p style="font-size:12px;color:var(--muted);margin-bottom:12px;">${pl.desc}</p>
+              <div class="field"><label>Harga Bulanan (Rp)</label><input type="number" id="pm_${idx}" value="${pl.monthly}" /></div>
+              <div class="field"><label>Harga Tahunan (Rp)</label><input type="number" id="py_${idx}" value="${pl.yearly}" /></div>
+              <div class="field"><label>Maksimal Cabang (max_outlets)</label><input type="number" id="po_${idx}" value="${pl.maxOutlets}" /></div>
+              <button class="btn btn-primary" onclick="savePlan(${idx})">Simpan Harga Paket</button>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function renderGateway() {
+      const g = STATE.gateway;
+      return `
+        <div class="card">
+          <div class="card-title">Konfigurasi Payment Gateway (Web Billing)</div>
+          <div class="form-grid">
+            <div class="field">
+              <label>Penyedia Pembayaran</label>
+              <select id="gwProvider">
+                <option value="manual" ${g.provider === 'manual' ? 'selected' : ''}>Transfer Manual (Konfirmasi Admin)</option>
+                <option value="midtrans" ${g.provider === 'midtrans' ? 'selected' : ''}>Midtrans</option>
+                <option value="xendit" ${g.provider === 'xendit' ? 'selected' : ''}>Xendit</option>
+                <option value="tripay" ${g.provider === 'tripay' ? 'selected' : ''}>Tripay</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Mode</label>
+              <select id="gwMode">
+                <option value="sandbox" ${g.mode === 'sandbox' ? 'selected' : ''}>Sandbox (Uji Coba)</option>
+                <option value="production" ${g.mode === 'production' ? 'selected' : ''}>Production (Live)</option>
+              </select>
+            </div>
+            <div class="field"><label>Server Key (Terenkripsi di Server)</label><input id="gwServerKey" value="${g.serverKey}" /></div>
+            <div class="field"><label>Client Key</label><input id="gwClientKey" value="${g.clientKey}" /></div>
+          </div>
+          <div class="field"><label>Info Rekening Transfer Manual</label><input id="gwBank" value="${g.bankInfo}" /></div>
+          <button class="btn btn-primary" onclick="saveGateway()">Simpan Pengaturan Gateway</button>
+        </div>
+      `;
+    }
+
+    function renderEmail() {
+      const s = STATE.smtp;
+      return `
+        <div class="card">
+          <div class="card-title">Konfigurasi SMTP & Template Email Notifikasi</div>
+          <div class="form-grid">
+            <div class="field"><label>SMTP Host</label><input id="smtpHost" value="${s.host}" /></div>
+            <div class="field"><label>SMTP Port</label><input id="smtpPort" value="${s.port}" /></div>
+            <div class="field"><label>Email Pengirim</label><input id="smtpSender" value="${s.sender}" /></div>
+            <div class="field"><label>Password / App Password</label><input id="smtpPass" type="password" value="${s.password}" /></div>
+          </div>
+          <div class="field">
+            <label>Template Email Aktivasi / Perpanjangan</label>
+            <textarea id="smtpTemplate">${s.template}</textarea>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-primary" onclick="saveSmtp()">Simpan Konfigurasi</button>
+            <button class="btn" onclick="showToast('Email uji coba disimulasikan terkirim ke ' + document.getElementById('smtpSender').value)">Kirim Test Email</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function extendTenant(id, days) {
+      const t = STATE.tenants.find((x) => x.id === id);
+      if (!t) return;
+      t.plan = 'pro';
+      t.status = 'active';
+      const base = new Date();
+      base.setDate(base.getDate() + days);
+      t.expires = base.toISOString().slice(0, 10);
+      showToast(`${t.name} diperpanjang +${days} hari Pro`);
+      render();
+    }
+
+    function toggleTenant(id) {
+      const t = STATE.tenants.find((x) => x.id === id);
+      if (!t) return;
+      t.status = t.status === 'active' ? 'suspended' : 'active';
+      showToast(`Status ${t.name}: ${t.status}`);
+      render();
+    }
+
+    function confirmPurchase(id) {
+      const p = STATE.purchases.find((x) => x.id === id);
+      if (!p) return;
+      p.status = 'paid';
+      updateBadges();
+      showToast(`Pembelian ${id} ditandai Lunas`);
+      render();
+    }
+
+    function savePlan(idx) {
+      STATE.plans[idx].monthly = Number(document.getElementById(`pm_${idx}`).value) || 0;
+      STATE.plans[idx].yearly = Number(document.getElementById(`py_${idx}`).value) || 0;
+      STATE.plans[idx].maxOutlets = Number(document.getElementById(`po_${idx}`).value) || 1;
+      showToast(`Harga paket ${STATE.plans[idx].name} disimpan`);
+    }
+
+    function saveGateway() {
+      STATE.gateway.provider = document.getElementById('gwProvider').value;
+      STATE.gateway.mode = document.getElementById('gwMode').value;
+      STATE.gateway.bankInfo = document.getElementById('gwBank').value;
+      showToast('Pengaturan Payment Gateway disimpan');
+    }
+
+    function saveSmtp() {
+      STATE.smtp.host = document.getElementById('smtpHost').value;
+      STATE.smtp.port = document.getElementById('smtpPort').value;
+      STATE.smtp.sender = document.getElementById('smtpSender').value;
+      STATE.smtp.template = document.getElementById('smtpTemplate').value;
+      showToast('Konfigurasi Email Notifikasi disimpan');
+    }
+
+    function render() {
+      document.getElementById('pageTitle').textContent = TITLES[STATE.page];
+      const map = {
+        overview: renderOverview,
+        tenants: renderTenants,
+        orders: renderOrders,
+        revenue: renderRevenue,
+        plans: renderPlans,
+        gateway: renderGateway,
+        email: renderEmail
+      };
+      document.getElementById('pageContent').innerHTML = map[STATE.page]();
+
+      const ts = document.getElementById('tenantSearch');
+      if (ts) {
+        ts.addEventListener('input', (e) => {
+          STATE.tenantSearch = e.target.value;
+          const pos = e.target.selectionStart;
+          render();
+          const el = document.getElementById('tenantSearch');
+          if (el) { el.focus(); el.setSelectionRange(pos, pos); }
+        });
+      }
+      const of = document.getElementById('orderFilter');
+      if (of) {
+        of.addEventListener('change', (e) => {
+          STATE.orderFilter = e.target.value;
+          render();
+        });
+      }
+    }
+
+    document.querySelectorAll('.nav-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.nav-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        STATE.page = btn.dataset.page;
+        document.getElementById('sidebar').classList.remove('open');
+        document.getElementById('overlay').classList.remove('show');
+        render();
+      });
+    });
+
+    document.getElementById('menuToggle').addEventListener('click', () => {
+      document.getElementById('sidebar').classList.add('open');
+      document.getElementById('overlay').classList.add('show');
+    });
+    document.getElementById('overlay').addEventListener('click', () => {
+      document.getElementById('sidebar').classList.remove('open');
+      document.getElementById('overlay').classList.remove('show');
+    });
+    document.getElementById('logoutBtn').addEventListener('click', () => {
+      document.getElementById('modalTitle').textContent = 'Keluar dari Panel Admin?';
+      document.getElementById('modalDesc').textContent = 'Anda akan logout dari Panel Super Admin Simpun Laundry.';
+      document.getElementById('modalBackdrop').classList.add('show');
+    });
+    document.getElementById('modalCancel').addEventListener('click', () => document.getElementById('modalBackdrop').classList.remove('show'));
+    document.getElementById('modalConfirm').addEventListener('click', () => document.getElementById('modalBackdrop').classList.remove('show'));
+
+    updateBadges();
+    render();
+  </script>
+</body>
+</html>
