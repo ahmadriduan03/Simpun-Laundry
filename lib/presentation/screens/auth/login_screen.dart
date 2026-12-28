@@ -129,19 +129,21 @@ class _LoginScreenState extends State<LoginScreen>
                         opacity: _fadeAnimation,
                         child: Column(
                           children: [
-                            // Logo
+                            // Logo Simpun Laundry
                             Container(
-                              width: 90,
-                              height: 90,
+                              width: 100,
+                              height: 100,
                               decoration: BoxDecoration(
                                 color: Colors.white,
                                 borderRadius: AppRadius.xlRadius,
                                 boxShadow: AppShadows.large,
                               ),
-                              child: const Icon(
-                                Icons.local_laundry_service,
-                                size: 48,
-                                color: AppThemeColors.primary,
+                              child: ClipRRect(
+                                borderRadius: AppRadius.xlRadius,
+                                child: Image.asset(
+                                  'assets/icons/logolaundry.png',
+                                  fit: BoxFit.cover,
+                                ),
                               ),
                             ),
 

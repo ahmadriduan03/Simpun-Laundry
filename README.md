@@ -1,475 +1,130 @@
-# Laundry JagoFlutter
+# Simpun Laundry
 
 <p align="center">
-  <img src="assets/icons/logolaundry.png" alt="Laundry JagoFlutter Logo" width="200"/>
+  <img src="assets/icons/logolaundry.png" alt="Simpun Laundry Logo" width="180"/>
 </p>
 
 <p align="center">
-  <strong>Aplikasi Kasir Laundry UMKM Indonesia - Full Offline, Jalan Tanpa Internet!</strong>
-</p>
-
-<p align="center">
-  <a href="https://jagoflutter.com">JagoFlutter.com</a> •
-  <a href="https://instagram.com/codewithbahri">Instagram</a> •
-  <a href="https://youtube.com/@codewithbahri">YouTube</a>
+  <strong>Aplikasi Kasir Laundry Full Offline — Cepat, Aman, dan Jalan Tanpa Internet</strong>
 </p>
 
 ---
 
 ## Tentang Aplikasi
 
-**Laundry JagoFlutter** adalah aplikasi kasir laundry modern yang dirancang khusus untuk UMKM Indonesia. Aplikasi ini berjalan **100% offline** - tidak memerlukan koneksi internet untuk beroperasi. Semua data tersimpan aman di perangkat lokal.
+**Simpun Laundry** adalah aplikasi kasir (*Point of Sale*) laundry berbasis **Flutter** yang berjalan **100% offline**. Seluruh data transaksi, pelanggan, stok, pengeluaran, dan laporan tersimpan lokal di perangkat menggunakan SQLite tanpa memerlukan koneksi internet atau server berbayar.
 
 ### Fitur Utama
 
-- **Full Offline Mode** - Aplikasi berjalan tanpa internet
-- **Manajemen Order** - Buat, edit, dan kelola pesanan laundry
-- **Manajemen Pelanggan** - Database pelanggan lengkap
-- **Paket Layanan** - Kelola berbagai jenis layanan laundry
-- **Laporan Penjualan** - Analisa pendapatan harian, mingguan, bulanan
-- **Multi User** - Support Owner dan Kasir dengan hak akses berbeda
-- **Cetak Struk** - Dukungan printer thermal Bluetooth (58mm/80mm)
-- **Export Data** - Export laporan ke Excel
-- **Share WhatsApp** - Kirim struk ke pelanggan via WhatsApp
+- **100% Full Offline** — Semua operasional berjalan tanpa internet
+- **Manajemen Order & Layanan** — Order kiloan (`kg`), satuan (`pcs`), dan luas (`m²`), diskon per order, DP/pelunasan, serta dukungan data antar-jemput & nomor rak
+- **Manajemen Pelanggan** — Database pelanggan lengkap dengan riwayat order dan statistik belanja
+- **Deposit, Kuota & Loyalitas** — Top-up & pemakaian saldo member, paket kuota (kg), poin loyalitas, dan preferensi cucian pelanggan
+- **Pengeluaran & Laba Bersih** — Pencatatan biaya operasional per kategori dan perhitungan laba bersih otomatis
+- **Stok Bahan Baku** — Pengelolaan stok deterjen, parfum, pelembut, plastik packing, serta peringatan stok menipis
+- **Log Audit Aktivitas** — Mencatat aktivitas penting (hapus order, kelola user, stok, pengeluaran, deposit, pengaturan QRIS)
+- **QRIS Offline** — Penyimpanan payload QRIS statis toko & generator QRIS dinamis lokal (EMVCo Tag 54 + CRC-16)
+- **Laporan & Export Excel** — Laporan harian, mingguan, bulanan, dan kustom lengkap dengan grafik serta export `.xlsx` numerik
+- **Cetak Struk Thermal Bluetooth** — Dukungan printer thermal Bluetooth 58mm & 80mm (ESC/POS)
+- **Share WhatsApp** — Kirim struk digital dan notifikasi status order via WhatsApp
+- **Backup & Pulihkan Database** — Cadangkan dan pulihkan seluruh data SQLite lokal
+- **Multi User (RBAC)** — Pemisahan hak akses **Owner** dan **Kasir** dengan password hashing **PBKDF2-HMAC-SHA256** (20.000 iterasi) dan proteksi *lockout* login
 
 ---
 
 ## Tech Stack
 
-| Technology | Version | Description |
-|------------|---------|-------------|
-| **Flutter** | 3.10.1+ | Cross-platform UI Framework |
-| **Dart** | 3.0.0+ | Programming Language |
-| **flutter_bloc** | 9.1.1 | State Management (BLoC/Cubit Pattern) |
-| **sqflite** | 2.4.2 | SQLite Local Database |
-| **shared_preferences** | 2.5.4 | Key-Value Storage untuk Session |
-| **google_fonts** | 7.0.2 | Custom Typography (Poppins) |
-| **fl_chart** | 1.1.1 | Charts & Grafik Laporan |
-| **print_bluetooth_thermal** | 1.1.9 | Thermal Printer Bluetooth |
-| **excel** | 4.0.6 | Export Laporan ke Excel |
-| **share_plus** | 12.0.1 | Share ke WhatsApp & Apps |
-| **url_launcher** | 6.3.2 | Buka URL External |
-| **intl** | 0.20.2 | Format Tanggal & Mata Uang |
-| **permission_handler** | 12.0.1 | Handle Permissions Android/iOS |
-| **uuid** | 4.5.2 | Generate Unique ID |
-| **crypto** | 3.0.6 | Enkripsi Password |
-| **equatable** | 2.0.8 | Object Comparison untuk BLoC |
-| **path_provider** | 2.1.5 | Akses File System |
-| **esc_pos_utils_plus** | 2.0.3 | ESC/POS Commands untuk Printer |
+| Teknologi | Fungsi |
+|---|---|
+| **Flutter & Dart** | UI cross-platform (Android / iOS / Web) |
+| **flutter_bloc (Cubit)** | State management |
+| **sqflite** | Database lokal SQLite (versi 4 dengan migrasi aman) |
+| **shared_preferences** | Penyimpanan sesi & preferensi lokal |
+| **google_fonts** | Tipografi Poppins |
+| **fl_chart** | Grafik laporan |
+| **print_bluetooth_thermal & esc_pos_utils_plus** | Cetak struk thermal Bluetooth |
+| **excel** | Export laporan ke `.xlsx` |
+| **share_plus & url_launcher** | Berbagi file & kirim nota WhatsApp |
+| **crypto** | Hashing password PBKDF2-HMAC-SHA256 |
+| **sqflite_common_ffi** | Pengujian unit database (`flutter test`) |
 
 ---
 
-## Arsitektur Aplikasi
+## Arsitektur Proyek
 
-```
+```text
 lib/
 ├── core/
-│   ├── constants/       # App constants & configurations
-│   ├── services/        # Business services (printer, whatsapp, export)
-│   ├── theme/           # Design system (colors, typography, spacing)
-│   └── utils/           # Utility functions (formatters, validators)
+│   ├── constants/       # Konstanta aplikasi & konfigurasi
+│   ├── exceptions/      # Exception khusus database
+│   ├── services/        # Printer, WhatsApp, export Excel, backup, session
+│   ├── theme/           # Design system (tema biru Simpun Laundry)
+│   └── utils/           # Formatter, generator invoice, PBKDF2, QRIS EMVCo
 ├── data/
-│   ├── database/        # SQLite database helper & migrations
-│   ├── models/          # Data models (Order, Customer, Service, dll)
-│   └── repositories/    # Data repositories (CRUD operations)
+│   ├── database/        # SQLite helper, migrasi v1 → v4, seed default & demo
+│   ├── models/          # Order, Customer, Service, Payment, Expense, Inventory, Deposit, AuditLog, User
+│   └── repositories/    # Operasi CRUD & transaksi database
 ├── logic/
-│   └── cubits/          # BLoC/Cubit state management
-│       ├── auth/        # Authentication state
-│       ├── order/       # Order management state
-│       ├── customer/    # Customer management state
-│       ├── service/     # Service management state
-│       └── report/      # Reporting state
+│   ├── access/          # Guard hak akses Owner/Kasir
+│   └── cubits/          # State management per fitur
 ├── presentation/
-│   ├── screens/         # UI screens
-│   │   ├── auth/        # Login screen
-│   │   ├── dashboard/   # Dashboard & statistics
-│   │   ├── orders/      # Order list & form
-│   │   ├── customers/   # Customer list & form
-│   │   ├── services/    # Service list & form
-│   │   ├── reports/     # Reports & analytics
-│   │   ├── settings/    # App settings
-│   │   └── onboarding/  # Onboarding slides
-│   └── widgets/         # Reusable widgets
-└── main.dart            # App entry point
+│   ├── screens/         # Auth, Onboarding, Dashboard, Orders, Customers, Services, Reports, Settings, Expenses, Inventory, Audit
+│   └── widgets/         # Komponen UI reusable
+└── main.dart            # Entry point aplikasi
+test/                    # 10 file unit & widget test
 ```
 
 ---
 
-## Getting Started
+## Menjalankan di Lokal (Jika Flutter Terpasang)
 
-### Prerequisites
-
-- Flutter SDK >= 3.10.1
-- Dart SDK >= 3.0.0
-- Android Studio / VS Code
-- Android SDK (untuk Android build)
-- Xcode (untuk iOS build, macOS only)
-- Java 17 (untuk Android build)
-
-### Installation
-
-1. **Clone repository**
-   ```bash
-   git clone https://github.com/bahrie127/flutter_laundry_offline_app.git
-   cd flutter_laundry_offline_app
-   ```
-
-2. **Install dependencies**
-   ```bash
-   flutter pub get
-   ```
-
-3. **Run the app**
-   ```bash
-   flutter run
-   ```
-
----
-
-## Build APK
-
-### Debug APK (untuk testing)
 ```bash
-flutter build apk --debug
-```
-Output: `build/app/outputs/flutter-apk/app-debug.apk`
-
-### Release APK (untuk distribusi)
-```bash
-flutter build apk --release
-```
-Output: `build/app/outputs/flutter-apk/app-release.apk`
-
-### Split APK per ABI (ukuran lebih kecil)
-```bash
-flutter build apk --release --split-per-abi
-```
-Output:
-- `build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk` (~15MB) - untuk device ARM 32-bit
-- `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk` (~16MB) - untuk device ARM 64-bit (recommended)
-- `build/app/outputs/flutter-apk/app-x86_64-release.apk` (~16MB) - untuk emulator
-
-### App Bundle (untuk Play Store)
-```bash
-flutter build appbundle --release
-```
-Output: `build/app/outputs/bundle/release/app-release.aab`
-
----
-
-## Signing APK untuk Release
-
-### 1. Generate Keystore
-```bash
-keytool -genkey -v -keystore ~/laundry-release-key.jks -keyalg RSA -keysize 2048 -validity 10000 -alias laundry
-```
-
-### 2. Buat file `android/key.properties`
-```properties
-storePassword=<password-anda>
-keyPassword=<password-anda>
-keyAlias=laundry
-storeFile=/Users/<username>/laundry-release-key.jks
-```
-
-> **PENTING:** Tambahkan `key.properties` ke `.gitignore` agar tidak ter-commit!
-
-### 3. Update `android/app/build.gradle.kts`
-```kotlin
-import java.util.Properties
-import java.io.FileInputStream
-
-val keystoreProperties = Properties()
-val keystorePropertiesFile = rootProject.file("key.properties")
-if (keystorePropertiesFile.exists()) {
-    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
-}
-
-android {
-    // ... existing config ...
-
-    signingConfigs {
-        create("release") {
-            keyAlias = keystoreProperties["keyAlias"] as String
-            keyPassword = keystoreProperties["keyPassword"] as String
-            storeFile = file(keystoreProperties["storeFile"] as String)
-            storePassword = keystoreProperties["storePassword"] as String
-        }
-    }
-
-    buildTypes {
-        release {
-            signingConfig = signingConfigs.getByName("release")
-        }
-    }
-}
-```
-
-### 4. Build Signed APK
-```bash
-flutter build apk --release
-```
-
----
-
-## Distribusi APK
-
-### Opsi 1: Distribusi Langsung (Direct APK)
-
-1. Build APK release dengan signing
-2. Transfer file APK ke device via:
-   - Kirim via WhatsApp/Telegram
-   - Upload ke Google Drive/Dropbox
-   - Transfer via kabel USB
-3. Install APK di device (aktifkan "Install from Unknown Sources")
-
-### Opsi 2: Google Play Store
-
-1. **Buat akun Google Play Console** ($25 one-time fee)
-   - https://play.google.com/console
-
-2. **Siapkan assets**
-   - App icon: 512x512 PNG
-   - Feature graphic: 1024x500 PNG
-   - Screenshots: minimal 2 (phone), opsional tablet
-   - Short description (80 karakter)
-   - Full description (4000 karakter)
-
-3. **Build App Bundle**
-   ```bash
-   flutter build appbundle --release
-   ```
-
-4. **Upload ke Play Console**
-   - Create app > Upload AAB
-   - Isi store listing, content rating, pricing
-   - Submit for review
-
-5. **Timeline**
-   - Review pertama: 1-7 hari
-   - Update selanjutnya: 1-3 hari
-
-### Opsi 3: Alternative App Stores
-
-| Store | Pros | Cons |
-|-------|------|------|
-| **APKPure** | No review, instant publish | Less trusted |
-| **Huawei AppGallery** | Free, large China market | Review required |
-| **Samsung Galaxy Store** | Pre-installed Samsung | Review required |
-| **Amazon Appstore** | Free, Fire devices | Review required |
-
-### Opsi 4: Firebase App Distribution (Testing)
-
-1. **Setup Firebase**
-   ```bash
-   npm install -g firebase-tools
-   firebase login
-   firebase init
-   ```
-
-2. **Distribute APK**
-   ```bash
-   firebase appdistribution:distribute build/app/outputs/flutter-apk/app-release.apk \
-     --app YOUR_FIREBASE_APP_ID \
-     --groups "testers"
-   ```
-
----
-
-## Build iOS
-
-### Debug
-```bash
-flutter build ios --debug
-```
-
-### Release
-```bash
-flutter build ios --release
-```
-
-### Archive untuk App Store
-```bash
-flutter build ipa
-```
-
-Output: `build/ios/ipa/flutter_laundry_offline_app.ipa`
-
-### Submit ke App Store
-
-1. Buka Xcode > Open `ios/Runner.xcworkspace`
-2. Product > Archive
-3. Distribute App > App Store Connect
-4. Upload
-
----
-
-## Configuration
-
-### Package Name
-Current: `com.jagoflutter.laundryoffline`
-
-Untuk mengubah package name:
-```bash
-flutter pub run change_app_package_name:main com.yourcompany.yourapp
-```
-
-### App Icon
-Logo: `assets/icons/logolaundry.png`
-
-Regenerate icons:
-```bash
-flutter pub run flutter_launcher_icons
-```
-
-### App Name
-Edit `lib/core/constants/app_constants.dart`:
-```dart
-static const String appName = 'Laundry JagoFlutter';
-```
-
-Dan `android/app/src/main/AndroidManifest.xml`:
-```xml
-android:label="Laundry JagoFlutter"
-```
-
----
-
-## Default Credentials
-
-| Role | Username | Password |
-|------|----------|----------|
-| Owner | `owner` | `admin123` |
-
-> **Note:** Segera ubah password setelah login pertama kali!
-
----
-
-## Design System
-
-### Colors (Purple/Violet Theme)
-```dart
-Primary: #7B2D8E (Violet)
-Primary Light: #9B4DB0
-Primary Dark: #5A1D6B
-Background: #FAF7FB
-Surface: #FFFFFF
-Error: #E53935
-Success: #43A047
-Warning: #FB8C00
-```
-
-### Typography (Poppins)
-| Style | Size | Weight |
-|-------|------|--------|
-| Display Large | 32sp | Bold |
-| Title Large | 24sp | SemiBold |
-| Title Medium | 18sp | SemiBold |
-| Body Large | 16sp | Regular |
-| Body Medium | 14sp | Regular |
-| Body Small | 12sp | Regular |
-| Label | 10sp | Medium |
-
-### Spacing
-```dart
-xs: 4dp
-sm: 8dp
-md: 12dp
-lg: 16dp
-xl: 24dp
-xxl: 32dp
-```
-
----
-
-## Troubleshooting
-
-### Error: "Gradle build failed"
-```bash
-cd android
-./gradlew clean
-cd ..
-flutter clean
 flutter pub get
+flutter test
 flutter run
 ```
 
-### Error: "SDK location not found"
-Buat file `android/local.properties`:
-```properties
-sdk.dir=/Users/<username>/Library/Android/sdk
-```
+Untuk mencoba dengan data contoh:
 
-### Error: "Printer not connecting"
-1. Pastikan Bluetooth enabled
-2. Pair printer di Settings Bluetooth device
-3. Restart aplikasi
-
-### Error: "Permission denied"
-Tambahkan permissions di AndroidManifest.xml (sudah ada di project):
-```xml
-<uses-permission android:name="android.permission.BLUETOOTH"/>
-<uses-permission android:name="android.permission.BLUETOOTH_ADMIN"/>
-<uses-permission android:name="android.permission.BLUETOOTH_SCAN"/>
-<uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+```bash
+flutter run --dart-define=DEMO_DATA=true
 ```
 
 ---
 
-## Contributing
+## Build APK & AAB via GitHub Actions
 
-Contributions are welcome! Please feel free to submit a Pull Request.
+Proyek ini sudah dilengkapi workflow GitHub Actions di `.github/workflows/`:
 
-1. Fork the repository
-2. Create feature branch (`git checkout -b feature/AmazingFeature`)
-3. Commit changes (`git commit -m 'Add AmazingFeature'`)
-4. Push to branch (`git push origin feature/AmazingFeature`)
-5. Open Pull Request
+1. **`build-apk.yml`** — Build APK testing (manual `workflow_dispatch`): menjalankan `flutter pub get`, `flutter_launcher_icons`, `flutter analyze`, `flutter test`, lalu build APK.
+2. **`release-production.yml`** — Build signed **`.aab` + `.apk`** untuk rilis produksi / Google Play Store.
 
----
-
-## Mentor & Developer
-
-<table>
-  <tr>
-    <td align="center">
-      <strong>Saiful Bahri</strong><br/>
-      <a href="https://instagram.com/codewithbahri">@codewithbahri</a><br/><br/>
-      Founder JagoFlutter.com<br/>
-      Co-Founder & CTO PT HINT<br/><br/>
-      13+ tahun pengalaman di industri teknologi<br/>
-      dari startup hingga unicorn (Go-Jek, dll)
-    </td>
-  </tr>
-</table>
-
-### Connect with me
-- LinkedIn: [linkedin.com/in/bahrie](https://linkedin.com/in/bahrie)
-- GitHub: [github.com/bahrie127](https://github.com/bahrie127)
-- Instagram: [instagram.com/codewithbahri](https://instagram.com/codewithbahri)
-- YouTube: [youtube.com/@codewithbahri](https://youtube.com/@codewithbahri)
-- WhatsApp: [wa.me/6285640899224](https://wa.me/6285640899224)
+Panduan lengkap aktivasi rilis produksi tersedia di [docs/PANDUAN_GITHUB_ACTIONS.md](docs/PANDUAN_GITHUB_ACTIONS.md).
 
 ---
 
-## Learn Flutter
+## Login Pertama
 
-Ingin belajar Flutter dari NOL hingga PRO?
+| Role | Username | Password |
+|---|---|---|
+| Owner | `owner` | `admin123` |
 
-Kunjungi **[JagoFlutter.com](https://jagoflutter.com)** untuk:
-- Tutorial lengkap Flutter
-- Project-based learning
-- Mentoring langsung
-- Komunitas developer
+> **Penting:** Segera ubah password bawaan setelah login pertama melalui menu **Settings → Ubah Password**.
 
 ---
 
-## License
+## Tema Warna
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+| Peran | Hex |
+|---|---|
+| Primary | `#0B63E5` |
+| Primary Light | `#2196F3` |
+| Primary Dark | `#0842A0` |
+| Primary Surface | `#E8F3FF` |
+| Background | `#F4F8FE` |
 
 ---
 
-<p align="center">
-  Made with love by <a href="https://jagoflutter.com">JagoFlutter.com</a>
-</p>
+## Lisensi
+
+Proyek ini dilisensikan di bawah MIT License.
