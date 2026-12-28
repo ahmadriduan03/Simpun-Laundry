@@ -125,7 +125,28 @@
       padding: 14px 16px;
       border-top: 1px solid var(--border);
       font-size: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
     }
+
+    .logout-btn {
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--danger);
+      background: var(--danger-bg);
+      border: 0;
+      border-radius: 8px;
+      padding: 6px 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .logout-btn:hover { opacity: 0.9; }
 
     .owner-name { font-weight: 600; color: var(--text); }
     .owner-role { font-size: 11px; color: var(--muted); }
@@ -418,8 +439,14 @@
       </nav>
 
       <div class="sidebar-footer">
-        <div class="owner-name">H. Hairi Hasbi</div>
-        <div class="owner-role">Owner • @hairihasbi</div>
+        <div>
+          <div class="owner-name">H. Hairi Hasbi</div>
+          <div class="owner-role">Owner • @hairihasbi</div>
+        </div>
+        <button class="logout-btn" id="logoutBtn" type="button" title="Keluar dari Dashboard">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          Logout
+        </button>
       </div>
     </aside>
 
@@ -892,6 +919,13 @@
     document.getElementById('overlay').addEventListener('click', () => {
       document.getElementById('sidebar').classList.remove('open');
       document.getElementById('overlay').classList.remove('show');
+    });
+
+    document.getElementById('logoutBtn').addEventListener('click', () => {
+      openModal(
+        'Keluar dari Dashboard?',
+        'Apakah Anda yakin ingin logout dari Dashboard Owner Multi-Cabang Simpun Laundry?'
+      );
     });
 
     render();
