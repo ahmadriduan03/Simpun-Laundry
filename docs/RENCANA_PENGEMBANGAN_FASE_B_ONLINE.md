@@ -118,14 +118,17 @@ Seluruh pendaftaran akun owner dan pembayaran langganan dilakukan **di web**, bu
 5. **Jika Masa Aktif Habis (`expires_at` lewat):**
    - Server membalas `plan: 'free'` → fitur Pro terkunci sementara secara halus. **Data lokal di HP & seluruh fitur Free/Offline tetap aman 100%** sampai diperpanjang di web.
 
-### 6 Fitur Nilai Jual Paket Pro (Cloud / Multi-Cabang)
-Selain **Link Tracking Publik** dan **Dashboard Owner Web**, paket **Pro** membuka 6 daya tarik utama:
-1. **Pindah / Ganti HP Tanpa Kehilangan Data (*Cloud Restore*):** Install APK di HP baru → masukkan `store_key` → seluruh data order, pelanggan, deposit, dan layanan kembali dari server.
-2. **Peringatan Anti-Fraud Real-Time:** Selisih kas minus saat tutup shift, hapus order, atau perubahan diskon langsung disorot di Dashboard Owner.
-3. **Saldo Deposit & Kuota Member Lintas Cabang:** Pelanggan top-up di Cabang A dan bisa memakai saldonya di Cabang B.
-4. **Update Harga & Paket Layanan Terpusat:** Ubah harga 1× di web → otomatis tersinkron ke seluruh HP cabang.
-5. **Custom Branding & Banner Promo di Tracking:** Menampilkan logo usaha owner sendiri & banner promo di `track.domainmu.id/?t=...`.
-6. **Export Excel Gabungan Semua Cabang dari Web:** Download laporan lintas cabang kapan saja dari laptop/HP tanpa meminjam HP kasir.
+### 6 Fitur Nilai Jual Paket Pro & Penempatannya
+Selain **Link Tracking Publik** dan **Dashboard Owner Web**, paket **Pro** membuka 6 daya tarik utama dengan pembagian tempat yang jelas:
+
+| # | Fitur Pro | Tempat | Cara Kerja |
+|---|---|---|---|
+| **1** | **Cloud Restore (Pindah/Ganti HP)** | **Aplikasi HP** *(+ Backend)* | Install APK di HP baru → masukkan `store_key` → tarik ulang seluruh data cabang dari server. |
+| **2** | **Anti-Fraud Real-Time** | **Web Dashboard** *(sumber dari HP)* | HP kasir mengirim log tutup shift, hapus order, & perubahan penting; alert merah tampil di `cabang.domainmu.id`. |
+| **3** | **Deposit & Kuota Lintas Cabang** | **Aplikasi HP** *(+ Sync Server)* | Saldo/kuota member yang diisi di Cabang A langsung bisa dipakai di Cabang B lewat sync server. |
+| **4** | **Update Harga & Layanan Terpusat** | **Atur di Web → Terapkan di HP** | Owner ubah harga/paket 1× di `cabang.domainmu.id` → otomatis tersinkron ke seluruh HP cabang. |
+| **5** | **Custom Branding & Banner Promo Tracking** | **Atur di Web → Tampil di Tracking** | Owner upload logo usaha & isi banner promo di `cabang.` → tampil ke pelanggan di `track.domainmu.id/?t=...`. |
+| **6** | **Export Excel Gabungan Semua Cabang** | **Khusus Web Dashboard** | Download laporan lintas cabang kapan saja dari `cabang.domainmu.id` *(di APK tetap ada export lokal cabang saja)*. |
 
 > **Catatan Google Play Store:** Karena seluruh pembayaran berada di web, **jangan** menampilkan tombol *"Beli / Bayar / Upgrade"* beserta tautan checkout di dalam APK Android (menghindari pelanggaran kebijakan *Google Play Billing*). Di dalam APK cukup tampilkan status koneksi cloud secara netral.
 
