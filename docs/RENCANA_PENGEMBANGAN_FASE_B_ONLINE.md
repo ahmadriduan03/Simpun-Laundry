@@ -93,13 +93,39 @@ tenants (1 pengusaha / brand laundry)
 
 ### Alur Pendaftaran Owner & Langganan (100% di Web)
 Seluruh pendaftaran akun owner dan pembayaran langganan dilakukan **di web**, bukan di dalam APK:
-1. **Marketing (`domainmu.id`):** Pengusaha melihat fitur & pilihan paket (*Offline Gratis*, *1 Cabang + Tracking*, *Pro Multi-Cabang*) → klik **Daftar Sekarang**.
+1. **Marketing (`domainmu.id`):** Pengusaha melihat fitur & pilihan paket (**Free** / **Pro**) → klik **Daftar Sekarang**.
 2. **Registrasi Owner (`cabang.domainmu.id`):** Mengisi *Nama Usaha, Nama Owner, Email / No. WA, Password*. Server membuat:
-   - 1 baris baru di **`tenants`** (`plan`, `max_outlets`, `subscription_status = 'trial' | 'pending_payment'`, `expires_at`)
+   - 1 baris baru di **`tenants`** (`plan: 'free' | 'pro'`, `max_outlets`, `subscription_status: 'trial' | 'active' | 'pending_payment'`, `expires_at`)
    - 1 akun di **`owner_users`**
-   - 1 cabang awal (*"Cabang Utama"*) di **`outlets`** lengkap dengan **`store_key`**
-3. **Pembayaran Langganan (Hanya di Web):** Tahap awal bisa lewat transfer manual / konfirmasi WA lalu admin klik *Aktifkan*; tahap lanjut bisa memakai payment gateway. Setelah lunas, server memperbarui `plan`, `max_outlets`, `subscription_status = 'active'`, dan `expires_at`.
-4. **Jika Masa Aktif Habis (`expires_at` lewat):** Data lokal di HP tetap aman dan aplikasi kasir tetap jalan *offline*; hanya fitur online (*Link Tracking Publik* & *Sync Dashboard Owner*) yang dijeda sementara sampai diperpanjang di web.
+   - 1 cabang awal (*"Cabang Utama"*) di **`outlets`** lengkap dengan **1 `store_key` tetap** + **kredensial awal acak untuk aktivasi HP kasir** (disimpan lokal di HP saat aktivasi pertama).
+3. **Aktivasi di APK via `GET /api/v1/sync/whoami`:**
+   - Saat pengusaha memasukkan `store_key` di **Settings → Koneksi Cabang**, server mengenali `(tenant_id, outlet_id)` dan mengembalikan identitas cabang + status paket terkini:
+     ```json
+     {
+       "tenant_name": "Berkah Laundry",
+       "outlet_name": "Cabang Utama",
+       "address": "Jl. Ahmad Yani No. 12",
+       "phone": "085248481527",
+       "plan": "pro",
+       "subscription_status": "active",
+       "expires_at": "2027-01-28T00:00:00Z"
+     }
+     ```
+   - APK otomatis mengisi **Nama, Alamat, No. WA Cabang**, menyimpan kredensial lokal awal, dan **membuka/mengunci fitur Pro otomatis** sesuai `plan` dari server.
+4. **Upgrade Free → Pro (Tanpa Ganti `store_key`):**
+   - Cukup **1 `store_key` tetap per cabang** (tidak perlu dibuat ulang saat upgrade!).
+   - Pembayaran dilakukan di web (tahap awal transfer manual/konfirmasi WA lalu admin klik *Aktifkan*; tahap lanjut payment gateway). Begitu server mengubah `tenants.plan = 'pro'`, APK otomatis membuka seluruh fitur Pro saat memanggil `whoami` (otomatis ketika online atau lewat tombol *"Perbarui Status"*).
+5. **Jika Masa Aktif Habis (`expires_at` lewat):**
+   - Server membalas `plan: 'free'` → fitur Pro terkunci sementara secara halus. **Data lokal di HP & seluruh fitur Free/Offline tetap aman 100%** sampai diperpanjang di web.
+
+### 6 Fitur Nilai Jual Paket Pro (Cloud / Multi-Cabang)
+Selain **Link Tracking Publik** dan **Dashboard Owner Web**, paket **Pro** membuka 6 daya tarik utama:
+1. **Pindah / Ganti HP Tanpa Kehilangan Data (*Cloud Restore*):** Install APK di HP baru → masukkan `store_key` → seluruh data order, pelanggan, deposit, dan layanan kembali dari server.
+2. **Peringatan Anti-Fraud Real-Time:** Selisih kas minus saat tutup shift, hapus order, atau perubahan diskon langsung disorot di Dashboard Owner.
+3. **Saldo Deposit & Kuota Member Lintas Cabang:** Pelanggan top-up di Cabang A dan bisa memakai saldonya di Cabang B.
+4. **Update Harga & Paket Layanan Terpusat:** Ubah harga 1× di web → otomatis tersinkron ke seluruh HP cabang.
+5. **Custom Branding & Banner Promo di Tracking:** Menampilkan logo usaha owner sendiri & banner promo di `track.domainmu.id/?t=...`.
+6. **Export Excel Gabungan Semua Cabang dari Web:** Download laporan lintas cabang kapan saja dari laptop/HP tanpa meminjam HP kasir.
 
 > **Catatan Google Play Store:** Karena seluruh pembayaran berada di web, **jangan** menampilkan tombol *"Beli / Bayar / Upgrade"* beserta tautan checkout di dalam APK Android (menghindari pelanggaran kebijakan *Google Play Billing*). Di dalam APK cukup tampilkan status koneksi cloud secara netral.
 
