@@ -138,6 +138,7 @@ Selain **Link Tracking Publik** dan **Dashboard Owner Web**, paket **Pro** membu
 | **4** | **Update Harga & Layanan Terpusat** | **Atur di Web → Terapkan di HP** | Owner ubah harga/paket 1× di `cabang.domainmu.id` → otomatis tersinkron ke seluruh HP cabang. |
 | **5** | **Custom Branding & Banner Promo Tracking** | **Atur di Web → Tampil di Tracking** | Owner upload logo usaha & isi banner promo di `cabang.` → tampil ke pelanggan di `track.domainmu.id/?t=...`. |
 | **6** | **Export Excel Gabungan Semua Cabang** | **Khusus Web Dashboard** | Download laporan lintas cabang kapan saja dari `cabang.domainmu.id` *(di APK tetap ada export lokal cabang saja)*. |
+| **7** | **Kode Promo / Voucher Lintas Cabang** | **Atur di Web → Terapkan di HP** | Owner buat kode promo/voucher (`vouchers`: `code`, `discount_type` *fixed/percent*, `value`, `min_order`, `usage_limit`, `valid_until`, `is_active`) 1× di `cabang.domainmu.id` → otomatis tersinkron ke seluruh HP cabang & terlacak di laporan. |
 
 > **Catatan Google Play Store:** Karena seluruh pembayaran berada di web, **jangan** menampilkan tombol *"Beli / Bayar / Upgrade"* beserta tautan checkout di dalam APK Android (menghindari pelanggaran kebijakan *Google Play Billing*). Di dalam APK cukup tampilkan status koneksi cloud secara netral.
 
