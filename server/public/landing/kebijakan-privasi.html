@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kebijakan Privasi — Simpun Laundry</title>
+  <meta name="description" content="Kebijakan privasi Simpun Laundry mengenai penyimpanan data lokal SQLite, sinkronisasi cloud opsional, dan perlindungan informasi pelanggan." />
+  <link rel="canonical" href="https://simpunlaundry.id/kebijakan-privasi.html" />
+  <meta name="robots" content="index, follow" />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root { --primary:#0B63E5; --bg:#F4F8FE; --card:#fff; --text:#1A1A2E; --muted:#475569; --border:#E2E8F0; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:'Poppins',sans-serif; background:var(--bg); color:var(--text); line-height:1.7; }
+    header { background:#fff; border-bottom:1px solid var(--border); padding:14px 20px; }
+    .wrap { max-width:820px; margin:0 auto; }
+    header a { color:var(--primary); text-decoration:none; font-weight:700; font-size:15px; }
+    main { padding:32px 20px 60px; }
+    article { background:var(--card); border:1px solid var(--border); border-radius:18px; padding:28px; }
+    h1 { font-size:26px; margin-bottom:6px; }
+    .updated { font-size:12px; color:var(--muted); margin-bottom:20px; }
+    h2 { font-size:17px; margin:20px 0 8px; color:#0842A0; }
+    p, li { font-size:14px; color:var(--muted); margin-bottom:8px; }
+    ul { padding-left:20px; margin-bottom:10px; }
+    footer { text-align:center; padding:24px 20px; font-size:12px; color:var(--muted); }
+    footer a { color:var(--primary); text-decoration:none; }
+    @media (max-width:600px) { article { padding:20px; } h1 { font-size:22px; } }
+  </style>
+</head>
+<body>
+  <header><div class="wrap"><a href="index.html">← Kembali ke Simpun Laundry</a></div></header>
+  <main>
+    <div class="wrap">
+      <article>
+        <h1>Kebijakan Privasi</h1>
+        <p class="updated">Terakhir diperbarui: 29 Desember 2026</p>
+        <p><strong>Simpun Laundry</strong> menghormati privasi setiap pemilik usaha (<em>tenant</em>) dan pelanggan laundry. Dokumen ini menjelaskan bagaimana data dikumpulkan, disimpan, dan dilindungi.</p>
+
+        <h2>1. Penyimpanan Data pada Mode Offline (Free)</h2>
+        <p>Pada mode offline murni, seluruh data transaksi, pelanggan, stok bahan baku, pengeluaran, dan laporan disimpan <strong>100% lokal di perangkat pengguna</strong> menggunakan database SQLite. Kami tidak mengirim data tersebut ke server mana pun.</p>
+
+        <h2>2. Data pada Mode Cloud / Multi-Cabang (Pro)</h2>
+        <ul>
+          <li><strong>Data Usaha:</strong> nama usaha, nama cabang, alamat, nomor WhatsApp cabang, dan email pemilik akun.</li>
+          <li><strong>Data Operasional:</strong> order, pembayaran, pengeluaran, shift kasir, stok bahan baku, dan log audit yang disinkronkan menggunakan <code>store_key</code> terikat pada <code>(tenant_id, outlet_id)</code>.</li>
+          <li><strong>Data Tracking Publik:</strong> halaman tracking hanya menampilkan nama panggilan/depan, nomor invoice, status cucian, lokasi rak, dan ringkasan pembayaran berdasarkan token acak. Nomor HP lengkap dan alamat rumah pelanggan tidak diekspos ke publik.</li>
+        </ul>
+
+        <h2>3. Keamanan & Pembayaran</h2>
+        <p>Password di-hash menggunakan <strong>PBKDF2-HMAC-SHA256</strong>. Seluruh pembayaran langganan dilakukan di web melalui <strong>doit.id</strong> atau transfer manual — kami tidak menyimpan data kartu bank atau PIN pengguna. Notifikasi email dikirim melalui <strong>Brevo</strong> hanya saat pembayaran terverifikasi <em>paid</em>.</p>
+
+        <h2>4. Hak Pengguna & Penghapusan Data</h2>
+        <p>Anda dapat meminta akses, koreksi, atau penghapusan akun beserta data cloud kapan saja melalui halaman <a href="hapus-akun.html">Hapus Akun</a> atau WhatsApp <a href="https://wa.me/6285248481527">085248481527</a>.</p>
+      </article>
+    </div>
+  </main>
+  <footer>© 2026 Simpun Laundry • <a href="syarat-ketentuan.html">Syarat &amp; Ketentuan</a> • <a href="kontak.html">Kontak</a></footer>
+</body>
+</html>

@@ -3,10 +3,62 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Simpun Laundry — Aplikasi Kasir Laundry Offline & Multi-Cabang</title>
+  <title>Simpun Laundry — Aplikasi Kasir Laundry Offline &amp; Multi-Cabang UMKM</title>
+  <meta name="description" content="Simpun Laundry adalah aplikasi kasir laundry full offline untuk UMKM Indonesia: cetak struk thermal Bluetooth, shift kasir, stok bahan baku, laba bersih, deposit, hingga link tracking WhatsApp &amp; dashboard multi-cabang." />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://simpunlaundry.id/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="id_ID" />
+  <meta property="og:url" content="https://simpunlaundry.id/" />
+  <meta property="og:title" content="Simpun Laundry — Aplikasi Kasir Laundry Offline &amp; Multi-Cabang" />
+  <meta property="og:description" content="Kelola order kiloan, satuan, dan m², cetak struk &amp; label kantong, kontrol shift kasir, laba bersih, serta pantau banyak cabang dari 1 aplikasi." />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Simpun Laundry — Aplikasi Kasir Laundry Offline &amp; Multi-Cabang" />
+  <meta name="twitter:description" content="100% offline-first, siap multi-cabang, tanpa potongan komisi per transaksi." />
+  <meta name="theme-color" content="#0B63E5" />
+
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Simpun Laundry",
+    "applicationCategory": "BusinessApplication",
+    "operatingSystem": "Android",
+    "description": "Aplikasi kasir laundry full offline dan hybrid multi-cabang untuk UMKM Indonesia.",
+    "offers": [
+      { "@type": "Offer", "name": "Free (Offline)", "price": "0", "priceCurrency": "IDR" },
+      { "@type": "Offer", "name": "Pro (Cloud & Multi-Cabang)", "price": "89000", "priceCurrency": "IDR" }
+    ]
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Apakah Simpun Laundry bisa berjalan tanpa internet?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Ya. Seluruh operasional kasir, cetak struk thermal Bluetooth, shift kasir, stok, dan laporan berjalan 100% offline." }
+      },
+      {
+        "@type": "Question",
+        "name": "Jika punya banyak cabang, apakah harus install aplikasi berbeda?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Tidak. Cukup 1 APK Simpun Laundry yang sama. Tiap cabang hanya memasukkan store_key tetap satu kali di menu Settings." }
+      },
+      {
+        "@type": "Question",
+        "name": "Bagaimana jika masa langganan Pro habis?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Data lokal di HP tetap aman dan kasir tetap berjalan normal secara offline. Hanya fitur cloud yang dijeda sementara sampai diperpanjang di web." }
+      }
+    ]
+  }
+  </script>
+
   <style>
     :root {
       --primary: #0B63E5;
@@ -19,7 +71,6 @@
       --muted: #64748B;
       --border: #E2E8F0;
       --success: #16A34A;
-      --accent: #FFD22B;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -29,13 +80,14 @@
       background: var(--bg);
       color: var(--text);
       line-height: 1.6;
+      overflow-x: hidden;
     }
 
     .container { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
 
     /* Navbar */
     .navbar {
-      background: rgba(255, 255, 255, 0.92);
+      background: rgba(255, 255, 255, 0.95);
       backdrop-filter: blur(8px);
       border-bottom: 1px solid var(--border);
       position: sticky;
@@ -47,18 +99,38 @@
       align-items: center;
       justify-content: space-between;
       height: 68px;
-      gap: 16px;
+      gap: 12px;
     }
     .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); font-weight: 700; font-size: 17px; }
     .brand-box {
       width: 38px; height: 38px; border-radius: 11px;
       background: linear-gradient(135deg, #1E88E5, #0B63E5);
-      color: #fff; display: flex; align-items: center; justify-content: center;
+      color: #fff; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
     }
     .nav-links { display: flex; align-items: center; gap: 22px; }
     .nav-links a { text-decoration: none; color: var(--muted); font-size: 14px; font-weight: 500; }
     .nav-links a:hover { color: var(--primary); }
-    .nav-cta { display: flex; align-items: center; gap: 10px; }
+    .nav-cta { display: flex; align-items: center; gap: 8px; }
+    .burger {
+      display: none;
+      width: 44px; height: 44px; border-radius: 10px;
+      border: 1px solid var(--border); background: #fff; color: var(--text);
+      align-items: center; justify-content: center; cursor: pointer;
+    }
+    .mobile-menu {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      padding: 12px 20px 18px;
+      background: #fff;
+      border-bottom: 1px solid var(--border);
+    }
+    .mobile-menu.open { display: flex; }
+    .mobile-menu a {
+      text-decoration: none; color: var(--text); font-size: 14px; font-weight: 500;
+      padding: 10px 8px; border-radius: 8px;
+    }
+    .mobile-menu a:hover { background: var(--bg); color: var(--primary); }
 
     .btn {
       font-family: inherit;
@@ -69,6 +141,7 @@
       text-decoration: none;
       font-size: 14px;
       font-weight: 600;
+      min-height: 44px;
       padding: 10px 18px;
       border-radius: 12px;
       border: 1px solid var(--border);
@@ -80,153 +153,136 @@
     .btn:hover { transform: translateY(-1px); }
     .btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
     .btn-primary:hover { background: var(--primary-dark); }
-    .btn-wa { background: var(--success); border-color: var(--success); color: #fff; }
 
     /* Hero */
     .hero {
       background: linear-gradient(160deg, #1E88E5 0%, #0B63E5 60%, #0842A0 100%);
       color: #fff;
-      padding: 64px 0 76px;
+      padding: 58px 0 68px;
     }
     .hero-grid {
       display: grid;
       grid-template-columns: 1.2fr 0.8fr;
-      gap: 40px;
+      gap: 36px;
       align-items: center;
     }
     .hero-pill {
       display: inline-block;
-      font-size: 12px;
-      font-weight: 600;
+      font-size: 12px; font-weight: 600;
       background: rgba(255, 255, 255, 0.16);
       border: 1px solid rgba(255, 255, 255, 0.28);
-      padding: 5px 12px;
-      border-radius: 999px;
-      margin-bottom: 16px;
+      padding: 5px 12px; border-radius: 999px; margin-bottom: 16px;
     }
     .hero h1 { font-size: 38px; line-height: 1.2; font-weight: 800; margin-bottom: 14px; }
-    .hero p { font-size: 16px; opacity: 0.92; margin-bottom: 26px; max-width: 560px; }
+    .hero p { font-size: 15px; opacity: 0.94; margin-bottom: 24px; max-width: 580px; }
     .hero-actions { display: flex; gap: 12px; flex-wrap: wrap; }
     .hero-actions .btn-white { background: #fff; color: var(--primary); border-color: #fff; }
-    .hero-actions .btn-outline-white { background: transparent; color: #fff; border-color: rgba(255, 255, 255, 0.5); }
+    .hero-actions .btn-outline-white { background: transparent; color: #fff; border-color: rgba(255, 255, 255, 0.55); }
 
     .hero-card {
-      background: #fff;
-      color: var(--text);
-      border-radius: 20px;
-      padding: 22px;
+      background: #fff; color: var(--text); border-radius: 20px; padding: 22px;
       box-shadow: 0 24px 60px rgba(0, 0, 0, 0.22);
     }
-    .mock-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    .mock-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 8px; }
     .mock-badge { font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: #DCFCE7; color: var(--success); }
     .mock-stat {
-      background: var(--bg);
-      border-radius: 12px;
-      padding: 12px 14px;
-      margin-bottom: 10px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 13px;
+      background: var(--bg); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px;
+      display: flex; justify-content: space-between; align-items: center; font-size: 13px;
       font-variant-numeric: tabular-nums;
     }
 
     /* Sections */
-    .section { padding: 68px 0; }
-    .section-head { text-align: center; max-width: 640px; margin: 0 auto 40px; }
-    .section-head h2 { font-size: 28px; font-weight: 700; margin-bottom: 8px; }
+    .section { padding: 60px 0; }
+    .section-head { text-align: center; max-width: 680px; margin: 0 auto 36px; }
+    .section-head h2 { font-size: 27px; font-weight: 700; margin-bottom: 8px; }
     .section-head p { color: var(--muted); font-size: 15px; }
 
-    .features-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 18px;
-    }
+    .features-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
     .feature-card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 22px;
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 20px;
     }
     .feature-icon {
-      width: 44px; height: 44px; border-radius: 12px;
+      width: 42px; height: 42px; border-radius: 12px;
       background: var(--primary-surface); color: var(--primary);
-      display: flex; align-items: center; justify-content: center;
-      margin-bottom: 14px;
+      display: flex; align-items: center; justify-content: center; margin-bottom: 12px;
     }
-    .feature-card h3 { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
+    .feature-card h3 { font-size: 15px; font-weight: 600; margin-bottom: 5px; }
     .feature-card p { font-size: 13px; color: var(--muted); }
+
+    /* Pro advantages strip */
+    .pro-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; max-width: 960px; margin: 0 auto; }
+    .pro-item {
+      background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px;
+      display: flex; gap: 12px; align-items: flex-start;
+    }
+    .pro-num {
+      width: 28px; height: 28px; border-radius: 8px; background: var(--primary-surface); color: var(--primary);
+      font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .pro-item h3 { font-size: 14px; font-weight: 600; margin-bottom: 2px; }
+    .pro-item p { font-size: 12px; color: var(--muted); }
 
     /* Pricing */
     .pricing-bg { background: #fff; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
-    .toggle-wrap { display: flex; justify-content: center; align-items: center; gap: 10px; margin-bottom: 30px; }
+    .toggle-wrap { display: flex; justify-content: center; gap: 8px; margin-bottom: 28px; flex-wrap: wrap; }
     .toggle-btn {
-      font-family: inherit;
-      font-size: 13px;
-      font-weight: 600;
-      padding: 7px 14px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      background: #fff;
-      color: var(--muted);
-      cursor: pointer;
+      font-family: inherit; font-size: 13px; font-weight: 600; min-height: 44px;
+      padding: 8px 16px; border-radius: 999px; border: 1px solid var(--border);
+      background: #fff; color: var(--muted); cursor: pointer;
     }
     .toggle-btn.active { background: var(--primary); border-color: var(--primary); color: #fff; }
 
-    .pricing-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; max-width: 820px; margin: 0 auto; }
+    .pricing-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; max-width: 840px; margin: 0 auto; }
     .price-card {
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 28px;
-      background: var(--bg);
-      display: flex;
-      flex-direction: column;
+      border: 1px solid var(--border); border-radius: 20px; padding: 26px; background: var(--bg);
+      display: flex; flex-direction: column;
     }
-    .price-card.featured {
-      background: #fff;
-      border: 2px solid var(--primary);
-      box-shadow: 0 16px 40px rgba(11, 99, 229, 0.12);
-    }
+    .price-card.featured { background: #fff; border: 2px solid var(--primary); box-shadow: 0 16px 40px rgba(11, 99, 229, 0.12); }
     .price-name { font-size: 18px; font-weight: 700; }
     .price-amount { font-size: 32px; font-weight: 800; color: var(--primary); margin: 10px 0 4px; font-variant-numeric: tabular-nums; }
     .price-sub { font-size: 12px; color: var(--muted); margin-bottom: 18px; }
-    .price-list { list-style: none; margin-bottom: 24px; flex: 1; }
-    .price-list li {
-      font-size: 13px; padding: 6px 0; display: flex; align-items: flex-start; gap: 8px;
-    }
+    .price-list { list-style: none; margin-bottom: 22px; flex: 1; }
+    .price-list li { font-size: 13px; padding: 5px 0; display: flex; align-items: flex-start; gap: 8px; }
     .price-list svg { width: 16px; height: 16px; color: var(--success); flex-shrink: 0; margin-top: 3px; }
 
     /* FAQ */
-    .faq-list { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
-    details {
-      background: #fff;
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 16px 18px;
-    }
+    .faq-list { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+    details { background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 15px 18px; }
     summary { font-size: 14px; font-weight: 600; cursor: pointer; }
     details p { margin-top: 8px; font-size: 13px; color: var(--muted); }
 
     /* Footer */
-    footer {
-      background: #0F172A;
-      color: #CBD5E1;
-      padding: 36px 0;
-      font-size: 13px;
+    footer { background: #0F172A; color: #CBD5E1; padding: 48px 0 24px; font-size: 13px; }
+    .footer-grid { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 24px; margin-bottom: 28px; }
+    footer h4 { color: #fff; font-size: 14px; margin-bottom: 10px; }
+    footer ul { list-style: none; display: flex; flex-direction: column; gap: 7px; }
+    footer a { color: #94A3B8; text-decoration: none; }
+    footer a:hover { color: #fff; }
+    .footer-bottom {
+      border-top: 1px solid rgba(148, 163, 184, 0.2); padding-top: 18px;
+      display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 12px; color: #94A3B8;
     }
-    .footer-inner { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
 
-    @media (max-width: 900px) {
-      .hero-grid, .features-grid, .pricing-grid { grid-template-columns: 1fr; }
-      .nav-links { display: none; }
-      .hero h1 { font-size: 30px; }
+    @media (max-width: 960px) {
+      .hero-grid, .features-grid, .pro-grid, .pricing-grid { grid-template-columns: 1fr; }
+      .footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .nav-links, .nav-cta { display: none; }
+      .burger { display: inline-flex; }
+      .hero { padding: 42px 0 48px; }
+      .hero h1 { font-size: 28px; }
+      .section { padding: 46px 0; }
+      .section-head h2 { font-size: 23px; }
+    }
+    @media (max-width: 560px) {
+      .footer-grid { grid-template-columns: 1fr; }
+      .hero-actions .btn { width: 100%; }
     }
   </style>
 </head>
 <body>
   <header class="navbar">
     <div class="container nav-inner">
-      <a class="brand" href="#">
+      <a class="brand" href="index.html">
         <span class="brand-box" aria-hidden="true">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <rect x="4" y="2" width="16" height="20" rx="3"></rect>
@@ -235,172 +291,258 @@
         </span>
         Simpun Laundry
       </a>
-      <nav class="nav-links">
-        <a href="#fitur">Fitur</a>
+      <nav class="nav-links" aria-label="Navigasi utama">
+        <a href="#fitur">Fitur Lengkap</a>
+        <a href="#pro">Keunggulan Pro</a>
         <a href="#harga">Harga Paket</a>
         <a href="#faq">FAQ</a>
+        <a href="kontak.html">Kontak</a>
       </nav>
       <div class="nav-cta">
         <a class="btn" href="../owner/index.html">Login Owner</a>
         <a class="btn btn-primary" href="#harga">Daftar Sekarang</a>
       </div>
+      <button class="burger" id="burgerBtn" aria-label="Buka menu navigasi">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+        </svg>
+      </button>
     </div>
+    <nav class="mobile-menu" id="mobileMenu" aria-label="Menu mobile">
+      <a href="#fitur">Fitur Lengkap</a>
+      <a href="#pro">Keunggulan Pro</a>
+      <a href="#harga">Harga Paket</a>
+      <a href="#faq">FAQ</a>
+      <a href="kontak.html">Kontak</a>
+      <a class="btn" href="../owner/index.html" style="margin-top:6px;">Login Owner</a>
+      <a class="btn btn-primary" href="#harga">Daftar Sekarang</a>
+    </nav>
   </header>
 
-  <section class="hero">
-    <div class="container hero-grid">
-      <div>
-        <span class="hero-pill">100% Offline-First • Siap Multi-Cabang</span>
-        <h1>Kelola Usaha Laundry Lebih Rapi, Cepat, dan Anti-Bocor</h1>
-        <p>
-          Simpun Laundry berjalan lancar meski internet mati. Cetak struk thermal Bluetooth, pantau shift kasir, stok bahan baku, laba bersih, hingga tracking cucian pelanggan lewat WhatsApp — cukup dengan 1 aplikasi.
-        </p>
-        <div class="hero-actions">
-          <a class="btn btn-white" href="#harga">Coba Paket Free / Pro</a>
-          <a class="btn btn-outline-white" href="https://wa.me/6285248481527" target="_blank" rel="noopener">Tanya via WhatsApp</a>
-        </div>
-      </div>
-
-      <div class="hero-card" aria-label="Contoh ringkasan dashboard">
-        <div class="mock-head">
-          <div>
-            <div style="font-size:12px;color:var(--muted)">Ringkasan Hari Ini</div>
-            <div style="font-size:16px;font-weight:700">Simpun Laundry</div>
+  <main>
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <span class="hero-pill">100% Offline-First • Siap Multi-Cabang</span>
+          <h1>Aplikasi Kasir Laundry Lengkap yang Jalan Tanpa Internet &amp; Siap Banyak Cabang</h1>
+          <p>
+            Dari nota thermal Bluetooth, shift kasir, stok bahan baku, laba bersih, deposit pelanggan, hingga <strong>Link Tracking WhatsApp</strong> dan <strong>Dashboard Owner Multi-Cabang</strong> — cukup 1 aplikasi tanpa biaya per transaksi.
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-white" href="#harga">Pilih Paket Free / Pro</a>
+            <a class="btn btn-outline-white" href="https://wa.me/6285248481527" target="_blank" rel="noopener">Konsultasi via WhatsApp</a>
           </div>
-          <span class="mock-badge">Online Sync</span>
-        </div>
-        <div class="mock-stat"><span>Omzet Hari Ini</span><strong>Rp 1.450.000</strong></div>
-        <div class="mock-stat"><span>Laba Bersih</span><strong style="color:var(--success)">Rp 980.000</strong></div>
-        <div class="mock-stat"><span>Order Siap Ambil</span><strong style="color:var(--primary)">8 Cucian</strong></div>
-        <div class="mock-stat" style="margin-bottom:0"><span>Cucian Mengendap</span><strong style="color:#D97706">2 Order</strong></div>
-        <div style="margin-top:12px;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;">
-          <a href="../track/index.html" class="btn" style="font-size:11px;padding:5px 10px;">Demo Tracking</a>
-          <a href="../owner/index.html" class="btn" style="font-size:11px;padding:5px 10px;">Demo Owner</a>
-          <a href="../admin/index.html" class="btn" style="font-size:11px;padding:5px 10px;">Demo Admin</a>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="section" id="fitur">
-    <div class="container">
-      <div class="section-head">
-        <h2>Dirancang Khusus untuk UMKM Laundry Indonesia</h2>
-        <p>Semua kebutuhan operasional harian dari meja kasir hingga pantauan owner lintas cabang.</p>
-      </div>
-      <div class="features-grid">
-        <div class="feature-card">
-          <div class="feature-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="1" y1="1" x2="23" y2="23"/><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"/><path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"/><path d="M10.71 5.05A16 16 0 0 1 22.58 9"/></svg></div>
-          <h3>100% Full Offline</h3>
-          <p>Tetap bisa terima order, cetak struk, dan cek laporan meski listrik padam atau tanpa sinyal internet.</p>
-        </div>
-        <div class="feature-card">
-          <div class="feature-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg></div>
-          <h3>Struk & Label Kantong</h3>
-          <p>Mendukung printer thermal Bluetooth 58mm/80mm untuk cetak nota pelanggan maupun label rak pendek.</p>
-        </div>
-        <div class="feature-card">
-          <div class="feature-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
-          <h3>Shift Kasir & Log Audit</h3>
-          <p>Tutup buku dengan rekonsiliasi uang fisik di laci dan catat otomatis aktivitas sensitif agar bebas selisih.</p>
-        </div>
-        <div class="feature-card">
-          <div class="feature-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg></div>
-          <h3>Deposit, Kuota & Loyalitas</h3>
-          <p>Ikat pelanggan tetap dengan saldo deposit, paket kuota kg, poin loyalitas, dan catatan preferensi cucian.</p>
-        </div>
-        <div class="feature-card">
-          <div class="feature-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg></div>
-          <h3>Stok & Laba Bersih</h3>
-          <p>Catat deterjen, parfum, plastik, serta pengeluaran bulanan untuk mengetahui keuntungan bersih secara akurat.</p>
-        </div>
-        <div class="feature-card">
-          <div class="feature-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></div>
-          <h3>Link Tracking via WhatsApp</h3>
-          <p>Kirim tautan pelacakan status real-time lewat tombol Share WA tanpa biaya WhatsApp Business API.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="section pricing-bg" id="harga">
-    <div class="container">
-      <div class="section-head">
-        <h2>Pilih Paket Sesuai Skala Usaha Anda</h2>
-        <p>Semua pendaftaran dan pembayaran (via <strong>doit.id</strong> / QRIS / Transfer) dilakukan di web. Tidak ada potongan komisi per transaksi.</p>
-      </div>
-
-      <div class="toggle-wrap">
-        <button class="toggle-btn active" id="billMonthly">Bulanan</button>
-        <button class="toggle-btn" id="billYearly">Tahunan (Hemat 2 Bulan)</button>
-      </div>
-
-      <div class="pricing-grid">
-        <div class="price-card">
-          <div class="price-name">Free (Offline)</div>
-          <div class="price-amount">Rp 0</div>
-          <div class="price-sub">Cocok untuk 1 gerai laundry pemula</div>
-          <ul class="price-list">
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>Semua fitur kasir offline (kg, pcs, m²)</li>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>Cetak struk & label kantong Bluetooth</li>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>Share nota & pengingat WA</li>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>Laporan, Export Excel & Backup lokal</li>
-          </ul>
-          <a class="btn" href="https://wa.me/6285248481527?text=Halo,%20saya%20mau%20daftar%20Simpun%20Laundry%20Free" target="_blank" rel="noopener">Mulai Gratis</a>
         </div>
 
-        <div class="price-card featured">
-          <div class="price-name">Pro (Cloud & Multi-Cabang)</div>
-          <div class="price-amount" id="proPrice">Rp 89.000</div>
-          <div class="price-sub" id="proSub">per bulan • hingga 5 cabang</div>
-          <ul class="price-list">
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>Semua fitur paket Free</li>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg><strong>Link Tracking Publik</strong> + custom logo & promo</li>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg><strong>Dashboard Owner Multi-Cabang</strong> di web</li>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg><strong>Cloud Restore</strong> (pindah HP tanpa hilang data)</li>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg><strong>Anti-Fraud Real-Time</strong> & Export Excel gabungan</li>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>Deposit lintas cabang & update harga terpusat</li>
-          </ul>
-          <a class="btn btn-primary" href="https://wa.me/6285248481527?text=Halo,%20saya%20mau%20daftar%20Simpun%20Laundry%20Pro" target="_blank" rel="noopener">Daftar Paket Pro</a>
+        <div class="hero-card" aria-label="Preview ringkasan dashboard">
+          <div class="mock-head">
+            <div>
+              <div style="font-size:12px;color:var(--muted)">Ringkasan Hari Ini</div>
+              <div style="font-size:16px;font-weight:700">Simpun Laundry</div>
+            </div>
+            <span class="mock-badge">Offline + Sync</span>
+          </div>
+          <div class="mock-stat"><span>Omzet Hari Ini</span><strong>Rp 1.450.000</strong></div>
+          <div class="mock-stat"><span>Laba Bersih</span><strong style="color:var(--success)">Rp 980.000</strong></div>
+          <div class="mock-stat"><span>Order Siap Ambil</span><strong style="color:var(--primary)">8 Cucian</strong></div>
+          <div class="mock-stat" style="margin-bottom:0"><span>Cucian Mengendap</span><strong style="color:#D97706">2 Order</strong></div>
+          <div style="margin-top:12px;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;">
+            <a href="../track/index.html" class="btn" style="font-size:11px;min-height:36px;padding:6px 10px;">Demo Tracking</a>
+            <a href="../owner/index.html" class="btn" style="font-size:11px;min-height:36px;padding:6px 10px;">Demo Owner</a>
+            <a href="../admin/index.html" class="btn" style="font-size:11px;min-height:36px;padding:6px 10px;">Demo Admin</a>
+          </div>
         </div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <section class="section" id="faq">
-    <div class="container">
-      <div class="section-head">
-        <h2>Pertanyaan Umum</h2>
+    <section class="section" id="fitur">
+      <div class="container">
+        <div class="section-head">
+          <h2>Semua Fitur Operasional Laundry UMKM dalam 1 Aplikasi</h2>
+          <p>Dirancang agar kasir bekerja cepat, pemilik usaha tenang, dan cucian pelanggan tidak pernah tertukar.</p>
+        </div>
+        <div class="features-grid">
+          <div class="feature-card">
+            <div class="feature-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="1" y1="1" x2="23" y2="23"/><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"/><path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"/></svg></div>
+            <h3>100% Full Offline</h3>
+            <p>Kasir tetap menerima order, pembayaran, dan mencetak struk meski internet mati atau sinyal lemah.</p>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/></svg></div>
+            <h3>Multi-Satuan kg, pcs, m² &amp; Rak</h3>
+            <p>Dukung kiloan, satuan, karpet/gorden (m²), diskon per order, antar-jemput, dan lokasi rak cucian.</p>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg></div>
+            <h3>Struk Thermal &amp; Label Kantong</h3>
+            <p>Cetak nota pelanggan dan label pendek thermal 58mm/80mm agar cucian di rak tidak tertukar.</p>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+            <h3>Shift Kasir &amp; Log Audit</h3>
+            <p>Rekonsiliasi kas awal &amp; uang fisik saat tutup shift, lengkap dengan log audit aktivitas anti-kecurangan.</p>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
+            <h3>Cucian Mengendap &amp; Pengingat WA</h3>
+            <p>Filter cucian belum diambil (&gt;3/7/14/30 hari) dan kirim pengingat WhatsApp dalam 1 klik.</p>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg></div>
+            <h3>Deposit, Kuota &amp; Loyalitas</h3>
+            <p>Saldo member, paket kuota kg, poin loyalitas, serta catatan preferensi parfum/lipat tiap pelanggan.</p>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg></div>
+            <h3>Stok Bahan Baku &amp; Laba Bersih</h3>
+            <p>Catat deterjen, parfum, plastik dengan peringatan stok minimum, plus pengeluaran &amp; laporan laba bersih.</p>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg></div>
+            <h3>Komisi Karyawan &amp; Aset Mesin</h3>
+            <p>Hitung komisi borongan (per kg / per order) dan pantau jadwal servis rutin mesin cuci &amp; pengering.</p>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div>
+            <h3>Tagihan B2B &amp; QRIS Offline</h3>
+            <p>Gabungkan order tempo kos/hotel/klinik jadi 1 invoice bulanan + generator QRIS dinamis lokal.</p>
+          </div>
+        </div>
       </div>
-      <div class="faq-list">
-        <details open>
-          <summary>Apakah butuh internet untuk menjalankan kasir sehari-hari?</summary>
-          <p>Tidak. Simpun Laundry dirancang 100% offline-first. Kasir tetap bisa mencatat order, menerima pembayaran, dan mencetak struk kapan saja tanpa internet.</p>
-        </details>
-        <details>
-          <summary>Jika saya punya 3 cabang, apakah harus install aplikasi berbeda?</summary>
-          <p>Tidak. Cukup 1 APK Simpun Laundry yang sama. Setiap cabang cukup memasukkan <code>store_key</code> tetap masing-masing satu kali pada menu Settings → Koneksi Cabang.</p>
-        </details>
-        <details>
-          <summary>Bagaimana cara upgrade dari Free ke Pro?</summary>
-          <p>Cukup bayar paket Pro di web (via doit.id atau transfer manual). Tidak perlu mengganti <code>store_key</code> — status paket otomatis terbuka di aplikasi HP.</p>
-        </details>
-        <details>
-          <summary>Bagaimana jika masa langganan Pro habis?</summary>
-          <p>Data lokal di HP tetap aman dan fitur kasir offline tetap berjalan normal. Hanya fitur online (Link Tracking & Sync Dashboard Web) yang dijeda sementara sampai diperpanjang di web.</p>
-        </details>
+    </section>
+
+    <section class="section" id="pro" style="padding-top:0;">
+      <div class="container">
+        <div class="section-head">
+          <h2>7 Keunggulan Paket Pro (Cloud &amp; Multi-Cabang)</h2>
+          <p>Dirancang ringan dengan teknologi hybrid sehingga tetap hemat kuota dan aman untuk banyak cabang.</p>
+        </div>
+        <div class="pro-grid">
+          <div class="pro-item"><span class="pro-num">1</span><div><h3>Cloud Restore (Pindah HP Aman)</h3><p>HP kasir rusak atau hilang? Install APK di HP baru, masukkan <code>store_key</code>, seluruh data kembali.</p></div></div>
+          <div class="pro-item"><span class="pro-num">2</span><div><h3>Anti-Fraud Real-Time</h3><p>Selisih kas minus saat tutup shift, hapus order, &amp; aktivitas sensitif langsung disorot di Dashboard Owner.</p></div></div>
+          <div class="pro-item"><span class="pro-num">3</span><div><h3>Deposit &amp; Kuota Lintas Cabang</h3><p>Member yang top-up di Cabang A dapat langsung memakai saldo atau kuota kg-nya di Cabang B.</p></div></div>
+          <div class="pro-item"><span class="pro-num">4</span><div><h3>Update Harga &amp; Layanan Terpusat</h3><p>Ubah harga 1 kali di Dashboard Web, otomatis tersinkron ke seluruh HP cabang.</p></div></div>
+          <div class="pro-item"><span class="pro-num">5</span><div><h3>Custom Branding &amp; Banner Promo</h3><p>Tampilkan logo usaha sendiri &amp; promo aktif di halaman Link Tracking pelanggan.</p></div></div>
+          <div class="pro-item"><span class="pro-num">6</span><div><h3>Export Excel Gabungan Web</h3><p>Unduh laporan gabungan lintas cabang kapan saja dari laptop/HP tanpa meminjam HP kasir.</p></div></div>
+          <div class="pro-item"><span class="pro-num">7</span><div><h3>Kode Promo / Voucher Lintas Cabang</h3><p>Buat kode diskon nominal/persen dengan batas kuota &amp; masa berlaku, otomatis aktif di semua cabang.</p></div></div>
+        </div>
       </div>
-    </div>
-  </section>
+    </section>
+
+    <section class="section pricing-bg" id="harga">
+      <div class="container">
+        <div class="section-head">
+          <h2>Harga Transparan Tanpa Biaya per Transaksi</h2>
+          <p>Pendaftaran &amp; pembayaran dilakukan 100% di web (via <strong>doit.id</strong> / QRIS / Transfer Manual). Email aktivasi &amp; link APK dikirim otomatis setelah lunas.</p>
+        </div>
+        <div class="toggle-wrap">
+          <button class="toggle-btn active" id="billMonthly">Bulanan</button>
+          <button class="toggle-btn" id="billYearly">Tahunan (Hemat 2 Bulan)</button>
+        </div>
+        <div class="pricing-grid">
+          <div class="price-card">
+            <div class="price-name">Free (Offline)</div>
+            <div class="price-amount">Rp 0</div>
+            <div class="price-sub">Cocok untuk 1 gerai laundry pemula</div>
+            <ul class="price-list">
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>Semua fitur kasir offline (kg, pcs, m²)</li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>Struk &amp; label kantong thermal Bluetooth</li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>Shift kasir, stok, pengeluaran &amp; laba bersih</li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>Backup lokal &amp; Export Excel cabang</li>
+            </ul>
+            <a class="btn" href="https://wa.me/6285248481527?text=Halo,%20saya%20mau%20daftar%20Simpun%20Laundry%20Free" target="_blank" rel="noopener">Mulai Gratis</a>
+          </div>
+          <div class="price-card featured">
+            <div class="price-name">Pro (Cloud &amp; Multi-Cabang)</div>
+            <div class="price-amount" id="proPrice">Rp 89.000</div>
+            <div class="price-sub" id="proSub">per bulan • hingga 5 cabang</div>
+            <ul class="price-list">
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>Semua fitur paket Free</li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg><strong>Link Tracking Publik WA</strong> + promo branding</li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg><strong>Dashboard Owner Multi-Cabang</strong> di web</li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg><strong>Cloud Restore</strong> &amp; Anti-Fraud Real-Time</li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>Deposit lintas cabang, update harga &amp; voucher</li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>Export Excel gabungan semua cabang</li>
+            </ul>
+            <a class="btn btn-primary" href="https://wa.me/6285248481527?text=Halo,%20saya%20mau%20daftar%20Simpun%20Laundry%20Pro" target="_blank" rel="noopener">Daftar Paket Pro</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="faq">
+      <div class="container">
+        <div class="section-head"><h2>Pertanyaan Umum</h2></div>
+        <div class="faq-list">
+          <details open>
+            <summary>Apakah butuh internet untuk menjalankan kasir sehari-hari?</summary>
+            <p>Tidak. Simpun Laundry dirancang 100% offline-first. Kasir tetap bisa mencatat order, menerima pembayaran, dan mencetak struk kapan saja tanpa internet.</p>
+          </details>
+          <details>
+            <summary>Jika saya punya 3 cabang, apakah harus install aplikasi berbeda?</summary>
+            <p>Tidak. Cukup 1 APK Simpun Laundry yang sama. Setiap cabang cukup memasukkan <code>store_key</code> tetap masing-masing satu kali pada menu Settings → Koneksi Cabang.</p>
+          </details>
+          <details>
+            <summary>Bagaimana cara upgrade dari Free ke Pro?</summary>
+            <p>Cukup bayar paket Pro di web (via doit.id atau transfer manual). Tidak perlu mengganti <code>store_key</code> — status paket otomatis terbuka di aplikasi HP setelah terverifikasi lunas.</p>
+          </details>
+          <details>
+            <summary>Bagaimana jika masa langganan Pro habis?</summary>
+            <p>Data lokal di HP tetap aman dan fitur kasir offline tetap berjalan normal. Hanya fitur cloud (Link Tracking &amp; Sync Dashboard Web) yang dijeda sementara sampai diperpanjang di web.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
 
   <footer>
-    <div class="container footer-inner">
-      <div><strong>Simpun Laundry</strong> — Aplikasi Kasir Laundry Offline & Multi-Cabang</div>
-      <div>Kontak: <a href="https://wa.me/6285248481527" target="_blank" rel="noopener" style="color:#60A5FA;text-decoration:none;">WhatsApp 085248481527</a></div>
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <h4>Simpun Laundry</h4>
+          <p>Aplikasi kasir laundry full offline dan hybrid multi-cabang untuk membantu UMKM Indonesia mengelola usaha lebih rapi dan menguntungkan.</p>
+        </div>
+        <div>
+          <h4>Produk &amp; Demo</h4>
+          <ul>
+            <li><a href="#fitur">Fitur Lengkap</a></li>
+            <li><a href="#harga">Harga Paket</a></li>
+            <li><a href="../track/index.html">Demo Tracking</a></li>
+            <li><a href="../owner/index.html">Demo Owner</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4>Perusahaan</h4>
+          <ul>
+            <li><a href="tentang-kami.html">Tentang Kami</a></li>
+            <li><a href="kontak.html">Kontak</a></li>
+            <li><a href="kebijakan-privasi.html">Kebijakan Privasi</a></li>
+            <li><a href="syarat-ketentuan.html">Syarat &amp; Ketentuan</a></li>
+            <li><a href="hapus-akun.html">Hapus Akun</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4>Hubungi Kami</h4>
+          <ul>
+            <li>H. Hairi Hasbi (@hairihasbi)</li>
+            <li><a href="https://wa.me/6285248481527" target="_blank" rel="noopener">WhatsApp: 085248481527</a></li>
+            <li>Jam layanan: 08.00 – 21.00 WITA</li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© 2026 Simpun Laundry. Hak cipta dilindungi.</span>
+        <span><a href="kebijakan-privasi.html">Privasi</a> • <a href="syarat-ketentuan.html">Ketentuan</a> • <a href="sitemap.xml">Sitemap</a></span>
+      </div>
     </div>
   </footer>
 
   <script>
+    const burgerBtn = document.getElementById('burgerBtn');
+    const mobileMenu = document.getElementById('mobileMenu');
+    burgerBtn.addEventListener('click', () => mobileMenu.classList.toggle('open'));
+    mobileMenu.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => mobileMenu.classList.remove('open')));
+
     const btnM = document.getElementById('billMonthly');
     const btnY = document.getElementById('billYearly');
     const proPrice = document.getElementById('proPrice');
