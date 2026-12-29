@@ -83,6 +83,8 @@ class Order extends Equatable {
   final String? rackLocation;
   final int paid;
   final String? notes;
+  final String? entityUuid;
+  final String? trackingToken;
   final int? createdBy;
   final DateTime? createdAt;
   final DateTime? updatedAt;
@@ -111,6 +113,8 @@ class Order extends Equatable {
     this.rackLocation,
     this.paid = 0,
     this.notes,
+    this.entityUuid,
+    this.trackingToken,
     this.createdBy,
     this.createdAt,
     this.updatedAt,
@@ -139,6 +143,8 @@ class Order extends Equatable {
       'rack_location': rackLocation,
       'paid': paid,
       'notes': notes,
+      'entity_uuid': entityUuid,
+      'tracking_token': trackingToken,
       'created_by': createdBy,
       'created_at': createdAt?.toIso8601String(),
       'updated_at': updatedAt?.toIso8601String(),
@@ -168,6 +174,8 @@ class Order extends Equatable {
       rackLocation: map['rack_location'] as String?,
       paid: (map['paid'] as int?) ?? 0,
       notes: map['notes'] as String?,
+      entityUuid: map['entity_uuid'] as String?,
+      trackingToken: map['tracking_token'] as String?,
       createdBy: map['created_by'] as int?,
       createdAt: map['created_at'] != null
           ? DateTime.parse(map['created_at'] as String)
@@ -198,6 +206,8 @@ class Order extends Equatable {
     String? rackLocation,
     int? paid,
     String? notes,
+    String? entityUuid,
+    String? trackingToken,
     int? createdBy,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -224,6 +234,8 @@ class Order extends Equatable {
       rackLocation: rackLocation ?? this.rackLocation,
       paid: paid ?? this.paid,
       notes: notes ?? this.notes,
+      entityUuid: entityUuid ?? this.entityUuid,
+      trackingToken: trackingToken ?? this.trackingToken,
       createdBy: createdBy ?? this.createdBy,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -294,6 +306,8 @@ class Order extends Equatable {
         rackLocation,
         paid,
         notes,
+        entityUuid,
+        trackingToken,
         createdBy,
         createdAt,
         updatedAt,

@@ -60,10 +60,15 @@ void main() {
     await buatDbVersi1(await DatabaseHelper.instance.databasePath);
 
     final db = await DatabaseHelper.instance.database;
-    expect(await db.getVersion(), 5);
+    expect(await db.getVersion(), 6);
     final order = (await db.query('orders')).single;
     expect(order['invoice_no'], 'LNDR-260101-0001');
     expect(order['discount'], 0);
+    expect((order['entity_uuid'] as String?)?.isNotEmpty, isTrue);
+    expect((order['tracking_token'] as String?)?.isNotEmpty, isTrue);
+    expect(await db.query('vouchers'), isEmpty);
+    expect(await db.query('voucher_usages'), isEmpty);
+    expect(await db.query('sync_queue'), isEmpty);
     final pay = (await db.query('payments')).single;
     expect(pay['amount'], 40000);
     expect(pay['change'], 0);

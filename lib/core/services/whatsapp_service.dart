@@ -5,6 +5,7 @@ import 'package:flutter_laundry_offline_app/core/utils/currency_formatter.dart';
 import 'package:flutter_laundry_offline_app/core/utils/quantity_formatter.dart';
 import 'package:flutter_laundry_offline_app/core/utils/date_formatter.dart';
 import 'package:flutter_laundry_offline_app/core/constants/app_constants.dart';
+import 'package:flutter_laundry_offline_app/core/services/tracking_sync_service.dart';
 
 class WhatsAppService {
   static final WhatsAppService _instance = WhatsAppService._internal();
@@ -12,6 +13,7 @@ class WhatsAppService {
   WhatsAppService._internal();
 
   final SettingsRepository _settingsRepository = SettingsRepository();
+  final TrackingSyncService _trackingSyncService = TrackingSyncService();
 
   Future<Map<String, String>> _getLaundryInfo() async {
     final settings = await _settingsRepository.getAllSettings();
@@ -29,7 +31,9 @@ class WhatsAppService {
     }
 
     final laundryInfo = await _getLaundryInfo();
-    final message = _buildReceiptMessage(order, laundryInfo);
+    await _trackingSyncService.pushOrderBestEffort(order);
+    final trackingUrl = await _trackingSyncService.buildTrackingUrl(order);
+    final message = _buildReceiptMessage(order, laundryInfo, trackingUrl: trackingUrl);
     final phoneNumber = order.whatsappNumber;
 
     if (phoneNumber.isEmpty) {
@@ -57,7 +61,9 @@ class WhatsAppService {
     }
 
     final laundryInfo = await _getLaundryInfo();
-    final message = _buildNotificationMessage(order, notificationType, laundryInfo);
+    await _trackingSyncService.pushOrderBestEffort(order);
+    final trackingUrl = await _trackingSyncService.buildTrackingUrl(order);
+    final message = _buildNotificationMessage(order, notificationType, laundryInfo, trackingUrl: trackingUrl);
     final phoneNumber = order.whatsappNumber;
 
     if (phoneNumber.isEmpty) {
@@ -78,7 +84,7 @@ class WhatsAppService {
     }
   }
 
-  String _buildReceiptMessage(Order order, Map<String, String> laundryInfo) {
+  String _buildReceiptMessage(Order order, Map<String, String> laundryInfo, {String? trackingUrl}) {
     final buffer = StringBuffer();
 
     // Header
@@ -141,13 +147,18 @@ class WhatsAppService {
     }
 
     buffer.writeln();
+    if (trackingUrl != null && trackingUrl.isNotEmpty) {
+      buffer.writeln('Cek status laundry Anda:');
+      buffer.writeln(trackingUrl);
+      buffer.writeln();
+    }
     buffer.writeln('================================');
     buffer.writeln('Terima kasih atas kepercayaan Anda!');
 
     return buffer.toString();
   }
 
-  String _buildNotificationMessage(Order order, String notificationType, Map<String, String> laundryInfo) {
+  String _buildNotificationMessage(Order order, String notificationType, Map<String, String> laundryInfo, {String? trackingUrl}) {
     final buffer = StringBuffer();
 
     buffer.writeln('Halo ${order.customerName},');
@@ -188,6 +199,12 @@ class WhatsAppService {
       default:
         buffer.writeln('No. Order: ${order.invoiceNumber}');
         buffer.writeln('Status: ${order.status.displayName}');
+    }
+
+    if (trackingUrl != null && trackingUrl.isNotEmpty && notificationType != 'done') {
+      buffer.writeln();
+      buffer.writeln('Cek status laundry Anda:');
+      buffer.writeln(trackingUrl);
     }
 
     buffer.writeln();

@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 import 'package:flutter_laundry_offline_app/core/utils/date_formatter.dart';
 import 'package:flutter_laundry_offline_app/core/utils/invoice_generator.dart';
+import 'package:flutter_laundry_offline_app/core/utils/uuid_helper.dart';
 import 'package:flutter_laundry_offline_app/data/database/database_helper.dart';
 import 'package:flutter_laundry_offline_app/data/models/order.dart';
 import 'package:flutter_laundry_offline_app/data/models/order_item.dart';
@@ -129,6 +130,12 @@ class OrderRepository {
 
       // Insert order
       final now = DateTime.now().toIso8601String();
+      final entityUuid = (order.entityUuid != null && order.entityUuid!.isNotEmpty)
+          ? order.entityUuid!
+          : UuidHelper.generateUuid();
+      final trackingToken = (order.trackingToken != null && order.trackingToken!.isNotEmpty)
+          ? order.trackingToken!
+          : UuidHelper.generateTrackingToken();
       final orderId = await txn.insert('orders', {
         'invoice_no': invoiceNo,
         'customer_id': customerId,
@@ -148,6 +155,8 @@ class OrderRepository {
         'rack_location': order.rackLocation,
         'paid': paid,
         'notes': order.notes,
+        'entity_uuid': entityUuid,
+        'tracking_token': trackingToken,
         'created_by': order.createdBy,
         'created_at': now,
         'updated_at': now,
@@ -163,6 +172,7 @@ class OrderRepository {
           'unit': item.unit,
           'price_per_unit': item.pricePerUnit,
           'subtotal': item.subtotal,
+          'entity_uuid': UuidHelper.generateUuid(),
         });
       }
 
@@ -176,6 +186,7 @@ class OrderRepository {
           'payment_method': initialPayment.paymentMethod.value,
           'notes': initialPayment.notes,
           'received_by': initialPayment.receivedBy,
+          'entity_uuid': UuidHelper.generateUuid(),
           'created_at': now,
         });
       }
@@ -185,6 +196,8 @@ class OrderRepository {
         invoiceNo: invoiceNo,
         customerId: customerId,
         paid: paid,
+        entityUuid: entityUuid,
+        trackingToken: trackingToken,
       );
     });
 

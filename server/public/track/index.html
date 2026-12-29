@@ -506,27 +506,25 @@
 
     const rupiah = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
 
-    function renderOrder(key) {
+    function formatDateIndo(iso) {
+      if (!iso) return '-';
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return iso;
+      return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+    }
+
+    function applyOrderData(data) {
       const orderView = document.getElementById('orderView');
       const invalidView = document.getElementById('invalidView');
       const invoicePill = document.getElementById('invoicePill');
-
-      if (key === 'invalid') {
-        orderView.classList.add('hidden');
-        invalidView.classList.remove('hidden');
-        invoicePill.textContent = 'Link Tidak Valid';
-        return;
-      }
-
-      const data = MOCK_ORDERS[key];
-      const meta = STATUS_META[data.status];
+      const meta = STATUS_META[data.status] || STATUS_META.pending;
 
       invalidView.classList.add('hidden');
       orderView.classList.remove('hidden');
 
-      invoicePill.textContent = 'No. ' + data.invoice_no;
-      document.getElementById('customerName').textContent = data.customer_name;
-      document.getElementById('dueDate').textContent = data.due_date;
+      invoicePill.textContent = 'No. ' + (data.invoice_no || '-');
+      document.getElementById('customerName').textContent = data.customer_name || '-';
+      document.getElementById('dueDate').textContent = data.due_date ? formatDateIndo(data.due_date) : (data.due_date_label || '-');
       document.getElementById('rackValue').textContent = data.rack_location || '-';
 
       const statusBox = document.getElementById('statusBox');
@@ -535,6 +533,11 @@
       const statusText = document.getElementById('statusText');
       statusText.textContent = meta.label;
       statusText.style.color = meta.color;
+
+      const times = data.times || ['', '', '', ''];
+      if (!data.times && data.updated_at) {
+        times[meta.step] = formatDateIndo(data.updated_at);
+      }
 
       const timeline = document.getElementById('timeline');
       timeline.innerHTML = STEP_LABELS.map((label, idx) => {
@@ -546,20 +549,49 @@
           <li class="step ${cls}">
             <span class="step-icon">${check}</span>
             <div class="step-title">${label}</div>
-            <div class="step-time">${data.times[idx] || 'Menunggu'}</div>
+            <div class="step-time">${times[idx] || (idx <= meta.step ? 'Selesai' : 'Menunggu')}</div>
           </li>
         `;
       }).join('');
 
       document.getElementById('totalPrice').textContent = rupiah(data.total_price);
       document.getElementById('paidAmount').textContent = rupiah(data.paid);
-      const remaining = Math.max(data.total_price - data.paid, 0);
+      const remaining = Math.max((data.total_price || 0) - (data.paid || 0), 0);
       const remainingRow = document.getElementById('remainingRow');
       if (remaining === 0) {
         remainingRow.innerHTML = '<span>Status Pembayaran</span><span class="paid-pill">LUNAS</span>';
       } else {
         remainingRow.innerHTML = `<span>Sisa Pembayaran</span><span class="unpaid-value">${rupiah(remaining)}</span>`;
       }
+
+      // Branding cabang live jika dikirim dari API Go
+      const nameEl = document.getElementById('brandName');
+      const outletEl = document.getElementById('outletName');
+      if (nameEl && data.tenant_name) {
+        nameEl.textContent = data.tenant_name;
+      }
+      if (outletEl && (data.outlet_name || data.outlet_address)) {
+        outletEl.textContent = [data.outlet_name, data.outlet_address].filter(Boolean).join(' • ');
+      }
+      const waLink = document.getElementById('waLink');
+      if (waLink && data.outlet_phone) {
+        const cleanPhone = String(data.outlet_phone).replace(/[^0-9]/g, '').replace(/^0/, '62');
+        waLink.href = `https://wa.me/${cleanPhone}?text=${encodeURIComponent('Halo, saya ingin menanyakan pesanan ' + (data.invoice_no || ''))}`;
+      }
+    }
+
+    function renderOrder(key) {
+      const orderView = document.getElementById('orderView');
+      const invalidView = document.getElementById('invalidView');
+      const invoicePill = document.getElementById('invoicePill');
+
+      if (key === 'invalid') {
+        orderView.classList.add('hidden');
+        invalidView.classList.remove('hidden');
+        invoicePill.textContent = 'Link Tidak Valid';
+        return;
+      }
+      applyOrderData(MOCK_ORDERS[key]);
     }
 
     document.querySelectorAll('.demo-btn').forEach((btn) => {
@@ -570,7 +602,19 @@
       });
     });
 
-    renderOrder('ready');
+    // Mode live: jika URL membawa ?t=<tracking_token>, sembunyikan demo bar & fetch API Go
+    const urlToken = new URLSearchParams(window.location.search).get('t');
+    if (urlToken && urlToken.trim().length >= 8) {
+      const demoBar = document.querySelector('.demo-bar');
+      if (demoBar) demoBar.style.display = 'none';
+      document.getElementById('invoicePill').textContent = 'Memuat...';
+      fetch('/api/v1/tracking/' + encodeURIComponent(urlToken.trim()))
+        .then((res) => (res.ok ? res.json() : Promise.reject(new Error('not found'))))
+        .then((data) => applyOrderData(data))
+        .catch(() => renderOrder('invalid'));
+    } else {
+      renderOrder('ready');
+    }
   </script>
 </body>
 </html>

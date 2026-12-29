@@ -173,6 +173,9 @@ class DatabaseHelper {
     // Create Phase A+ v5 tables (shift, komisi, mesin, B2B)
     await _createV5Tables(db);
 
+    // Create Phase B v6 sync columns & tables (entity_uuid, tracking_token, vouchers, sync_queue)
+    await _createV6Schema(db);
+
     // Create indexes
     await _createIndexes(db);
 
@@ -383,6 +386,129 @@ class DatabaseHelper {
     }
     if (oldVersion < 5) {
       await _createV5Tables(db);
+    }
+    if (oldVersion < 6) {
+      await _createV6Schema(db);
+    }
+  }
+
+  Future<void> _createV6Schema(Database db) async {
+    // Kolom sync pada tabel eksisting (aman jika dipanggil ulang)
+    await _addColumnIfMissing(db, 'orders', 'entity_uuid', 'TEXT');
+    await _addColumnIfMissing(db, 'orders', 'tracking_token', 'TEXT');
+    await _addColumnIfMissing(db, 'orders', 'last_synced_at', 'TEXT');
+    await _addColumnIfMissing(db, 'orders', 'deleted_at', 'TEXT');
+
+    await _addColumnIfMissing(db, 'order_items', 'entity_uuid', 'TEXT');
+    await _addColumnIfMissing(db, 'order_items', 'last_synced_at', 'TEXT');
+    await _addColumnIfMissing(db, 'order_items', 'deleted_at', 'TEXT');
+
+    await _addColumnIfMissing(db, 'payments', 'entity_uuid', 'TEXT');
+    await _addColumnIfMissing(db, 'payments', 'last_synced_at', 'TEXT');
+
+    await _addColumnIfMissing(db, 'expenses', 'entity_uuid', 'TEXT');
+    await _addColumnIfMissing(db, 'expenses', 'last_synced_at', 'TEXT');
+    await _addColumnIfMissing(db, 'expenses', 'deleted_at', 'TEXT');
+
+    await _addColumnIfMissing(db, 'cashier_shifts', 'entity_uuid', 'TEXT');
+    await _addColumnIfMissing(db, 'cashier_shifts', 'last_synced_at', 'TEXT');
+
+    await _addColumnIfMissing(db, 'inventory_items', 'entity_uuid', 'TEXT');
+    await _addColumnIfMissing(db, 'inventory_items', 'last_synced_at', 'TEXT');
+    await _addColumnIfMissing(db, 'inventory_items', 'deleted_at', 'TEXT');
+
+    await _addColumnIfMissing(db, 'inventory_logs', 'entity_uuid', 'TEXT');
+    await _addColumnIfMissing(db, 'inventory_logs', 'last_synced_at', 'TEXT');
+
+    await _addColumnIfMissing(db, 'audit_logs', 'entity_uuid', 'TEXT');
+    await _addColumnIfMissing(db, 'audit_logs', 'last_synced_at', 'TEXT');
+
+    await _addColumnIfMissing(db, 'customers', 'entity_uuid', 'TEXT');
+    await _addColumnIfMissing(db, 'customers', 'last_synced_at', 'TEXT');
+    await _addColumnIfMissing(db, 'customers', 'deleted_at', 'TEXT');
+
+    await _addColumnIfMissing(db, 'deposit_transactions', 'entity_uuid', 'TEXT');
+    await _addColumnIfMissing(db, 'deposit_transactions', 'last_synced_at', 'TEXT');
+
+    await _addColumnIfMissing(db, 'services', 'entity_uuid', 'TEXT');
+    await _addColumnIfMissing(db, 'services', 'last_synced_at', 'TEXT');
+    await _addColumnIfMissing(db, 'services', 'deleted_at', 'TEXT');
+
+    // Tabel voucher & antrean sinkronisasi lokal
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS vouchers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        entity_uuid TEXT UNIQUE,
+        code TEXT UNIQUE NOT NULL,
+        discount_type TEXT NOT NULL DEFAULT 'fixed',
+        value INTEGER NOT NULL DEFAULT 0,
+        min_order INTEGER NOT NULL DEFAULT 0,
+        max_discount INTEGER,
+        usage_limit INTEGER,
+        used_count INTEGER NOT NULL DEFAULT 0,
+        valid_until TEXT,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS voucher_usages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        entity_uuid TEXT UNIQUE,
+        voucher_uuid TEXT NOT NULL,
+        order_uuid TEXT,
+        discount_amount INTEGER NOT NULL DEFAULT 0,
+        used_at TEXT NOT NULL,
+        last_synced_at TEXT
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS sync_queue (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        entity_type TEXT NOT NULL,
+        entity_uuid TEXT NOT NULL,
+        op TEXT NOT NULL DEFAULT 'upsert',
+        payload_json TEXT NOT NULL,
+        retry_count INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+      )
+    ''');
+
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_orders_entity_uuid ON orders(entity_uuid)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_orders_tracking_token ON orders(tracking_token)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_vouchers_code ON vouchers(code)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_sync_queue_created ON sync_queue(created_at)');
+
+    // Backfill entity_uuid & tracking_token untuk data order lama (tanpa menghapus data)
+    await db.execute('''
+      UPDATE orders
+      SET entity_uuid = lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(6)))
+      WHERE entity_uuid IS NULL OR entity_uuid = ''
+    ''');
+    await db.execute('''
+      UPDATE orders
+      SET tracking_token = lower(hex(randomblob(10)))
+      WHERE tracking_token IS NULL OR tracking_token = ''
+    ''');
+
+    // Seed default setting cloud (kosong / offline murni)
+    final defaults = {
+      AppConstants.keyApiBaseUrl: '',
+      AppConstants.keyTrackBaseUrl: '',
+      AppConstants.keyStoreKey: '',
+      AppConstants.keyCloudPlan: 'free',
+      AppConstants.keyCloudStatus: 'offline',
+      AppConstants.keyCloudExpiresAt: '',
+      AppConstants.keyLastSyncedAt: '',
+      AppConstants.keySyncEnabled: '0',
+    };
+    for (final entry in defaults.entries) {
+      await db.rawInsert(
+        'INSERT OR IGNORE INTO app_settings (key, value) VALUES (?, ?)',
+        [entry.key, entry.value],
+      );
     }
   }
 

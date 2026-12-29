@@ -1,6 +1,7 @@
 import 'package:flutter_laundry_offline_app/logic/cubits/backup/backup_cubit.dart';
 import 'package:flutter_laundry_offline_app/logic/cubits/printer/printer_cubit.dart';
 import 'package:flutter_laundry_offline_app/presentation/screens/settings/backup_screen.dart';
+import 'package:flutter_laundry_offline_app/presentation/screens/settings/cloud_connection_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -710,6 +711,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           _buildSection(
                             title: 'Data',
                             children: [
+                              _buildSettingTile(
+                                context: context,
+                                icon: Icons.cloud_sync_outlined,
+                                title: 'Koneksi Cabang (Cloud)',
+                                subtitle: 'Sinkronisasi & link tracking publik',
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => const OwnerOnly(
+                                        child: CloudConnectionScreen(),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
                               _buildSettingTile(
                                 context: context,
                                 icon: Icons.backup,

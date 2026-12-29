@@ -8,7 +8,7 @@ class AppConstants {
 
   // Database
   static const String databaseName = 'laundryfull.db';
-  static const int databaseVersion = 5;
+  static const int databaseVersion = 6;
 
   // Invoice
   static const String defaultInvoicePrefix = 'LNDR';
@@ -53,6 +53,16 @@ class AppConstants {
   static const String keyLastInvoiceDate = 'last_invoice_date';
   static const String keyLastInvoiceNumber = 'last_invoice_number';
   static const String keyQrisPayload = 'qris_payload';
+
+  // Cloud / Hybrid Sync Keys (Fase B Tahap 1)
+  static const String keyApiBaseUrl = 'api_base_url';
+  static const String keyTrackBaseUrl = 'track_base_url';
+  static const String keyStoreKey = 'store_key';
+  static const String keyCloudPlan = 'cloud_plan';
+  static const String keyCloudStatus = 'cloud_status';
+  static const String keyCloudExpiresAt = 'cloud_expires_at';
+  static const String keyLastSyncedAt = 'last_synced_at';
+  static const String keySyncEnabled = 'sync_enabled';
 
   // Default Laundry Info
   static const String defaultLaundryName = 'Simpun Laundry';
