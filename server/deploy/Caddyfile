@@ -16,6 +16,10 @@ simpunlaundry.id {
 
 track.simpunlaundry.id {
     root * /opt/simpun/public/track
+    handle_path /uploads/* {
+        root * /opt/simpun/uploads
+        file_server
+    }
     handle /api/v1/tracking/* {
         reverse_proxy localhost:8080
     }
@@ -24,6 +28,10 @@ track.simpunlaundry.id {
 
 cabang.simpunlaundry.id {
     root * /opt/simpun/public/owner
+    handle_path /uploads/* {
+        root * /opt/simpun/uploads
+        file_server
+    }
     handle /api/v1/owner/* {
         reverse_proxy localhost:8080
     }
