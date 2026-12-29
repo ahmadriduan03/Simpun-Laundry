@@ -16,7 +16,7 @@ Dokumen ini adalah **rancangan final** pengembangan **Simpun Laundry** dari apli
 |---|---|---|---|
 | **Backend API** | **Go (`net/http` atau Chi + `pgx/v5`)** | ~10–25 MB | 1 binary statis (~10 MB), performa maksimal, tanpa runtime berat |
 | **Database** | **PostgreSQL 16/17** *(native, di-tuning ringan)* | ~60–100 MB | Transaksi ACID, `UUID`, `JSONB`, indeks gabungan multi-tenant, mudah `pg_dump` |
-| **Reverse Proxy & SSL** | **Caddy** *(native)* | ~15–30 MB | Auto-HTTPS Let's Encrypt, routing 3 subdomain, menyajikan web statis |
+| **Reverse Proxy & SSL** | **Caddy** *(native)* | ~15–30 MB | Auto-HTTPS Let's Encrypt, routing **1 domain utama + 4 subdomain**, menyajikan web statis |
 | **Process Manager** | **`systemd`** *(bawaan Linux)* | ~0 MB | Auto-restart saat crash atau VPS reboot |
 | **Web Frontend** | **HTML + CSS + JS statis** | 0 MB tambahan | Halaman Tracking & Dashboard Owner ringan (disajikan langsung oleh Caddy) |
 
@@ -127,7 +127,7 @@ Seluruh pendaftaran akun owner dan pembayaran langganan dilakukan **di web**, bu
 5. **Jika Masa Aktif Habis (`expires_at` lewat):**
    - Server membalas `plan: 'free'` → fitur Pro terkunci sementara secara halus. **Data lokal di HP & seluruh fitur Free/Offline tetap aman 100%** sampai diperpanjang di web.
 
-### 6 Fitur Nilai Jual Paket Pro & Penempatannya
+### 7 Fitur Nilai Jual Paket Pro & Penempatannya
 Selain **Link Tracking Publik** dan **Dashboard Owner Web**, paket **Pro** membuka 6 daya tarik utama dengan pembagian tempat yang jelas:
 
 | # | Fitur Pro | Tempat | Cara Kerja |
@@ -172,14 +172,55 @@ Selain **Link Tracking Publik** dan **Dashboard Owner Web**, paket **Pro** membu
 
 ---
 
-## 5. Aturan Sinkronisasi & Keamanan Data
+## 5. Kontrak Pipeline Sinkronisasi & Keamanan Data
 
-### Resolusi Konflik (*Offline-First*)
-- **`orders`:** *Last-Write-Wins* berdasarkan `updated_at` UTC server.
-- **`payments`, `expenses`, `audit_logs`:** *Append-only* (tidak pernah di-overwrite).
-- **`inventory_logs`:** Berbasis *delta* (+/-), bukan menimpa angka akhir stok.
+### A. Diagram Alur End-to-End (`WHOAMI` / `PUSH` / `PULL` / `RESTORE` / `WEBHOOK`)
+```text
+[1] WEB BILLING & AKTIVASI
+    Owner daftar & bayar di Web ──► doit.id (POST /v1/payments)
+                                         │
+                        webhook payment.paid (PayBridge-Signature)
+                                         ▼
+                              Go API: /api/v1/webhooks/doit
+                              ├─ tenants.plan = 'pro', status = 'active'
+                              ├─ generate store_key tetap & kredensial awal acak
+                              └─ kirim detail + link APK via Brevo API
 
-### Isolasi Data Antar Pengusaha (Wajib)
+[2] AKTIVASI DI HP (Login Screen atau Settings → Koneksi Cabang)
+    HP kasir kirim x-store-key ──► GET /api/v1/sync/whoami
+                               ◄── { tenant, outlet, plan, expires_at }
+                                   (buka/kunci fitur Pro otomatis)
+
+[3] SINKRONISASI HARIAN (Offline-First)
+    HP simpan lokal SQLite + catat ke sync_queue (selalu instan)
+    ├─ HP → Server:  POST /api/v1/sync/push      (kirim batch sync_queue)
+    ├─ Server → HP:  GET  /api/v1/sync/pull?since=<utc>
+    │                (tarik services, vouchers, deposit lintas cabang, branding)
+    └─ HP Baru:      GET  /api/v1/sync/restore   (tarik penuh data cabang)
+```
+
+### B. Persiapan Skema Mobile (Rencana SQLite v6 Saat Mulai Fase B)
+- Tambah kolom **`entity_uuid TEXT`** (UNIQUE) pada semua tabel yang di-sync agar `id = 1` di Cabang A tidak pernah bentrok dengan `id = 1` di Cabang B.
+- Tambah kolom **`tracking_token TEXT`**, **`last_synced_at TEXT`**, dan **`deleted_at TEXT`** (*soft delete*, sehingga hapus offline tetap terpropagasi ke server).
+- Tambah tabel **`vouchers`** di SQLite lokal untuk validasi kode promo offline.
+- Tambah tabel **`sync_queue`**: `id, entity_type, entity_uuid, op ('upsert'|'delete'), payload_json, retry_count, created_at`.
+
+### C. Matriks Sinkronisasi & Resolusi Konflik per Tabel
+
+| Tabel | Arah Sync | Strategi Konflik | Keterangan |
+|---|---|---|---|
+| `orders` (+ `order_items`) | **PUSH** (HP → Server) | *Last-Write-Wins* (`updated_at` UTC) | Membawa `tracking_token` untuk `track.` |
+| `payments` | **PUSH** (HP → Server) | *Append-only* (`entity_uuid`) | Tidak pernah di-overwrite |
+| `expenses` | **PUSH** (HP → Server) | *Append-only* (`entity_uuid`) | Untuk laba bersih di `cabang.` |
+| `cashier_shifts` | **PUSH** (HP → Server) | *Last-Write-Wins* (`entity_uuid`) | Sumber **Alert Selisih Kas Minus** Anti-Fraud |
+| `inventory_logs` | **PUSH** (HP → Server) | *Delta (+/-)* (`entity_uuid`) | Tidak menimpa angka akhir stok |
+| `audit_logs` | **PUSH** (HP → Server) | *Append-only* (`entity_uuid`) | Jejak hapus order, diskon, stok, user |
+| `customers` | **2-Arah** (PUSH + PULL) | *Last-Write-Wins* (`entity_uuid`) | Dipakai lintas cabang |
+| `deposit_transactions` | **2-Arah** (PUSH + PULL) | *Append-only* (`entity_uuid`) | **Deposit & kuota lintas cabang** |
+| `services` | **PULL** (Web → HP) | *Server Wins* (`updated_at`) | **Update harga & paket terpusat** |
+| `vouchers` | **PULL** (Web → HP) | *Server Wins* (`updated_at`) | **Kode promo lintas cabang** |
+
+### D. Isolasi Data Antar Pengusaha (Wajib)
 - Setiap `x-store-key` cabang di server di-resolve ke `(tenant_id, outlet_id)`. Cabang A **tidak bisa** mengirim atau membaca data Cabang B maupun Owner lain.
 - JWT login owner di `cabang.domainmu.id` selalu membawa `tenant_id` dan `role` (`super_admin` / `owner` / `branch_manager`).
 - Semua query SQL wajib memfilter `WHERE tenant_id = $1`.
@@ -189,21 +230,35 @@ Selain **Link Tracking Publik** dan **Dashboard Owner Web**, paket **Pro** membu
 
 ---
 
-## 6. Endpoint API Go (Ringkas)
+## 6. Endpoint API Go (Lengkap)
 
 ### Publik (`track.domainmu.id`)
-- `GET /api/v1/tracking/{token}` — ambil 1 status order publik
+- `GET /api/v1/tracking/{token}` — ambil 1 status order publik (+ branding logo & banner promo tenant)
 
-### Sync HP Cabang (`api.domainmu.id`, wajib `x-store-key`)
+### Sync HP Cabang (`api.domainmu.id`, wajib header `x-store-key`)
 - `GET /health` — cek server & koneksi DB
-- `POST /api/v1/sync/push` — kirim batch perubahan dari HP ke server
-- *(Tahap lanjutan)* `GET /api/v1/sync/pull?since=<timestamp>` — jika 1 cabang memiliki > 1 HP kasir
+- `GET /api/v1/sync/whoami` — validasi `store_key`, kembalikan identitas cabang + `plan` / `subscription_status` / `expires_at`
+- `POST /api/v1/sync/push` — kirim batch perubahan dari `sync_queue` HP ke server (*idempotent* per `entity_uuid`)
+- `GET /api/v1/sync/pull?since=<utc_iso>` — tarik pembaruan server → HP (`services`, `vouchers`, `customers`, `deposit_transactions`)
+- `GET /api/v1/sync/restore` — tarik penuh data cabang untuk **Cloud Restore** di HP baru
 
-### Dashboard Owner (`cabang.domainmu.id`, wajib JWT)
-- `POST /api/v1/owner/login` — login owner / manager
-- `GET /api/v1/owner/outlets` & `POST /api/v1/owner/outlets` — kelola cabang & rotasi `store_key`
-- `GET /api/v1/owner/summary?from=...&to=...&outlet_id=...` — omzet, pengeluaran, laba bersih, order tertunda, perbandingan antar cabang
+### Webhook Payment Gateway (`api.domainmu.id`)
+- `POST /api/v1/webhooks/doit` — terima event `payment.paid` & `payment.expired`, wajib verifikasi `PayBridge-Signature` (HMAC-SHA256 *constant-time*) & *idempotent*; memicu email **Brevo API** hanya saat status menjadi `paid`
+
+### Dashboard Owner (`cabang.domainmu.id`, wajib JWT Owner/Manager)
+- `POST /api/v1/owner/register` & `POST /api/v1/owner/login` — daftar & login owner / manager
+- `GET /api/v1/owner/outlets` & `POST /api/v1/owner/outlets` — kelola cabang, No. WA cabang, & rotasi `store_key`
+- `GET /api/v1/owner/summary?from=...&to=...&outlet_id=...` — omzet, pengeluaran, laba bersih, order tertunda, alert selisih shift
 - `GET /api/v1/owner/audit?outlet_id=...` — pantau aktivitas penting kasir
+- `GET/POST/PUT /api/v1/owner/services` & `/api/v1/owner/vouchers` — kelola harga terpusat & kode promo lintas cabang
+- `PUT /api/v1/owner/branding` — logo & banner promo halaman tracking
+
+### Panel Super Admin (`admin.domainmu.id`, wajib JWT `super_admin`)
+- `GET /api/v1/admin/overview` & `GET /api/v1/admin/revenue` — statistik platform & rincian pendapatan
+- `GET/PATCH /api/v1/admin/tenants` — daftar pengusaha, perpanjang Pro, ubah `max_outlets`, suspend/aktifkan
+- `GET /api/v1/admin/purchases` & `POST /api/v1/admin/purchases/{id}/confirm` — daftar pembelian & konfirmasi lunas manual (memicu email Brevo)
+- `GET/PUT /api/v1/admin/plans` — atur harga paket (`free`/`pro`) & batas cabang
+- `GET/PUT /api/v1/admin/settings/gateway` & `/api/v1/admin/settings/email` — konfigurasi **doit.id** & **Brevo API** (secret terenkripsi)
 
 ---
 
@@ -221,7 +276,7 @@ server/
 ├── sql/
 │   └── 001_init.sql          # Skema multi-tenant lengkap (siap B2 + B3)
 ├── deploy/
-│   ├── Caddyfile             # Routing 3 subdomain + auto-HTTPS
+│   ├── Caddyfile             # Routing 1 domain utama + 4 subdomain + auto-HTTPS
 │   └── simpun-api.service    # Unit systemd native
 └── public/
     ├── landing/index.html    # Halaman utama marketing Simpun Laundry
