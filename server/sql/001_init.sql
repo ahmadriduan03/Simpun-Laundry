@@ -52,11 +52,28 @@ CREATE TABLE IF NOT EXISTS outlets (
     address        TEXT,
     phone          TEXT,                -- Nomor WA masing-masing cabang
     store_key_hash TEXT UNIQUE NOT NULL, -- SHA-256 dari store_key tetap cabang
+    must_change_password BOOLEAN NOT NULL DEFAULT TRUE,
     is_active      BOOLEAN NOT NULL DEFAULT TRUE,
     last_sync_at   TIMESTAMPTZ,
     created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     UNIQUE (tenant_id, code)
+);
+
+-- Relasi pembatasan akses cabang untuk akun role 'branch_manager'
+CREATE TABLE IF NOT EXISTS owner_user_outlets (
+    owner_user_id BIGINT NOT NULL REFERENCES owner_users(id) ON DELETE CASCADE,
+    outlet_id     BIGINT NOT NULL REFERENCES outlets(id) ON DELETE CASCADE,
+    PRIMARY KEY (owner_user_id, outlet_id)
+);
+
+-- Token reset password owner (sekali pakai, dikirim via Brevo API)
+CREATE TABLE IF NOT EXISTS password_reset_tokens (
+    token_hash    TEXT PRIMARY KEY,
+    owner_user_id BIGINT NOT NULL REFERENCES owner_users(id) ON DELETE CASCADE,
+    expires_at    TIMESTAMPTZ NOT NULL,
+    used_at       TIMESTAMPTZ,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS subscription_orders (
@@ -134,6 +151,7 @@ CREATE TABLE IF NOT EXISTS orders (
     outlet_id      BIGINT NOT NULL REFERENCES outlets(id) ON DELETE CASCADE,
     tracking_token TEXT UNIQUE NOT NULL,
     invoice_no     TEXT NOT NULL,
+    customer_uuid  TEXT,
     customer_name  TEXT NOT NULL,
     status         TEXT NOT NULL, -- 'pending' | 'process' | 'ready' | 'done'
     rack_location  TEXT,
@@ -141,12 +159,39 @@ CREATE TABLE IF NOT EXISTS orders (
     courier_name   TEXT,
     delivery_fee   INTEGER NOT NULL DEFAULT 0,
     discount       INTEGER NOT NULL DEFAULT 0,
+    voucher_code   TEXT,
     total_price    INTEGER NOT NULL DEFAULT 0,
     paid           INTEGER NOT NULL DEFAULT 0,
     order_date     TIMESTAMPTZ NOT NULL,
     due_date       TIMESTAMPTZ,
     updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at     TIMESTAMPTZ
+);
+
+-- Detail item order (kg / pcs / m2) untuk menu Order & Logistik serta Layanan Terlaris
+CREATE TABLE IF NOT EXISTS order_items (
+    entity_uuid  TEXT PRIMARY KEY,
+    tenant_id    BIGINT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    outlet_id    BIGINT NOT NULL REFERENCES outlets(id) ON DELETE CASCADE,
+    order_uuid   TEXT NOT NULL REFERENCES orders(entity_uuid) ON DELETE CASCADE,
+    service_name TEXT NOT NULL,
+    unit         TEXT NOT NULL, -- 'kg' | 'pcs' | 'm2'
+    quantity     NUMERIC(10,2) NOT NULL DEFAULT 1,
+    unit_price   INTEGER NOT NULL DEFAULT 0,
+    subtotal     INTEGER NOT NULL DEFAULT 0,
+    notes        TEXT,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Event pemakaian kode promo/voucher dari HP -> Server (increment atomik vouchers.used_count)
+CREATE TABLE IF NOT EXISTS voucher_usages (
+    entity_uuid     TEXT PRIMARY KEY,
+    tenant_id       BIGINT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    outlet_id       BIGINT NOT NULL REFERENCES outlets(id) ON DELETE CASCADE,
+    voucher_uuid    TEXT NOT NULL REFERENCES vouchers(entity_uuid) ON DELETE CASCADE,
+    order_uuid      TEXT,
+    discount_amount INTEGER NOT NULL DEFAULT 0,
+    used_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS payments (
@@ -196,6 +241,20 @@ CREATE TABLE IF NOT EXISTS cashier_shifts (
     closed_at     TIMESTAMPTZ
 );
 
+-- Daftar bahan baku per cabang untuk alert stock <= min_stock
+CREATE TABLE IF NOT EXISTS inventory_items (
+    entity_uuid TEXT PRIMARY KEY,
+    tenant_id   BIGINT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    outlet_id   BIGINT NOT NULL REFERENCES outlets(id) ON DELETE CASCADE,
+    name        TEXT NOT NULL,
+    unit        TEXT NOT NULL, -- 'ml' | 'liter' | 'gram' | 'kg' | 'pcs'
+    stock       NUMERIC(10,2) NOT NULL DEFAULT 0,
+    min_stock   NUMERIC(10,2) NOT NULL DEFAULT 0,
+    cost_price  INTEGER NOT NULL DEFAULT 0,
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    deleted_at  TIMESTAMPTZ
+);
+
 CREATE TABLE IF NOT EXISTS inventory_logs (
     entity_uuid   TEXT PRIMARY KEY,
     tenant_id     BIGINT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
@@ -222,8 +281,12 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 
 -- Indexes gabungan multi-tenant untuk performa cepat
 CREATE INDEX IF NOT EXISTS idx_orders_tenant_outlet_updated ON orders(tenant_id, outlet_id, updated_at);
+CREATE INDEX IF NOT EXISTS idx_order_items_tenant_order ON order_items(tenant_id, order_uuid);
 CREATE INDEX IF NOT EXISTS idx_payments_tenant_date ON payments(tenant_id, payment_date);
 CREATE INDEX IF NOT EXISTS idx_expenses_tenant_date ON expenses(tenant_id, expense_date);
 CREATE INDEX IF NOT EXISTS idx_shifts_tenant_opened ON cashier_shifts(tenant_id, opened_at);
+CREATE INDEX IF NOT EXISTS idx_inventory_items_tenant_outlet ON inventory_items(tenant_id, outlet_id);
+CREATE INDEX IF NOT EXISTS idx_voucher_usages_tenant_voucher ON voucher_usages(tenant_id, voucher_uuid);
+CREATE INDEX IF NOT EXISTS idx_deposit_tx_tenant_customer ON deposit_transactions(tenant_id, customer_uuid);
 CREATE INDEX IF NOT EXISTS idx_audit_tenant_created ON audit_logs(tenant_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_customers_tenant_updated ON customers(tenant_id, updated_at);

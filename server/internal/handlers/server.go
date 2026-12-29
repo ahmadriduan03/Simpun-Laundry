@@ -1,0 +1,250 @@
+package handlers
+
+import (
+	"bytes"
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"simpun-laundry-api/internal/auth"
+	"simpun-laundry-api/internal/config"
+)
+
+type Server struct {
+	Cfg config.Config
+	DB  *pgxpool.Pool
+}
+
+type OutletContext struct {
+	TenantID           int64
+	OutletID           int64
+	TenantName         string
+	OutletName         string
+	Address            string
+	Phone              string
+	Plan               string
+	SubscriptionStatus string
+	ExpiresAt          *time.Time
+	MustChangePassword bool
+}
+
+func (s *Server) ActiveDomain(r *http.Request) string {
+	if s.Cfg.AppDomain != "" {
+		return s.Cfg.AppDomain
+	}
+	host := r.Host
+	if idx := strings.Index(host, ":"); idx != -1 {
+		host = host[:idx]
+	}
+	if host == "" {
+		return "localhost"
+	}
+	return host
+}
+
+func WriteJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func ReadJSON(r *http.Request, dst any, maxBytes int64) error {
+	if maxBytes <= 0 {
+		maxBytes = 2 << 20
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, maxBytes))
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(body, dst)
+}
+
+func (s *Server) ResolveStoreKey(ctx context.Context, rawKey string) (*OutletContext, error) {
+	if s.DB == nil {
+		return nil, errors.New("database belum dikonfigurasi")
+	}
+	rawKey = strings.TrimSpace(rawKey)
+	if rawKey == "" {
+		return nil, errors.New("x-store-key wajib diisi")
+	}
+	keyHash := auth.SHA256Hex(rawKey)
+	var oc OutletContext
+	err := s.DB.QueryRow(ctx, `
+		SELECT t.id, o.id, t.name, o.name, COALESCE(o.address, ''), COALESCE(o.phone, ''),
+		       t.plan, t.subscription_status, t.expires_at, o.must_change_password
+		FROM outlets o
+		JOIN tenants t ON t.id = o.tenant_id
+		WHERE o.store_key_hash = $1 AND o.is_active = TRUE
+	`, keyHash).Scan(
+		&oc.TenantID, &oc.OutletID, &oc.TenantName, &oc.OutletName,
+		&oc.Address, &oc.Phone, &oc.Plan, &oc.SubscriptionStatus, &oc.ExpiresAt,
+		&oc.MustChangePassword,
+	)
+	if err != nil {
+		return nil, err
+	}
+	// Jika masa aktif Pro lewat, turunkan respons plan ke 'free' secara halus.
+	if oc.Plan == "pro" && oc.ExpiresAt != nil && time.Now().After(*oc.ExpiresAt) {
+		oc.Plan = "free"
+	}
+	if oc.SubscriptionStatus == "suspended" {
+		return nil, errors.New("akun ditangguhkan")
+	}
+	return &oc, nil
+}
+
+func (s *Server) AuthenticateJWT(r *http.Request) (*auth.Claims, error) {
+	h := strings.TrimSpace(r.Header.Get("Authorization"))
+	if !strings.HasPrefix(strings.ToLower(h), "bearer ") {
+		return nil, errors.New("token bearer tidak ditemukan")
+	}
+	token := strings.TrimSpace(h[7:])
+	return auth.VerifyJWT(token, s.Cfg.JWTSecret)
+}
+
+func (s *Server) RequireRole(w http.ResponseWriter, r *http.Request, allowed ...string) *auth.Claims {
+	claims, err := s.AuthenticateJWT(r)
+	if err != nil {
+		WriteJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
+		return nil
+	}
+	for _, role := range allowed {
+		if claims.Role == role {
+			return claims
+		}
+	}
+	WriteJSON(w, http.StatusForbidden, map[string]string{"error": "akses ditolak"})
+	return nil
+}
+
+// VerifyDoitSignature memverifikasi PayBridge-Signature: t=<ts>,v1=<hex>
+// sesuai dokumentasi https://doit.id/docs/ (HMAC-SHA256 constant-time).
+func VerifyDoitSignature(rawBody []byte, header, secret string) bool {
+	if secret == "" || header == "" {
+		return false
+	}
+	var ts, sig string
+	for _, part := range strings.Split(header, ",") {
+		kv := strings.SplitN(strings.TrimSpace(part), "=", 2)
+		if len(kv) != 2 {
+			continue
+		}
+		switch kv[0] {
+		case "t":
+			ts = kv[1]
+		case "v1":
+			sig = kv[1]
+		}
+	}
+	if ts == "" || sig == "" {
+		return false
+	}
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte(ts + "."))
+	mac.Write(rawBody)
+	expected := hex.EncodeToString(mac.Sum(nil))
+	return hmac.Equal([]byte(strings.ToLower(sig)), []byte(strings.ToLower(expected)))
+}
+
+// GetSetting reads a runtime setting from platform_settings table with env fallback.
+func (s *Server) GetSetting(ctx context.Context, key, fallback string) string {
+	if s.DB == nil {
+		return fallback
+	}
+	var val string
+	if err := s.DB.QueryRow(ctx, `SELECT value FROM platform_settings WHERE key = $1`, key).Scan(&val); err == nil && strings.TrimSpace(val) != "" {
+		return strings.TrimSpace(val)
+	}
+	return fallback
+}
+
+// SendBrevoEmail sends transactional email via Brevo HTTP API (api-key header).
+// Dipanggil HANYA saat status pembayaran sudah terverifikasi paid atau untuk reset password.
+func (s *Server) SendBrevoEmail(ctx context.Context, toEmail, toName, subject, htmlContent string) error {
+	apiKey := s.GetSetting(ctx, "brevo_api_key", s.Cfg.BrevoAPIKey)
+	baseURL := strings.TrimRight(s.GetSetting(ctx, "brevo_base_url", s.Cfg.BrevoBaseURL), "/")
+	senderEmail := s.GetSetting(ctx, "brevo_sender_email", s.Cfg.BrevoSenderEmail)
+	senderName := s.GetSetting(ctx, "brevo_sender_name", s.Cfg.BrevoSenderName)
+	if apiKey == "" {
+		return errors.New("BREVO_API_KEY belum dikonfigurasi")
+	}
+
+	body, err := json.Marshal(map[string]any{
+		"sender":      map[string]string{"name": senderName, "email": senderEmail},
+		"to":          []map[string]string{{"email": toEmail, "name": toName}},
+		"subject":     subject,
+		"htmlContent": htmlContent,
+	})
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/smtp/email", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("api-key", apiKey)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+
+	client := &http.Client{Timeout: 10 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("brevo API status %d", resp.StatusCode)
+	}
+	return nil
+}
+
+// CreateDoitPayment creates a payment request on doit.id (POST /v1/payments with Idempotency-Key).
+func (s *Server) CreateDoitPayment(ctx context.Context, invoiceNo string, amount int, rail string) (map[string]any, error) {
+	apiKey := s.GetSetting(ctx, "doit_api_key", s.Cfg.DoitAPIKey)
+	baseURL := strings.TrimRight(s.GetSetting(ctx, "doit_base_url", s.Cfg.DoitBaseURL), "/")
+	if apiKey == "" {
+		return nil, errors.New("DOIT_API_KEY belum dikonfigurasi")
+	}
+	if rail == "" {
+		rail = "qris"
+	}
+	body, err := json.Marshal(map[string]any{
+		"amount":    amount,
+		"rail":      rail,
+		"reference": invoiceNo,
+	})
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/v1/payments", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+apiKey)
+	req.Header.Set("Idempotency-Key", invoiceNo)
+	req.Header.Set("Content-Type", "application/json")
+
+	client := &http.Client{Timeout: 15 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	var out map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return nil, err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("doit.id status %d: %v", resp.StatusCode, out)
+	}
+	return out, nil
+}

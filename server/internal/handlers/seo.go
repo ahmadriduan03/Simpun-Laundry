@@ -1,0 +1,110 @@
+package handlers
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+)
+
+func (s *Server) HandleRobots(w http.ResponseWriter, r *http.Request) {
+	domain := s.ActiveDomain(r)
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	fmt.Fprintf(w, "User-agent: *\nAllow: /\n\nSitemap: https://%s/sitemap.xml\n", domain)
+}
+
+func (s *Server) HandleSitemap(w http.ResponseWriter, r *http.Request) {
+	domain := s.ActiveDomain(r)
+	pages := []struct {
+		path     string
+		freq     string
+		priority string
+	}{
+		{"/", "weekly", "1.0"},
+		{"/tentang-kami.html", "monthly", "0.7"},
+		{"/kontak.html", "monthly", "0.7"},
+		{"/kebijakan-privasi.html", "yearly", "0.5"},
+		{"/syarat-ketentuan.html", "yearly", "0.5"},
+		{"/hapus-akun.html", "yearly", "0.4"},
+	}
+
+	var b strings.Builder
+	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n")
+	b.WriteString(`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">` + "\n")
+	for _, p := range pages {
+		fmt.Fprintf(&b, "  <url>\n    <loc>https://%s%s</loc>\n    <changefreq>%s</changefreq>\n    <priority>%s</priority>\n  </url>\n", domain, p.path, p.freq, p.priority)
+	}
+	b.WriteString("</urlset>\n")
+
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	_, _ = w.Write([]byte(b.String()))
+}
+
+func (s *Server) HandleHealth(w http.ResponseWriter, r *http.Request) {
+	dbStatus := "disabled"
+	if s.DB != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := s.DB.Ping(ctx); err != nil {
+			WriteJSON(w, http.StatusServiceUnavailable, map[string]any{"ok": false, "db": "error"})
+			return
+		}
+		dbStatus = "ok"
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"ok":     true,
+		"db":     dbStatus,
+		"domain": s.ActiveDomain(r),
+	})
+}
+
+// HandleTracking mengembalikan 1 status order publik berdasarkan tracking_token acak.
+func (s *Server) HandleTracking(w http.ResponseWriter, r *http.Request) {
+	token := strings.TrimSpace(strings.TrimPrefix(r.URL.Path, "/api/v1/tracking/"))
+	if len(token) < 8 || s.DB == nil {
+		WriteJSON(w, http.StatusNotFound, map[string]string{"error": "order tidak ditemukan"})
+		return
+	}
+
+	var invoiceNo, customerName, status, rackLocation, tenantName, outletName, outletAddress, outletPhone, promoText, logoURL string
+	var totalPrice, paid int
+	var dueDate, updatedAt *time.Time
+
+	err := s.DB.QueryRow(r.Context(), `
+		SELECT ord.invoice_no, ord.customer_name, ord.status, COALESCE(ord.rack_location, ''),
+		       ord.total_price, ord.paid, ord.due_date, ord.updated_at,
+		       t.name, o.name, COALESCE(o.address, ''), COALESCE(o.phone, ''),
+		       COALESCE(t.tracking_promo_text, ''), COALESCE(t.branding_logo_url, '')
+		FROM orders ord
+		JOIN outlets o ON o.id = ord.outlet_id
+		JOIN tenants t ON t.id = ord.tenant_id
+		WHERE ord.tracking_token = $1 AND ord.deleted_at IS NULL
+	`, token).Scan(
+		&invoiceNo, &customerName, &status, &rackLocation,
+		&totalPrice, &paid, &dueDate, &updatedAt,
+		&tenantName, &outletName, &outletAddress, &outletPhone,
+		&promoText, &logoURL,
+	)
+	if err != nil {
+		WriteJSON(w, http.StatusNotFound, map[string]string{"error": "order tidak ditemukan"})
+		return
+	}
+
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"invoice_no":     invoiceNo,
+		"customer_name":  customerName,
+		"status":         status,
+		"rack_location":  rackLocation,
+		"total_price":    totalPrice,
+		"paid":           paid,
+		"due_date":       dueDate,
+		"updated_at":     updatedAt,
+		"tenant_name":    tenantName,
+		"outlet_name":    outletName,
+		"outlet_address": outletAddress,
+		"outlet_phone":   outletPhone,
+		"promo_text":     promoText,
+		"logo_url":       logoURL,
+	})
+}
