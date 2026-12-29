@@ -170,6 +170,21 @@
     const dateInput = document.getElementById('date');
     dateInput.value = new Date().toISOString().split('T')[0];
 
+    // Muat daftar cabang live dari backend Go jika tersedia (fallback ke demo)
+    fetch('/api/v1/public/branches')
+      .then((res) => (res.ok ? res.json() : Promise.reject()))
+      .then((data) => {
+        if (Array.isArray(data.branches) && data.branches.length > 0) {
+          const sel = document.getElementById('branch');
+          sel.innerHTML = data.branches.map((b) => {
+            const label = b.address ? `${b.name} (${b.address})` : b.name;
+            const val = `${b.id}|${b.name}|${b.phone || '6285248481527'}`;
+            return `<option value="${val}">${label}</option>`;
+          }).join('');
+        }
+      })
+      .catch(() => { /* Mode prototype statis */ });
+
     document.getElementById('gpsBtn').addEventListener('click', () => {
       const status = document.getElementById('gpsStatus');
       if (!navigator.geolocation) {
@@ -191,9 +206,13 @@
       );
     });
 
-    document.getElementById('pickupForm').addEventListener('submit', (e) => {
+    document.getElementById('pickupForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const [branchName, branchWa] = document.getElementById('branch').value.split('|');
+      const parts = document.getElementById('branch').value.split('|');
+      const hasOutletId = parts.length === 3;
+      const outletId = hasOutletId ? Number(parts[0]) : 0;
+      const branchName = hasOutletId ? parts[1] : parts[0];
+      const branchWa = String(hasOutletId ? parts[2] : parts[1]).replace(/[^0-9]/g, '').replace(/^0/, '62');
       const name = document.getElementById('name').value.trim();
       const phone = document.getElementById('phone').value.trim();
       const address = document.getElementById('address').value.trim();
@@ -201,10 +220,37 @@
       const date = document.getElementById('date').value;
       const slot = document.getElementById('slot').value;
       const notes = document.getElementById('notes').value.trim() || '-';
-      const ref = 'REQ-JMP-' + Math.floor(100 + Math.random() * 900);
+      let ref = 'REQ-JMP-' + Math.floor(100 + Math.random() * 900);
+      let isLive = false;
+
+      if (outletId > 0) {
+        try {
+          const res = await fetch('/api/v1/pickup-requests', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              outlet_id: outletId,
+              customer_name: name,
+              customer_phone: phone,
+              pickup_address: address,
+              maps_url: maps,
+              pickup_date: date,
+              pickup_slot: slot,
+              notes: notes === '-' ? '' : notes
+            })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.ref_code) {
+              ref = data.ref_code;
+              isLive = true;
+            }
+          }
+        } catch (_) { /* Fallback ke konfirmasi WA manual jika offline */ }
+      }
 
       document.getElementById('resultSummary').innerHTML =
-        `Kode: <strong>${ref}</strong><br>` +
+        `Kode: <strong>${ref}</strong>${isLive ? ' (Tersimpan ke Antrean Cabang)' : ''}<br>` +
         `Cabang: <strong>${branchName}</strong><br>` +
         `Jadwal: <strong>${date} (${slot})</strong><br>` +
         `Alamat: ${address}`;

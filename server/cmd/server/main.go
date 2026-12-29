@@ -38,14 +38,25 @@ func main() {
 	mux.HandleFunc("/sitemap.xml", srv.HandleSitemap)
 	mux.HandleFunc("/health", srv.HandleHealth)
 
-	// Tracking publik
+	// Tracking publik & Antar-Jemput Hybrid
 	mux.HandleFunc("/api/v1/tracking/", publicLimiter.Wrap(srv.HandleTracking))
+	mux.HandleFunc("/api/v1/public/branches", publicLimiter.Wrap(srv.HandlePublicBranches))
+	mux.HandleFunc("/api/v1/pickup-requests", publicLimiter.Wrap(srv.HandlePickupRequests))
+	mux.HandleFunc("/api/v1/courier/tasks", srv.HandleCourierTasks)
+	mux.HandleFunc("/api/v1/courier/tasks/", func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/status") {
+			srv.HandleCourierTaskStatus(w, r)
+			return
+		}
+		handlers.WriteJSON(w, http.StatusNotFound, map[string]string{"error": "endpoint tidak ditemukan"})
+	})
 
 	// Sync HP Cabang (x-store-key)
 	mux.HandleFunc("/api/v1/sync/whoami", srv.HandleWhoAmI)
 	mux.HandleFunc("/api/v1/sync/push", srv.HandleSyncPush)
 	mux.HandleFunc("/api/v1/sync/pull", srv.HandleSyncPull)
 	mux.HandleFunc("/api/v1/sync/restore", srv.HandleSyncRestore)
+	mux.HandleFunc("/api/v1/sync/pickup-requests", srv.HandleSyncPickupRequests)
 
 	// Webhook Payment Gateway doit.id
 	mux.HandleFunc("/api/v1/webhooks/doit", srv.HandleDoitWebhook)

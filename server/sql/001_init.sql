@@ -158,6 +158,11 @@ CREATE TABLE IF NOT EXISTS orders (
     is_delivery    BOOLEAN NOT NULL DEFAULT FALSE,
     courier_name   TEXT,
     delivery_fee   INTEGER NOT NULL DEFAULT 0,
+    delivery_status TEXT NOT NULL DEFAULT 'none', -- 'none' | 'pickup_requested' | 'picked_up' | 'out_for_delivery' | 'delivered'
+    pickup_address TEXT,
+    delivery_maps_url TEXT,
+    delivery_proof_url TEXT,
+    delivered_at   TIMESTAMPTZ,
     discount       INTEGER NOT NULL DEFAULT 0,
     voucher_code   TEXT,
     total_price    INTEGER NOT NULL DEFAULT 0,
@@ -279,8 +284,29 @@ CREATE TABLE IF NOT EXISTS audit_logs (
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Antrean Request Jemput Pelanggan (dari track.domainmu.id/jemput/)
+CREATE TABLE IF NOT EXISTS pickup_requests (
+    id             BIGSERIAL PRIMARY KEY,
+    ref_code       TEXT UNIQUE NOT NULL,
+    tenant_id      BIGINT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    outlet_id      BIGINT NOT NULL REFERENCES outlets(id) ON DELETE CASCADE,
+    customer_name  TEXT NOT NULL,
+    customer_phone TEXT NOT NULL,
+    pickup_address TEXT NOT NULL,
+    maps_url       TEXT,
+    pickup_date    DATE NOT NULL,
+    pickup_slot    TEXT NOT NULL,
+    notes          TEXT,
+    status         TEXT NOT NULL DEFAULT 'requested', -- 'requested' | 'assigned' | 'picked_up' | 'cancelled'
+    courier_name   TEXT,
+    proof_url      TEXT,
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- Indexes gabungan multi-tenant untuk performa cepat
 CREATE INDEX IF NOT EXISTS idx_orders_tenant_outlet_updated ON orders(tenant_id, outlet_id, updated_at);
+CREATE INDEX IF NOT EXISTS idx_pickup_requests_outlet_status ON pickup_requests(tenant_id, outlet_id, status, pickup_date);
 CREATE INDEX IF NOT EXISTS idx_order_items_tenant_order ON order_items(tenant_id, order_uuid);
 CREATE INDEX IF NOT EXISTS idx_payments_tenant_date ON payments(tenant_id, payment_date);
 CREATE INDEX IF NOT EXISTS idx_expenses_tenant_date ON expenses(tenant_id, expense_date);

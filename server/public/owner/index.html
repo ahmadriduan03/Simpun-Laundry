@@ -970,14 +970,48 @@
       document.getElementById('overlay').classList.remove('show');
     });
 
+    // Integrasi API Go Owner (aktif otomatis jika token JWT tersimpan di localStorage)
+    window.simpunOwnerApi = {
+      token: () => localStorage.getItem('simpun_owner_token') || '',
+      async request(path, options = {}) {
+        const token = this.token();
+        if (!token) return null;
+        const res = await fetch(path, {
+          ...options,
+          headers: {
+            'Authorization': 'Bearer ' + token,
+            'Content-Type': 'application/json',
+            ...(options.headers || {})
+          }
+        });
+        if (!res.ok) return null;
+        return res.json();
+      },
+      summary(outletId) {
+        const q = outletId ? `?outlet_id=${encodeURIComponent(outletId)}` : '';
+        return this.request('/api/v1/owner/summary' + q);
+      },
+      outlets: () => window.simpunOwnerApi.request('/api/v1/owner/outlets'),
+      audit: (outletId) => window.simpunOwnerApi.request('/api/v1/owner/audit' + (outletId ? `?outlet_id=${encodeURIComponent(outletId)}` : '')),
+      services: () => window.simpunOwnerApi.request('/api/v1/owner/services'),
+      vouchers: () => window.simpunOwnerApi.request('/api/v1/owner/vouchers')
+    };
+
     document.getElementById('logoutBtn').addEventListener('click', () => {
+      localStorage.removeItem('simpun_owner_token');
       openModal(
         'Keluar dari Dashboard?',
-        'Apakah Anda yakin ingin logout dari Dashboard Owner Multi-Cabang Simpun Laundry?'
+        'Sesi login Anda telah dibersihkan dari browser ini. Silakan login kembali untuk mengakses data live.'
       );
     });
 
     render();
+    // Cek koneksi live jika token JWT tersedia
+    if (window.simpunOwnerApi.token()) {
+      window.simpunOwnerApi.summary().then((s) => {
+        if (s) console.info('Simpun Owner live KPI:', s);
+      }).catch(() => {});
+    }
   </script>
 </body>
 </html>

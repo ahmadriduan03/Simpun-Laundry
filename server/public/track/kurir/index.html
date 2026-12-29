@@ -262,6 +262,53 @@
     let currentFilter = 'all';
     let selectedTaskId = null;
 
+    // Mode live: jika dibuka dengan ?key=<store_key>, simpan sementara & sync ke API Go
+    const urlKey = new URLSearchParams(window.location.search).get('key');
+    if (urlKey && urlKey.trim()) {
+      localStorage.setItem('simpun_courier_key', urlKey.trim());
+    }
+    const courierKey = localStorage.getItem('simpun_courier_key') || '';
+
+    async function loadLiveTasks() {
+      if (!courierKey) return;
+      try {
+        const res = await fetch('/api/v1/courier/tasks', {
+          headers: { 'x-store-key': courierKey }
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (Array.isArray(data.tasks) && data.tasks.length > 0) {
+          tasks.length = 0;
+          data.tasks.forEach((t) => tasks.push(t));
+          const sub = document.querySelector('.brand p');
+          if (sub && data.outlet_name) sub.textContent = `${data.outlet_name} • Mode Kurir Live`;
+          render();
+        }
+      } catch (_) { /* Fallback prototype offline */ }
+    }
+
+    async function pushTaskStatus(taskId, status, file) {
+      if (!courierKey || typeof taskId !== 'string') return;
+      try {
+        if (file) {
+          const fd = new FormData();
+          fd.append('status', status);
+          fd.append('proof', file);
+          await fetch(`/api/v1/courier/tasks/${encodeURIComponent(taskId)}/status`, {
+            method: 'POST',
+            headers: { 'x-store-key': courierKey },
+            body: fd
+          });
+        } else {
+          await fetch(`/api/v1/courier/tasks/${encodeURIComponent(taskId)}/status`, {
+            method: 'PATCH',
+            headers: { 'x-store-key': courierKey, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status })
+          });
+        }
+      } catch (_) { /* Tetap update lokal */ }
+    }
+
     function formatRp(n) {
       return 'Rp ' + n.toLocaleString('id-ID');
     }
@@ -299,11 +346,11 @@
         const sm = statusMeta(t);
         let actionBtn = '';
         if (t.status === 'pickup_requested') {
-          actionBtn = `<button class="btn btn-primary" onclick="markPickedUp(${t.id})">Konfirmasi Sudah Dijemput</button>`;
+          actionBtn = `<button class="btn btn-primary" onclick="markPickedUp('${t.id}')">Konfirmasi Sudah Dijemput</button>`;
         } else if (t.status === 'ready') {
-          actionBtn = `<button class="btn btn-primary" onclick="markOutForDelivery(${t.id})">Mulai Antar Sekarang</button>`;
+          actionBtn = `<button class="btn btn-primary" onclick="markOutForDelivery('${t.id}')">Mulai Antar Sekarang</button>`;
         } else if (t.status === 'out_for_delivery') {
-          actionBtn = `<button class="btn btn-done" onclick="openProofModal(${t.id})">Selesai + Foto Bukti</button>`;
+          actionBtn = `<button class="btn btn-done" onclick="openProofModal('${t.id}')">Selesai + Foto Bukti</button>`;
         }
 
         const waMsg = encodeURIComponent(`Halo Kak ${t.customer}, saya kurir Simpun Laundry untuk pesanan ${t.invoice}. Mohon ditunggu ya.`);
@@ -337,26 +384,28 @@
     }
 
     function markPickedUp(id) {
-      const t = tasks.find(x => x.id === id);
+      const t = tasks.find(x => String(x.id) === String(id));
       if (t) {
         t.status = 'picked_up';
         t.schedule = 'Sudah dijemput • OTW ke cabang';
+        pushTaskStatus(id, 'picked_up', null);
         render();
       }
     }
 
     function markOutForDelivery(id) {
-      const t = tasks.find(x => x.id === id);
+      const t = tasks.find(x => String(x.id) === String(id));
       if (t) {
         t.status = 'out_for_delivery';
         t.schedule = 'Sedang diantar kurir';
+        pushTaskStatus(id, 'out_for_delivery', null);
         render();
       }
     }
 
     function openProofModal(id) {
       selectedTaskId = id;
-      const t = tasks.find(x => x.id === id);
+      const t = tasks.find(x => String(x.id) === String(id));
       document.getElementById('proofSubtitle').textContent = `${t.invoice} — ${t.customer}`;
       document.getElementById('proofFile').value = '';
       document.getElementById('proofModal').classList.add('open');
@@ -366,13 +415,14 @@
       document.getElementById('proofModal').classList.remove('open');
     }
 
-    function confirmDelivered() {
-      const t = tasks.find(x => x.id === selectedTaskId);
+    async function confirmDelivered() {
+      const t = tasks.find(x => String(x.id) === String(selectedTaskId));
       const file = document.getElementById('proofFile').files[0];
       if (t) {
         t.status = 'delivered';
         t.schedule = 'Selesai diantar baru saja';
         t.proof = file ? `Foto bukti siap upload (${file.name})` : 'Dikonfirmasi terkirim (tanpa foto)';
+        await pushTaskStatus(selectedTaskId, 'delivered', file);
       }
       closeModal();
       render();
@@ -388,6 +438,7 @@
     });
 
     render();
+    loadLiveTasks();
   </script>
 </body>
 </html>
