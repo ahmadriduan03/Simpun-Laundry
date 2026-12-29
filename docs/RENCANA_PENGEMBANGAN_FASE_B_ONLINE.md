@@ -390,8 +390,8 @@ Khusus untuk **`super_admin`** (pemilik platform Simpun Laundry) mengelola selur
 
 | Tahap | Fokus | Hasil |
 |---|---|---|
-| **Tahap 1** | Pondasi Backend + **B2 Link Tracking** | Folder `server/` (Go + PostgreSQL + Caddy + `systemd`, lengkapi `001_init.sql` dengan `order_items`, `inventory_items`, `voucher_usages`, `owner_user_outlets`), halaman `track.`, dan `TrackingSyncService` + integrasi Share WA di HP |
-| **Tahap 2** | **B3 Multi-Cabang + Dashboard Owner Web** | Sync penuh `payments`, `expenses`, `inventory_items`/`inventory_logs`, `voucher_usages`, `audit_logs`, halaman `cabang.` (filter gabungan / per cabang), manajemen `store_key`, dan `forgot/reset-password` |
+| **Tahap 1** | Pondasi Backend + **B2 Link Tracking** | Folder `server/` (Go + PostgreSQL + Caddy + `systemd`, skema `001_init.sql` lengkap), halaman `track.`, dan integrasi aplikasi Flutter **`SQLite v6`** (`entity_uuid`, `tracking_token`, `sync_queue`, `vouchers`, `voucher_usages`, menu `Settings → Koneksi Cabang`, `TrackingSyncService` + Share WA) |
+| **Tahap 2** | **B3 Multi-Cabang + Antar-Jemput Hybrid + Dashboard Owner** | Sync penuh 11 tabel, **implementasi API Go antar-jemput hybrid** (`POST /api/v1/pickup-requests`, `GET /api/v1/courier/tasks`, `PATCH /api/v1/courier/tasks/{id}/status`, upload foto bukti ≤ 300 KB), antrean jemput di HP kasir saat online, halaman `cabang.` (filter gabungan / per cabang), manajemen `store_key`, dan `forgot/reset-password` |
 | **Tahap 3** | **Monetisasi SaaS + Landing + Super Admin** | Halaman marketing `landing.` (lengkap SEO), Panel Super Admin `admin.`, checkout & perpanjangan **`doit.id`** (`POST /api/v1/owner/subscribe` + webhook `PayBridge-Signature`), notifikasi **Brevo API** khusus `paid`, *rate limiting*, dan cron backup `pg_dump` harian |
 
 ---
