@@ -1,0 +1,16 @@
+[Unit]
+Description=Simpun Laundry Multi-Tenant Go API
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/simpun
+EnvironmentFile=/opt/simpun/.env
+ExecStart=/opt/simpun/simpun-api
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

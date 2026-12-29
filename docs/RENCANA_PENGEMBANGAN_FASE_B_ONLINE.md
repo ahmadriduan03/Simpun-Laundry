@@ -277,6 +277,7 @@ server/
 │   └── 001_init.sql          # Skema multi-tenant lengkap (siap B2 + B3)
 ├── deploy/
 │   ├── Caddyfile             # Routing 1 domain utama + 4 subdomain + auto-HTTPS
+│   ├── set-domain.sh         # Ganti domain di HTML, Caddyfile, dan .env dalam 1 perintah
 │   └── simpun-api.service    # Unit systemd native
 └── public/
     ├── landing/index.html    # Halaman utama marketing Simpun Laundry
@@ -329,6 +330,16 @@ Khusus untuk **`super_admin`** (pemilik platform Simpun Laundry) mengelola selur
   - **Endpoint:** `POST /v3/smtp/email` dengan header `api-key: <BREVO_API_KEY>` (terenkripsi di server)
   - **Aturan Trigger:** Email **hanya dikirim ketika pembayaran terverifikasi `paid`** (dari webhook `doit.id` event `payment.paid` yang valid atau klik *Konfirmasi Lunas* oleh admin pada transfer manual).
   - **Isi Email:** detail pembelian (*invoice, paket, nominal, masa berlaku*), kredensial awal acak, `store_key` Cabang Utama, link Dashboard Owner (`cabang.domainmu.id`), serta **link download APK** (`apk_download_url` — bisa diisi link **Google Drive** sebelum rilis atau **Google Play Store** setelah resmi rilis).
+
+---
+
+### Manajemen Domain Otomatis (1 Variabel `.env` + 1 Skrip Deploy)
+- **Dinamis di Server Go:** Cukup isi **`APP_DOMAIN=domainmu.id`** di `/opt/simpun/.env`. Backend Go otomatis merender **`/robots.txt`** dan **`/sitemap.xml`** mengikuti `APP_DOMAIN` (dengan fallback `Host` header), sehingga tidak perlu mengedit file SEO satu per satu.
+- **Untuk `canonical` & Open Graph di HTML statis:** Jalankan **1 perintah** saat deploy pertama di VPS:
+  ```bash
+  ./deploy/set-domain.sh domainasli.id
+  ```
+  Skrip otomatis memperbarui `Caddyfile`, seluruh tag `canonical` / OG di `public/landing/*.html`, serta `APP_DOMAIN` di `.env`.
 
 ---
 
