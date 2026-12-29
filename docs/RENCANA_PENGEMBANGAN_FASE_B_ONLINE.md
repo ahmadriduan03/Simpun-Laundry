@@ -332,7 +332,26 @@ server/
 - **Tipografi:** Poppins (`font-variant-numeric: tabular-nums` untuk angka Rupiah).
 - **Prototype Web (dapat dibuka langsung di browser):**
   - `server/public/track/index.html` — Halaman Tracking Publik (*mobile-first*, timeline 4 langkah, nomor rak, ringkasan bayar, tombol WA cabang).
+  - `server/public/track/kurir/index.html` — Prototype Web Kurir ringan (*mobile-first*, filter jemput/antar/selesai, link Google Maps gratis, ubah status pengantaran, & unggah foto bukti serah-terima).
+  - `server/public/track/jemput/index.html` — Prototype Form Request Jemput Pelanggan (*mobile-first*, pilih cabang, nama, WA, alamat/titik Maps GPS, jadwal jemput, catatan, & konfirmasi WA).
   - `server/public/owner/index.html` — Dashboard Multi-Cabang Owner responsif (sidebar desktop / drawer mobile, 7 menu interaktif, filter cabang & periode).
+
+---
+
+### Fitur Antar-Jemput Hybrid (`track.domainmu.id/kurir/` & `track.domainmu.id/jemput/`)
+Dirancang agar tetap **100% offline-ready** di HP kasir, sekaligus **real-time** di lapangan tanpa membuat APK terpisah dan tanpa API berbayar (tanpa Google Maps API & tanpa GPS live streaming):
+
+1. **Mode Offline (Free / Tanpa Internet):**
+   - Kasir input order antar-jemput (`is_delivery`, `courier_name`, `delivery_fee` — sudah ada di SQLite APK & PostgreSQL server).
+   - Kirim detail alamat + link Google Maps manual (`https://maps.google.com/?q=...`) ke kurir lewat **Share WA** (`wa.me`).
+2. **Mode Online / Hybrid (Pro):**
+   - **Status Pengantaran (`delivery_status`):** `pickup_requested` (diminta jemput) → `picked_up` (sudah dijemput) → `out_for_delivery` (sedang diantar) → `delivered` (terkirim + foto bukti).
+   - **Web Kurir Ringan (`track.domainmu.id/kurir/`):** Kurir cukup membuka link di browser HP untuk melihat antrean jemput/antar hari ini, klik **"Buka Google Maps"**, ubah status pengantaran, dan unggah foto bukti (terkompresi **≤ 300 KB**, disimpan di `/opt/simpun/uploads/`).
+   - **Form Request Jemput Pelanggan (`track.domainmu.id/jemput/`):** Pelanggan mengisi cabang, nama, No. WA, alamat/titik GPS browser, tanggal & jam jemput, serta catatan → masuk sebagai **antrean jemput** di HP kasir (saat online) dan Dashboard Owner.
+   - **Terhubung ke Tracking & Laporan:** Update status kurir otomatis muncul di halaman tracking pelanggan (`track.`) dan rekap ongkir (`delivery_fee`) / setoran kurir di `cabang.`.
+3. **Tambahan Skema Ringan (Saat Implementasi):**
+   - Tambah kolom di `orders` atau tabel `delivery_tasks`: `delivery_status`, `pickup_address`, `delivery_maps_url`, `pickup_schedule`, `delivery_proof_url`, `delivered_at`.
+   - Endpoint ringan: `POST /api/v1/pickup-requests` (publik, *rate-limited*), `GET /api/v1/courier/tasks`, dan `PATCH /api/v1/courier/tasks/{id}/status`.
 
 ---
 
