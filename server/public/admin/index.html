@@ -682,9 +682,77 @@
       `;
     }
 
-    function extendTenant(id, days) {
-      const t = STATE.tenants.find((x) => x.id === id);
+    // Integrasi API Go Super Admin (aktif otomatis jika token JWT tersimpan di localStorage)
+    window.simpunAdminApi = {
+      token: () => localStorage.getItem('simpun_admin_token') || '',
+      async request(path, options = {}) {
+        const token = this.token();
+        if (!token) return null;
+        try {
+          const res = await fetch(path, {
+            ...options,
+            headers: {
+              'Authorization': 'Bearer ' + token,
+              'Content-Type': 'application/json',
+              ...(options.headers || {})
+            }
+          });
+          if (!res.ok) return null;
+          return await res.json();
+        } catch (_) {
+          return null;
+        }
+      }
+    };
+
+    async function loadLiveAdminData() {
+      if (!window.simpunAdminApi.token()) return;
+      const [tenantsRes, purchasesRes, plansRes, gwRes, emailRes] = await Promise.all([
+        window.simpunAdminApi.request('/api/v1/admin/tenants'),
+        window.simpunAdminApi.request('/api/v1/admin/purchases'),
+        window.simpunAdminApi.request('/api/v1/admin/plans'),
+        window.simpunAdminApi.request('/api/v1/admin/settings/gateway'),
+        window.simpunAdminApi.request('/api/v1/admin/settings/email')
+      ]);
+      if (tenantsRes && Array.isArray(tenantsRes.tenants)) {
+        STATE.tenants = tenantsRes.tenants.map((t) => ({
+          id: t.id, name: t.name, owner: t.owner_name, email: t.owner_email,
+          plan: t.plan, outlets: t.max_outlets, maxOutlets: t.max_outlets,
+          status: t.subscription_status,
+          expires: t.expires_at ? String(t.expires_at).slice(0, 10) : '-'
+        }));
+      }
+      if (purchasesRes && Array.isArray(purchasesRes.purchases)) {
+        STATE.purchases = purchasesRes.purchases.map((p) => ({
+          id: p.invoice_no, tenant: p.tenant_name, plan: p.plan_code,
+          cycle: p.billing_cycle, amount: p.amount, method: p.method,
+          status: p.status, date: p.created_at ? String(p.created_at).slice(0, 10) : '-'
+        }));
+      }
+      if (plansRes && Array.isArray(plansRes.plans)) {
+        STATE.plans = plansRes.plans.map((p) => ({
+          code: p.code, name: p.name, monthly: p.monthly_price,
+          yearly: p.yearly_price, maxOutlets: p.max_outlets, isActive: p.is_active
+        }));
+      }
+      if (gwRes && gwRes.doit_base_url) STATE.gateway.baseUrl = gwRes.doit_base_url;
+      if (emailRes) {
+        if (emailRes.brevo_base_url) STATE.email.baseUrl = emailRes.brevo_base_url;
+        if (emailRes.brevo_sender_email) STATE.email.senderEmail = emailRes.brevo_sender_email;
+        if (emailRes.brevo_sender_name) STATE.email.senderName = emailRes.brevo_sender_name;
+        if (emailRes.apk_download_url) STATE.email.apkDownloadUrl = emailRes.apk_download_url;
+      }
+      updateBadges();
+      render();
+    }
+
+    async function extendTenant(id, days) {
+      const t = STATE.tenants.find((x) => String(x.id) === String(id));
       if (!t) return;
+      await window.simpunAdminApi.request('/api/v1/admin/tenants', {
+        method: 'PATCH',
+        body: JSON.stringify({ tenant_id: Number(id), plan: 'pro', subscription_status: 'active', extend_days: days })
+      });
       t.plan = 'pro';
       t.status = 'active';
       const base = new Date();
@@ -694,44 +762,79 @@
       render();
     }
 
-    function toggleTenant(id) {
-      const t = STATE.tenants.find((x) => x.id === id);
+    async function toggleTenant(id) {
+      const t = STATE.tenants.find((x) => String(x.id) === String(id));
       if (!t) return;
-      t.status = t.status === 'active' ? 'suspended' : 'active';
+      const nextStatus = t.status === 'active' ? 'suspended' : 'active';
+      await window.simpunAdminApi.request('/api/v1/admin/tenants', {
+        method: 'PATCH',
+        body: JSON.stringify({ tenant_id: Number(id), subscription_status: nextStatus })
+      });
+      t.status = nextStatus;
       showToast(`Status ${t.name}: ${t.status}`);
       render();
     }
 
-    function confirmPurchase(id) {
-      const p = STATE.purchases.find((x) => x.id === id);
+    async function confirmPurchase(id) {
+      const p = STATE.purchases.find((x) => String(x.id) === String(id));
       if (!p) return;
+      await window.simpunAdminApi.request(`/api/v1/admin/purchases/${encodeURIComponent(id)}/confirm`, {
+        method: 'POST'
+      });
       p.status = 'paid';
       updateBadges();
       showToast(`Pembelian ${id} Lunas — email detail & link APK dikirim via Brevo`);
       render();
     }
 
-    function savePlan(idx) {
-      STATE.plans[idx].monthly = Number(document.getElementById(`pm_${idx}`).value) || 0;
-      STATE.plans[idx].yearly = Number(document.getElementById(`py_${idx}`).value) || 0;
-      STATE.plans[idx].maxOutlets = Number(document.getElementById(`po_${idx}`).value) || 1;
-      showToast(`Harga paket ${STATE.plans[idx].name} disimpan`);
+    async function savePlan(idx) {
+      const plan = STATE.plans[idx];
+      plan.monthly = Number(document.getElementById(`pm_${idx}`).value) || 0;
+      plan.yearly = Number(document.getElementById(`py_${idx}`).value) || 0;
+      plan.maxOutlets = Number(document.getElementById(`po_${idx}`).value) || 1;
+      await window.simpunAdminApi.request('/api/v1/admin/plans', {
+        method: 'PUT',
+        body: JSON.stringify({
+          code: plan.code || (idx === 0 ? 'free' : 'pro'),
+          name: plan.name,
+          monthly_price: plan.monthly,
+          yearly_price: plan.yearly,
+          max_outlets: plan.maxOutlets,
+          is_active: true
+        })
+      });
+      showToast(`Harga paket ${plan.name} disimpan`);
     }
 
-    function saveGateway() {
+    async function saveGateway() {
       STATE.gateway.provider = document.getElementById('gwProvider').value;
       STATE.gateway.mode = document.getElementById('gwMode').value;
       STATE.gateway.baseUrl = document.getElementById('gwBaseUrl').value;
       STATE.gateway.bankInfo = document.getElementById('gwBank').value;
+      await window.simpunAdminApi.request('/api/v1/admin/settings/gateway', {
+        method: 'PUT',
+        body: JSON.stringify({
+          doit_base_url: STATE.gateway.baseUrl
+        })
+      });
       showToast('Pengaturan doit.id disimpan');
     }
 
-    function saveEmail() {
+    async function saveEmail() {
       STATE.email.baseUrl = document.getElementById('emailBaseUrl').value;
       STATE.email.senderEmail = document.getElementById('emailSender').value;
       STATE.email.senderName = document.getElementById('emailSenderName').value;
       STATE.email.apkDownloadUrl = document.getElementById('emailApkUrl').value;
       STATE.email.template = document.getElementById('emailTemplate').value;
+      await window.simpunAdminApi.request('/api/v1/admin/settings/email', {
+        method: 'PUT',
+        body: JSON.stringify({
+          brevo_base_url: STATE.email.baseUrl,
+          brevo_sender_email: STATE.email.senderEmail,
+          brevo_sender_name: STATE.email.senderName,
+          apk_download_url: STATE.email.apkDownloadUrl
+        })
+      });
       showToast('Konfigurasi Brevo API disimpan');
     }
 
@@ -792,10 +895,15 @@
       document.getElementById('modalBackdrop').classList.add('show');
     });
     document.getElementById('modalCancel').addEventListener('click', () => document.getElementById('modalBackdrop').classList.remove('show'));
-    document.getElementById('modalConfirm').addEventListener('click', () => document.getElementById('modalBackdrop').classList.remove('show'));
+    document.getElementById('modalConfirm').addEventListener('click', () => {
+      localStorage.removeItem('simpun_admin_token');
+      document.getElementById('modalBackdrop').classList.remove('show');
+      showToast('Sesi Super Admin dibersihkan');
+    });
 
     updateBadges();
     render();
+    loadLiveAdminData();
   </script>
 </body>
 </html>
