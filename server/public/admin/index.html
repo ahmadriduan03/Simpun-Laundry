@@ -398,7 +398,7 @@
       ],
       plans: [
         { code: 'free', name: 'Free (Offline)', monthly: 0, yearly: 0, maxOutlets: 1, active: true, desc: 'Mode offline lokal penuh, tanpa sync cloud.' },
-        { code: 'pro', name: 'Pro (Cloud & Multi-Cabang)', monthly: 89000, yearly: 890000, maxOutlets: 5, active: true, desc: 'Link Tracking WA, Dashboard Owner, Cloud Restore, Anti-Fraud, Deposit lintas cabang.' }
+        { code: 'pro', name: 'Pro (Cloud & Multi-Cabang)', monthly: 89000, yearly: 979000, maxOutlets: 5, active: true, desc: 'Link Tracking WA, Dashboard Owner, Cloud Restore, Anti-Fraud, Deposit lintas cabang.' }
       ],
       monthlyRevenue: [
         { label: 'Okt 2026', amount: 623000 },
@@ -657,8 +657,8 @@
             <div class="card">
               <div class="card-title"><span>${pl.name}</span><span class="chip ${pl.code === 'pro' ? 'chip-pro' : 'chip-free'}">${pl.code.toUpperCase()}</span></div>
               <p style="font-size:12px;color:var(--muted);margin-bottom:12px;">${pl.desc}</p>
-              <div class="field"><label>Harga Bulanan (Rp)</label><input type="number" id="pm_${idx}" value="${pl.monthly}" /></div>
-              <div class="field"><label>Harga Tahunan (Rp)</label><input type="number" id="py_${idx}" value="${pl.yearly}" /></div>
+              <div class="field"><label>Harga Bulanan (Rp)</label><input type="number" id="pm_${idx}" value="${pl.monthly}" oninput="autoCalcYearly(${idx})" /></div>
+              <div class="field"><label>Harga Tahunan (Rp) <span style="font-weight:400;color:var(--muted);font-size:11px;">(otomatis 11 bulan, hemat 1 bulan)</span></label><input type="number" id="py_${idx}" value="${pl.yearly}" /></div>
               <div class="field"><label>Maksimal Cabang (max_outlets)</label><input type="number" id="po_${idx}" value="${pl.maxOutlets}" /></div>
               <button class="btn btn-primary" onclick="savePlan(${idx})">Simpan Harga Paket</button>
             </div>
@@ -818,7 +818,7 @@ Jika Anda tidak merasa meminta reset password, abaikan email ini.</textarea>
     function updateBypassAmount() {
       const plan = document.getElementById('bpPlan').value;
       const cycle = document.getElementById('bpCycle').value;
-      const pro = STATE.plans.find((p) => (p.code || '').toLowerCase() === 'pro' || (p.name || '').toLowerCase().includes('pro')) || { monthly: 89000, yearly: 890000 };
+      const pro = STATE.plans.find((p) => (p.code || '').toLowerCase() === 'pro' || (p.name || '').toLowerCase().includes('pro')) || { monthly: 89000, yearly: 979000 };
       document.getElementById('bpAmount').value = plan === 'free' ? 0 : (cycle === 'yearly' ? pro.yearly : pro.monthly);
     }
 
@@ -978,6 +978,14 @@ Jika Anda tidak merasa meminta reset password, abaikan email ini.</textarea>
       updateBadges();
       showToast(`Pembelian ${id} Lunas — email detail & link APK dikirim via Brevo`);
       render();
+    }
+
+    function autoCalcYearly(idx) {
+      const mEl = document.getElementById(`pm_${idx}`);
+      const yEl = document.getElementById(`py_${idx}`);
+      if (!mEl || !yEl) return;
+      const monthly = Number(mEl.value) || 0;
+      yEl.value = monthly * 11;
     }
 
     async function savePlan(idx) {

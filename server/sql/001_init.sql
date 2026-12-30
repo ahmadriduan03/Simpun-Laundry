@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS plans (
 INSERT INTO plans (code, name, monthly_price, yearly_price, max_outlets)
 VALUES
   ('free', 'Free (Offline)', 0, 0, 1),
-  ('pro', 'Pro (Cloud & Multi-Cabang)', 89000, 890000, 5)
+  ('pro', 'Pro (Cloud & Multi-Cabang)', 89000, 979000, 5)
 ON CONFLICT (code) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS tenants (
