@@ -340,6 +340,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
           Email Notifikasi
         </button>
+        <button class="nav-btn" data-page="appversion">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Update Aplikasi
+        </button>
       </nav>
 
       <div class="sidebar-footer">
@@ -423,7 +427,8 @@
       revenue: 'Rincian Pendapatan',
       plans: 'Mengatur Harga Paket',
       gateway: 'Pengaturan Payment Gateway',
-      email: 'Email Notifikasi'
+      email: 'Email Notifikasi',
+      appversion: 'Update Aplikasi (APK)'
     };
 
     const rupiah = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
@@ -737,16 +742,25 @@ Jika Anda tidak merasa meminta reset password, abaikan email ini.</textarea>
             <button class="btn" onclick="showToast('Simulasi kirim email via Brevo API ke ' + document.getElementById('emailSender').value)">Kirim Test Email</button>
           </div>
         </div>
-        <div class="card" style="margin-top:14px;">
+      `;
+    }
+
+    function renderAppVersion() {
+      const av = STATE.appVersion || { latest_version: '1.0.0', build_number: 1, download_url: STATE.email.apkDownloadUrl, changelog: '', force_update: false };
+      return `
+        <div class="card">
           <div class="card-title"><span>Notifikasi Update Aplikasi (APK Eksternal)</span></div>
+          <p style="font-size:12.5px;color:var(--muted);margin-bottom:14px;">
+            Pengguna aplikasi HP yang sedang online akan menerima notifikasi update otomatis jika versi di sini lebih baru dari versi APK yang terinstal.
+          </p>
           <div class="form-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;">
-            <div class="field"><label>Versi Terbaru (contoh: 1.1.0)</label><input id="appLatestVer" value="${(STATE.appVersion && STATE.appVersion.latest_version) || '1.0.0'}" /></div>
-            <div class="field"><label>Build Number (angka naik)</label><input id="appBuildNum" type="number" min="1" value="${(STATE.appVersion && STATE.appVersion.build_number) || 1}" /></div>
+            <div class="field"><label>Versi Terbaru (contoh: 1.1.0)</label><input id="appLatestVer" value="${av.latest_version || '1.0.0'}" /></div>
+            <div class="field"><label>Build Number (angka naik)</label><input id="appBuildNum" type="number" min="1" value="${av.build_number || 1}" /></div>
           </div>
-          <div class="field"><label>Link Download APK (Google Drive / Website)</label><input id="appDownloadUrl" value="${(STATE.appVersion && STATE.appVersion.download_url) || s.apkDownloadUrl}" /></div>
-          <div class="field"><label>Catatan Perubahan (Changelog)</label><textarea id="appChangelog" style="min-height:110px;" placeholder="• Perbaikan bug...&#10;• Fitur baru...">${(STATE.appVersion && STATE.appVersion.changelog) || ''}</textarea></div>
-          <label style="display:flex;align-items:center;gap:8px;margin:8px 0 12px;font-size:13px;font-weight:600;cursor:pointer;">
-            <input id="appForceUpdate" type="checkbox" style="width:auto;" ${STATE.appVersion && STATE.appVersion.force_update ? 'checked' : ''} />
+          <div class="field"><label>Link Download APK (Google Drive / Website)</label><input id="appDownloadUrl" value="${av.download_url || ''}" /></div>
+          <div class="field"><label>Catatan Perubahan (Changelog)</label><textarea id="appChangelog" style="min-height:130px;" placeholder="• Perbaikan bug...&#10;• Fitur baru...">${av.changelog || ''}</textarea></div>
+          <label style="display:flex;align-items:center;gap:8px;margin:8px 0 14px;font-size:13px;font-weight:600;cursor:pointer;">
+            <input id="appForceUpdate" type="checkbox" style="width:auto;" ${av.force_update ? 'checked' : ''} />
             Wajib Update (sembunyikan tombol "Nanti" di aplikasi)
           </label>
           <button class="btn btn-primary" onclick="saveAppVersion()">Simpan Info Update Aplikasi</button>
@@ -1112,7 +1126,8 @@ Jika Anda tidak merasa meminta reset password, abaikan email ini.</textarea>
         revenue: renderRevenue,
         plans: renderPlans,
         gateway: renderGateway,
-        email: renderEmail
+        email: renderEmail,
+        appversion: renderAppVersion
       };
       document.getElementById('pageContent').innerHTML = map[STATE.page]();
 
