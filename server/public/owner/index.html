@@ -344,6 +344,25 @@
       border: 1px solid var(--border);
     }
 
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .form-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .field label { font-size: 12px; font-weight: 500; color: var(--text-secondary); }
+    .field input, .field select, .field textarea {
+      font-family: inherit;
+      font-size: 13px;
+      padding: 8px 12px;
+      min-height: 38px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      width: 100%;
+    }
+    @media (max-width: 900px) {
+      .form-grid, .form-grid-3 { grid-template-columns: 1fr; }
+    }
+
     .sync-dot {
       width: 8px;
       height: 8px;
@@ -469,6 +488,18 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
           Kelola Cabang
         </button>
+        <button class="nav-btn" data-page="shipping">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+          Ongkir Antar-Jemput
+        </button>
+        <button class="nav-btn" data-page="branding">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+          Promo &amp; Branding
+        </button>
+        <button class="nav-btn" data-page="services">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+          Layanan &amp; Harga
+        </button>
       </nav>
 
       <div class="sidebar-footer">
@@ -581,7 +612,10 @@
       customers: 'Pelanggan & Deposit',
       inventory: 'Stok Bahan Baku',
       audit: 'Log Audit',
-      outlets: 'Kelola Cabang'
+      outlets: 'Kelola Cabang',
+      shipping: 'Ongkir Antar-Jemput',
+      branding: 'Promo & Branding',
+      services: 'Layanan & Harga'
     };
 
     const state = { page: 'summary', outlet: 'all', period: 'month', search: '' };
@@ -687,6 +721,7 @@
             <div class="status-mini"><div class="num">${countStatus('done')}</div><div class="lbl">Selesai</div></div>
           </div>
         </div>
+
       `;
     }
 
@@ -730,6 +765,7 @@
             </table>
           </div>
         </div>
+
       `;
     }
 
@@ -743,7 +779,7 @@
           <div class="card">
             <div class="card-title">
               <span>Pemasukan per Metode Bayar</span>
-              <button class="btn btn-sm" onclick="openModal('Export Laporan', 'Pada versi produksi, tombol ini mengunduh file Excel (.xlsx) sesuai filter cabang & periode aktif.')">Export Excel</button>
+              <button class="btn btn-sm" type="button" onclick="exportOwnerReportCsv()">Export CSV / Excel</button>
             </div>
             <div class="bar-list">
               ${Object.entries(fin.methods).map(([k, v]) => `
@@ -777,6 +813,7 @@
             </table>
           </div>
         </div>
+
       `;
     }
 
@@ -806,6 +843,7 @@
             </table>
           </div>
         </div>
+
       `;
     }
 
@@ -834,6 +872,7 @@
             </table>
           </div>
         </div>
+
       `;
     }
 
@@ -859,6 +898,7 @@
             </table>
           </div>
         </div>
+
       `;
     }
 
@@ -935,11 +975,31 @@
             </div>
           </div>
         </div>
+          `;
+        })()}
+      `;
+    }
 
-        <div class="card" style="margin-top:16px;">
+    function renderBranding() {
+      const livePlan = window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.sub ? window.SIMPUN_OWNER_LIVE.sub.plan : 'pro';
+      if (livePlan !== 'pro') {
+        return `
+          <div class="card" style="border-color:#BFDBFE;background:#EFF5FF;">
+            <div class="card-title" style="margin-bottom:8px;">
+              <span>Custom Branding &amp; Banner Promo Terkunci</span>
+              <span class="chip chip-pending">Paket Free</span>
+            </div>
+            <p style="font-size:13px;color:var(--text-secondary);line-height:1.6;">
+              Upload logo usaha dan teks banner promo di halaman <code>track.simpun.biz.id</code> setelah upgrade ke paket <strong>Pro</strong>.
+            </p>
+          </div>
+        `;
+      }
+      return `
+        <div class="card">
           <div class="card-title">
-            <span>Custom Branding &amp; Banner Promo (Halaman Tracking)</span>
-            <button class="btn btn-primary btn-sm" type="button" onclick="saveOwnerBranding()">Simpan Branding &amp; Promo</button>
+            <span>Custom Branding &amp; Banner Promo</span>
+            <button class="btn btn-primary btn-sm" type="button" onclick="saveOwnerBranding()">Simpan</button>
           </div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;align-items:start;">
             <div style="min-width:0;">
@@ -964,7 +1024,17 @@
         <div class="card" style="margin-top:16px;">
           <div class="card-title">
             <span>Kode Promo / Voucher Lintas Cabang</span>
-            <button class="btn btn-primary btn-sm" onclick="openModal('Tambah Kode Voucher', 'Buat kode promo (nominal atau persen, min. order, batas kuota, masa berlaku) di web. Otomatis tersinkron ke seluruh HP cabang.')">+ Tambah Voucher</button>
+            <button class="btn btn-primary btn-sm" type="button" onclick="const f=document.getElementById('voucherFormWrap');f.style.display=f.style.display==='none'?'block':'none';">+ Tambah Voucher</button>
+          </div>
+          <div id="voucherFormWrap" style="display:none;margin-bottom:16px;padding-bottom:16px;border-bottom:1px solid var(--border);">
+            <div class="form-grid" style="margin-bottom:12px;">
+              <div class="field"><label>Kode Voucher</label><input id="vCode" placeholder="HEMAT15" /></div>
+              <div class="field"><label>Tipe Diskon</label><select id="vType"><option value="fixed">Nominal (Rp)</option><option value="percent">Persen (%)</option></select></div>
+              <div class="field"><label>Nilai Diskon</label><input id="vValue" type="number" min="1" value="10000" /></div>
+              <div class="field"><label>Min. Order (Rp)</label><input id="vMinOrder" type="number" min="0" value="30000" /></div>
+            </div>
+            <button class="btn btn-primary btn-sm" type="button" onclick="saveOwnerVoucher()">Simpan Voucher</button>
+            <span id="voucherStatus" style="margin-left:10px;font-size:12px;color:var(--muted);"></span>
           </div>
           <div class="table-wrap">
             <table>
@@ -990,8 +1060,128 @@
             </table>
           </div>
         </div>
-          `;
-        })()}
+      `;
+    }
+
+    function renderServices() {
+      const livePlan = window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.sub ? window.SIMPUN_OWNER_LIVE.sub.plan : 'pro';
+      if (livePlan !== 'pro') {
+        return `
+          <div class="card" style="border-color:#BFDBFE;background:#EFF5FF;">
+            <div class="card-title" style="margin-bottom:8px;">
+              <span>Update Harga &amp; Layanan Terpusat Terkunci</span>
+              <span class="chip chip-pending">Paket Free</span>
+            </div>
+            <p style="font-size:13px;color:var(--text-secondary);line-height:1.6;">
+              Sinkronisasi harga &amp; layanan 2 arah antara Web dan seluruh HP cabang aktif setelah upgrade ke paket <strong>Pro</strong>.
+            </p>
+          </div>
+        `;
+      }
+      return `
+        <div class="card">
+          <div class="card-title">
+            <span>Update Harga &amp; Layanan Terpusat (2-Arah Web ↔ HP)</span>
+            <button class="btn btn-primary btn-sm" type="button" onclick="saveOwnerService()">Simpan Layanan</button>
+          </div>
+          <input type="hidden" id="srvUuid" value="" />
+          <div class="form-grid" style="margin-bottom:8px;">
+            <div class="field"><label>Nama Layanan</label><input id="srvName" placeholder="Cuci Setrika Express" /></div>
+            <div class="field"><label>Satuan</label><select id="srvUnit"><option value="kg">kg</option><option value="pcs">pcs</option><option value="m2">m2</option></select></div>
+            <div class="field"><label>Harga (Rp)</label><input id="srvPrice" type="number" min="0" value="10000" /></div>
+            <div class="field"><label>Durasi (Hari)</label><input id="srvDays" type="number" min="1" value="3" /></div>
+          </div>
+          <div id="srvStatus" style="font-size:12px;color:var(--muted);margin-bottom:14px;">Perubahan di web otomatis tersinkron ke HP, begitu juga layanan baru/edit dari HP otomatis masuk ke web.</div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Layanan</th><th>Satuan</th><th>Harga</th><th>Durasi</th><th>Status</th><th>Aksi</th></tr></thead>
+              <tbody>
+                ${getOwnerServicesList().map((sv, idx) => `
+                  <tr>
+                    <td><strong>${sv.name}</strong></td>
+                    <td>${sv.unit}</td>
+                    <td>${rupiah(sv.price)}</td>
+                    <td>${sv.duration_days || 3} hari</td>
+                    <td><span class="chip ${sv.is_active === false ? 'chip-done' : 'chip-ready'}">${sv.is_active === false ? 'Nonaktif' : 'Aktif'}</span></td>
+                    <td><button class="btn btn-sm" type="button" onclick="editOwnerService(${idx})">Edit Harga</button></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderShipping() {
+      const livePlan = window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.sub ? window.SIMPUN_OWNER_LIVE.sub.plan : 'pro';
+      if (livePlan !== 'pro') {
+        return `
+          <div class="card" style="border-color:#BFDBFE;background:#EFF5FF;">
+            <div class="card-title" style="margin-bottom:8px;">
+              <span>Pengaturan Ongkir Antar-Jemput Terkunci</span>
+              <span class="chip chip-pending">Paket Free</span>
+            </div>
+            <p style="font-size:13px;color:var(--text-secondary);line-height:1.6;">
+              Atur tarif <strong>Free Ongkir</strong>, <strong>Ongkir Tetap</strong>, atau <strong>Ongkir Berdasarkan Jarak</strong> per cabang setelah upgrade ke paket <strong>Pro</strong>.
+            </p>
+          </div>
+        `;
+      }
+      return `
+        <div class="card">
+          <div class="card-title">
+            <span>Pengaturan Ongkir Antar-Jemput</span>
+            <button class="btn btn-primary btn-sm" type="button" onclick="saveOutletShipping()">Simpan</button>
+          </div>
+          <div class="form-grid" style="margin-bottom:16px;">
+            <div class="field">
+              <label for="shipOutletId">Pilih Cabang</label>
+              <select id="shipOutletId">
+                ${(window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.outlets && Array.isArray(window.SIMPUN_OWNER_LIVE.outlets.outlets) && window.SIMPUN_OWNER_LIVE.outlets.outlets.length)
+                  ? window.SIMPUN_OWNER_LIVE.outlets.outlets.map((o) => `<option value="${o.id}">${o.name}</option>`).join('')
+                  : '<option value="1">Cabang Utama</option><option value="2">Cabang Banjarbaru</option>'}
+              </select>
+            </div>
+            <div class="field">
+              <label for="shipMode">Mode Ongkir</label>
+              <select id="shipMode" onchange="toggleShippingFields()">
+                <option value="free">Free Ongkir (Rp 0)</option>
+                <option value="flat">Ongkir Tetap (Nominal Flat)</option>
+                <option value="distance" selected>Ongkir Berdasarkan Jarak</option>
+              </select>
+            </div>
+          </div>
+          <div class="field" id="shipFlatWrap" style="display:none;max-width:320px;margin-bottom:16px;">
+            <label for="shipFlatFee">Tarif Ongkir Tetap (Rp)</label>
+            <input id="shipFlatFee" type="number" min="0" value="7000" />
+          </div>
+          <div class="form-grid-3" id="shipDistRatesWrap" style="margin-bottom:16px;">
+            <div class="field" id="shipPerKmWrap">
+              <label for="shipPerKm">Tarif per km (Rp)</label>
+              <input id="shipPerKm" type="number" min="0" value="2000" />
+            </div>
+            <div class="field" id="shipMinWrap">
+              <label for="shipMinFee">Ongkir Minimal (Rp)</label>
+              <input id="shipMinFee" type="number" min="0" value="5000" />
+            </div>
+            <div class="field" id="shipMaxWrap">
+              <label for="shipMaxKm">Jarak Maksimal (km)</label>
+              <input id="shipMaxKm" type="number" step="0.5" min="1" value="10" />
+            </div>
+          </div>
+          <div id="shipGpsWrap" style="padding:16px;border-radius:10px;background:var(--surface-subtle);border:1px solid var(--border);">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+              <strong style="font-size:13px;font-weight:500;">Titik Koordinat GPS Cabang (berbeda per cabang)</strong>
+              <button class="btn btn-sm" type="button" onclick="captureOutletGps()">Ambil GPS Cabang</button>
+            </div>
+            <div class="form-grid">
+              <div class="field"><label for="shipLat">Latitude</label><input id="shipLat" type="number" step="any" placeholder="-3.3292" /></div>
+              <div class="field"><label for="shipLng">Longitude</label><input id="shipLng" type="number" step="any" placeholder="114.6143" /></div>
+            </div>
+          </div>
+          <div id="shipStatus" style="margin-top:12px;font-size:12px;color:var(--muted);">Estimasi ongkir dari form pelanggan bersifat sementara dan dapat diedit kasir di HP setelah pakaian ditimbang.</div>
+        </div>
       `;
     }
 
@@ -1004,7 +1194,10 @@
         customers: renderCustomers,
         inventory: renderInventory,
         audit: renderAudit,
-        outlets: renderOutlets
+        outlets: renderOutlets,
+        shipping: renderShipping,
+        branding: renderBranding,
+        services: renderServices
       };
       document.getElementById('pageContent').innerHTML = map[state.page]();
 
@@ -1169,7 +1362,11 @@
         box.style.display = 'none';
       } else {
         box.style.display = 'block';
-        box.innerHTML = '<strong>Promo:</strong> ' + val.replace(/[<>]/g, '');
+        box.textContent = '';
+        const strong = document.createElement('strong');
+        strong.textContent = 'Promo: ';
+        box.appendChild(strong);
+        box.appendChild(document.createTextNode(val));
       }
     }
 
@@ -1233,6 +1430,178 @@
       }
     }
 
+    function toggleShippingFields() {
+      const mode = document.getElementById('shipMode').value;
+      const flat = document.getElementById('shipFlatWrap');
+      const distRates = document.getElementById('shipDistRatesWrap');
+      const gpsWrap = document.getElementById('shipGpsWrap');
+      if (flat) flat.style.display = mode === 'flat' ? 'flex' : 'none';
+      if (distRates) distRates.style.display = mode === 'distance' ? 'grid' : 'none';
+      if (gpsWrap) gpsWrap.style.display = mode === 'distance' ? 'block' : 'none';
+    }
+
+    function captureOutletGps() {
+      const status = document.getElementById('shipStatus');
+      if (!navigator.geolocation) {
+        status.textContent = 'Browser tidak mendukung GPS. Isi Latitude/Longitude secara manual.';
+        return;
+      }
+      status.textContent = 'Mengambil titik GPS cabang saat ini...';
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          document.getElementById('shipLat').value = pos.coords.latitude.toFixed(6);
+          document.getElementById('shipLng').value = pos.coords.longitude.toFixed(6);
+          status.style.color = '#15803D';
+          status.textContent = 'Titik GPS cabang berhasil diambil. Klik "Simpan Ongkir".';
+        },
+        () => {
+          status.style.color = '#B91C1C';
+          status.textContent = 'Izin lokasi ditolak. Isi Latitude & Longitude secara manual.';
+        },
+        { enableHighAccuracy: true, timeout: 8000 }
+      );
+    }
+
+    async function saveOutletShipping() {
+      const status = document.getElementById('shipStatus');
+      const payload = {
+        outlet_id: Number(document.getElementById('shipOutletId').value) || 1,
+        shipping_mode: document.getElementById('shipMode').value,
+        shipping_flat_fee: Number(document.getElementById('shipFlatFee').value) || 0,
+        shipping_per_km: Number(document.getElementById('shipPerKm').value) || 2000,
+        shipping_min_fee: Number(document.getElementById('shipMinFee').value) || 0,
+        shipping_max_km: Number(document.getElementById('shipMaxKm').value) || 10,
+        lat: Number(document.getElementById('shipLat').value) || 0,
+        lng: Number(document.getElementById('shipLng').value) || 0
+      };
+      if (!window.simpunOwnerApi.token()) {
+        status.style.color = '#15803D';
+        status.textContent = `Preview tersimpan: mode ${payload.shipping_mode} (saat login live, disimpan ke PUT /api/v1/owner/outlets/shipping).`;
+        return;
+      }
+      const res = await window.simpunOwnerApi.request('/api/v1/owner/outlets/shipping', {
+        method: 'PUT',
+        body: JSON.stringify(payload)
+      });
+      if (res && res.ok) {
+        status.style.color = '#15803D';
+        status.textContent = 'Pengaturan ongkir & koordinat cabang berhasil disimpan!';
+      } else {
+        status.style.color = '#B91C1C';
+        status.textContent = 'Gagal menyimpan pengaturan ongkir cabang.';
+      }
+    }
+
+    function exportOwnerReportCsv() {
+      const liveSummary = window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.summary;
+      const rows = liveSummary
+        ? [liveSummary]
+        : [
+            { periode: 'Bulan Ini', cabang: 'Semua Cabang', omzet: 12450000, pengeluaran: 4120000, laba_bersih: 8330000, order_tertunda: 8, alert_shift: 1 }
+          ];
+      window.simpunOwnerApi.exportCsv(rows, `laporan-simpun-${new Date().toISOString().slice(0, 10)}.csv`);
+    }
+
+    async function saveOwnerVoucher() {
+      const st = document.getElementById('voucherStatus');
+      const payload = {
+        code: (document.getElementById('vCode').value || '').trim().toUpperCase(),
+        discount_type: document.getElementById('vType').value,
+        value: Number(document.getElementById('vValue').value) || 0,
+        min_order: Number(document.getElementById('vMinOrder').value) || 0,
+        is_active: true
+      };
+      if (!payload.code || payload.value <= 0) {
+        st.style.color = '#B91C1C';
+        st.textContent = 'Kode dan nilai diskon wajib diisi.';
+        return;
+      }
+      if (!window.simpunOwnerApi.token()) {
+        st.style.color = '#15803D';
+        st.textContent = `Voucher ${payload.code} siap (mode demo).`;
+        return;
+      }
+      const res = await window.simpunOwnerApi.saveVoucher(payload);
+      st.style.color = res && res.ok ? '#15803D' : '#B91C1C';
+      st.textContent = res && res.ok ? `Voucher ${payload.code} tersimpan & siap disinkron!` : 'Gagal menyimpan voucher.';
+    }
+
+    const DEFAULT_APK_SERVICES = [
+      { entity_uuid: '', name: 'Cuci Kering', unit: 'kg', price: 8000, duration_days: 3, is_active: true },
+      { entity_uuid: '', name: 'Cuci Setrika', unit: 'kg', price: 10000, duration_days: 3, is_active: true },
+      { entity_uuid: '', name: 'Setrika Saja', unit: 'kg', price: 5000, duration_days: 2, is_active: true },
+      { entity_uuid: '', name: 'Cuci Bed Cover', unit: 'pcs', price: 25000, duration_days: 4, is_active: true },
+      { entity_uuid: '', name: 'Cuci Karpet', unit: 'pcs', price: 35000, duration_days: 5, is_active: true },
+      { entity_uuid: '', name: 'Cuci Boneka', unit: 'pcs', price: 15000, duration_days: 3, is_active: true }
+    ];
+
+    function getOwnerServicesList() {
+      const live = window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.services && window.SIMPUN_OWNER_LIVE.services.services;
+      return (Array.isArray(live) && live.length > 0) ? live : DEFAULT_APK_SERVICES;
+    }
+
+    function editOwnerService(idx) {
+      const sv = getOwnerServicesList()[idx];
+      if (!sv) return;
+      const uuidEl = document.getElementById('srvUuid');
+      if (uuidEl) uuidEl.value = sv.entity_uuid || '';
+      document.getElementById('srvName').value = sv.name || '';
+      document.getElementById('srvUnit').value = sv.unit || 'kg';
+      document.getElementById('srvPrice').value = sv.price || 0;
+      document.getElementById('srvDays').value = sv.duration_days || 3;
+      const st = document.getElementById('srvStatus');
+      if (st) {
+        st.style.color = 'var(--primary)';
+        st.textContent = `Mengedit "${sv.name}". Ubah harga lalu klik Simpan Layanan.`;
+      }
+      document.getElementById('srvPrice').focus();
+    }
+
+    async function saveOwnerService() {
+      const st = document.getElementById('srvStatus');
+      const uuidEl = document.getElementById('srvUuid');
+      const payload = {
+        entity_uuid: uuidEl ? uuidEl.value.trim() : '',
+        name: (document.getElementById('srvName').value || '').trim(),
+        unit: document.getElementById('srvUnit').value,
+        price: Number(document.getElementById('srvPrice').value) || 0,
+        duration_days: Number(document.getElementById('srvDays').value) || 3,
+        is_active: true
+      };
+      if (!payload.name || payload.price <= 0) {
+        st.style.color = '#B91C1C';
+        st.textContent = 'Nama layanan dan harga wajib diisi.';
+        return;
+      }
+      if (!window.simpunOwnerApi.token()) {
+        const list = getOwnerServicesList();
+        const found = list.find((s) => s.name.toLowerCase() === payload.name.toLowerCase() && s.unit === payload.unit);
+        if (found) {
+          found.price = payload.price;
+          found.duration_days = payload.duration_days;
+        } else {
+          DEFAULT_APK_SERVICES.push(payload);
+        }
+        render();
+        const stAfter = document.getElementById('srvStatus');
+        if (stAfter) {
+          stAfter.style.color = '#15803D';
+          stAfter.textContent = `Layanan "${payload.name}" diperbarui (mode demo).`;
+        }
+        return;
+      }
+      const res = await window.simpunOwnerApi.saveService(payload);
+      st.style.color = res && res.ok ? '#15803D' : '#B91C1C';
+      st.textContent = res && res.ok ? `Layanan "${payload.name}" tersimpan & otomatis disinkron ke semua cabang!` : 'Gagal menyimpan layanan.';
+      if (res && res.ok) {
+        const fresh = await window.simpunOwnerApi.services();
+        if (fresh && window.SIMPUN_OWNER_LIVE) {
+          window.SIMPUN_OWNER_LIVE.services = fresh;
+          render();
+        }
+      }
+    }
+
     async function loadLiveOwnerData() {
       if (!window.simpunOwnerApi.token()) return;
       const [summary, outlets, audit, services, vouchers, sub] = await Promise.all([
@@ -1277,11 +1646,21 @@
         const banner = document.createElement('div');
         banner.id = 'webUpdateBanner';
         banner.style.cssText = 'margin:12px 16px 0;padding:12px 14px;border-radius:12px;background:#E8F3FF;border:1px solid #93C5FD;color:#0842A0;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;font-size:12.5px;line-height:1.5;';
-        banner.innerHTML = `<div><strong>Update Web v${ver}:</strong> ${note.replace(/[<>]/g, '').replace(/\n/g, ' • ')}</div><button type="button" style="border:0;background:#0B63E5;color:#fff;padding:6px 12px;border-radius:8px;font:inherit;font-size:11.5px;font-weight:600;cursor:pointer;white-space:nowrap;">Mengerti</button>`;
-        banner.querySelector('button').addEventListener('click', () => {
+        const content = document.createElement('div');
+        const title = document.createElement('strong');
+        title.textContent = `Update Web v${ver}: `;
+        content.appendChild(title);
+        content.appendChild(document.createTextNode(note.replace(/\n/g, ' • ')));
+        const okBtn = document.createElement('button');
+        okBtn.type = 'button';
+        okBtn.textContent = 'Mengerti';
+        okBtn.style.cssText = 'border:0;background:#0B63E5;color:#fff;padding:6px 12px;border-radius:8px;font:inherit;font-size:11.5px;font-weight:600;cursor:pointer;white-space:nowrap;';
+        okBtn.addEventListener('click', () => {
           localStorage.setItem('simpun_seen_web_version', ver);
           banner.remove();
         });
+        banner.appendChild(content);
+        banner.appendChild(okBtn);
         const main = document.querySelector('.main') || document.body;
         const topbar = main.querySelector('.topbar');
         if (topbar && topbar.nextSibling) {

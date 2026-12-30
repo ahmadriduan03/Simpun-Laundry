@@ -16,6 +16,7 @@ func (s *Server) HandleWhoAmI(w http.ResponseWriter, r *http.Request) {
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"tenant_name":          oc.TenantName,
+		"owner_name":           oc.OwnerName,
 		"outlet_name":          oc.OutletName,
 		"address":              oc.Address,
 		"phone":                oc.Phone,
@@ -27,6 +28,7 @@ func (s *Server) HandleWhoAmI(w http.ResponseWriter, r *http.Request) {
 }
 
 type SyncPushRequest struct {
+	Services            []ServicePayload      `json:"services"`
 	Orders              []OrderPayload        `json:"orders"`
 	OrderItems          []OrderItemPayload    `json:"order_items"`
 	Payments            []PaymentPayload      `json:"payments"`
@@ -38,6 +40,17 @@ type SyncPushRequest struct {
 	DepositTransactions []DepositTxDTO        `json:"deposit_transactions"`
 	VoucherUsages       []VoucherUsageDTO     `json:"voucher_usages"`
 	AuditLogs           []AuditLogDTO         `json:"audit_logs"`
+}
+
+type ServicePayload struct {
+	EntityUUID   string     `json:"entity_uuid"`
+	Name         string     `json:"name"`
+	Unit         string     `json:"unit"`
+	Price        int        `json:"price"`
+	DurationDays int        `json:"duration_days"`
+	IsActive     bool       `json:"is_active"`
+	UpdatedAt    time.Time  `json:"updated_at"`
+	DeletedAt    *time.Time `json:"deleted_at"`
 }
 
 type OrderPayload struct {
@@ -193,6 +206,36 @@ func (s *Server) HandleSyncPush(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+
+	// 0. Services (2-arah Last-Write-Wins by updated_at)
+	for _, sv := range req.Services {
+		if sv.EntityUUID == "" || sv.Name == "" || sv.Price < 0 {
+			continue
+		}
+		if sv.Unit != "kg" && sv.Unit != "pcs" && sv.Unit != "m2" {
+			continue
+		}
+		if sv.UpdatedAt.IsZero() {
+			sv.UpdatedAt = time.Now().UTC()
+		}
+		_, err = tx.Exec(ctx, `
+			INSERT INTO services (entity_uuid, tenant_id, name, unit, price, duration_days, is_active, updated_at, deleted_at)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+			ON CONFLICT (entity_uuid) DO UPDATE SET
+				name = EXCLUDED.name,
+				unit = EXCLUDED.unit,
+				price = EXCLUDED.price,
+				duration_days = EXCLUDED.duration_days,
+				is_active = EXCLUDED.is_active,
+				updated_at = EXCLUDED.updated_at,
+				deleted_at = EXCLUDED.deleted_at
+			WHERE services.tenant_id = EXCLUDED.tenant_id AND EXCLUDED.updated_at >= services.updated_at
+		`, sv.EntityUUID, oc.TenantID, sv.Name, sv.Unit, sv.Price, sv.DurationDays, sv.IsActive, sv.UpdatedAt, sv.DeletedAt)
+		if err != nil {
+			WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal sync services"})
+			return
+		}
+	}
 
 	// 1. Customers (Last-Write-Wins, TIDAK menimpa deposit_balance / quota_kg langsung!)
 	for _, c := range req.Customers {
@@ -635,6 +678,35 @@ func (s *Server) HandleSyncRestore(w http.ResponseWriter, r *http.Request) {
 	services, _ := s.queryServices(ctx, oc.TenantID, epoch)
 	vouchers, _ := s.queryVouchers(ctx, oc.TenantID, epoch)
 
+	// Customers milik owner ini (lintas cabang agar saldo deposit & kuota ikut terpulihkan)
+	cRows, err := s.DB.Query(ctx, `
+		SELECT entity_uuid, name, COALESCE(phone,''), COALESCE(address,''),
+		       deposit_balance, quota_kg, loyalty_points, COALESCE(preferences,''),
+		       total_orders, total_spent, last_order_date, updated_at, deleted_at
+		FROM customers
+		WHERE tenant_id = $1 AND deleted_at IS NULL
+		ORDER BY name ASC
+	`, oc.TenantID)
+	customers := make([]map[string]any, 0)
+	if err == nil {
+		defer cRows.Close()
+		for cRows.Next() {
+			var uuid, name, phone, addr, prefs string
+			var dep, points, tOrders, tSpent int
+			var quota float64
+			var lastOrder, delAt *time.Time
+			var uAt time.Time
+			if cRows.Scan(&uuid, &name, &phone, &addr, &dep, &quota, &points, &prefs, &tOrders, &tSpent, &lastOrder, &uAt, &delAt) == nil {
+				customers = append(customers, map[string]any{
+					"entity_uuid": uuid, "name": name, "phone": phone, "address": addr,
+					"deposit_balance": dep, "quota_kg": quota, "loyalty_points": points,
+					"preferences": prefs, "total_orders": tOrders, "total_spent": tSpent,
+					"last_order_date": lastOrder, "updated_at": uAt, "deleted_at": delAt,
+				})
+			}
+		}
+	}
+
 	// Orders milik cabang ini
 	oRows, err := s.DB.Query(ctx, `
 		SELECT entity_uuid, tracking_token, invoice_no, COALESCE(customer_uuid,''), customer_name, status,
@@ -715,6 +787,7 @@ func (s *Server) HandleSyncRestore(w http.ResponseWriter, r *http.Request) {
 		"outlet_name":     oc.OutletName,
 		"services":        services,
 		"vouchers":        vouchers,
+		"customers":       customers,
 		"orders":          orders,
 		"order_items":     orderItems,
 		"inventory_items": invItems,

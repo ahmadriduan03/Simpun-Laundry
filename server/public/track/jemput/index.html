@@ -147,8 +147,27 @@
         </div>
       </div>
 
+      <div class="row-2">
+        <div class="field">
+          <label for="serviceSelect">Pilih Layanan &amp; Harga</label>
+          <select id="serviceSelect" required></select>
+        </div>
+        <div class="field">
+          <label for="estWeight" id="estWeightLabel">Perkiraan Berat Pakaian (kg)</label>
+          <input id="estWeight" type="number" min="0" step="0.5" value="3" placeholder="Contoh: 3" />
+        </div>
+      </div>
+      <div class="helper" style="margin-top:-8px;margin-bottom:12px;">Daftar layanan &amp; harga mengikuti data cabang. Harga akhir dihitung setelah ditimbang/diperiksa kasir.</div>
+
+      <div id="estimateBox" style="margin:12px 0;padding:12px 14px;border-radius:12px;background:#E8F3FF;border:1px solid #BFDBFE;font-size:12.5px;color:#0842A0;line-height:1.55;">
+        <div style="font-weight:700;margin-bottom:4px;">Estimasi Harga Sementara</div>
+        <div id="estDetail">Cuci Kering (±3 kg × Rp 8.000) = Rp 24.000 • Ongkir: Rp 0</div>
+        <div style="margin-top:4px;font-weight:700;font-size:14px;">Total Sementara: <span id="estTotal">Rp 24.000</span></div>
+        <div style="font-size:11px;color:#475569;margin-top:3px;">Harga akhir dapat disesuaikan kasir saat cucian ditimbang di outlet.</div>
+      </div>
+
       <div class="field">
-        <label for="notes">Perkiraan Cucian / Catatan</label>
+        <label for="notes">Catatan Cucian</label>
         <input id="notes" type="text" placeholder="Contoh: 2 kantong cuci komplit, 1 sprei" />
       </div>
 
@@ -163,7 +182,7 @@
     </section>
 
     <div class="foot-link">
-      Sudah punya nomor nota? <a href="../index.html">Cek Status Cucian</a> • <a href="../kurir/index.html">Lihat Prototype Kurir</a>
+      Sudah punya nomor nota? <a href="../index.html">Cek Status Cucian</a>
     </div>
   </main>
 
@@ -171,7 +190,142 @@
     const dateInput = document.getElementById('date');
     dateInput.value = new Date().toISOString().split('T')[0];
 
-    // Muat daftar cabang live strictly milik tenant (dan opsional 1 cabang tertentu)
+    let BRANCH_MAP = {
+      '1': { id: 1, name: 'Cabang Utama', phone: '6285248481527', shipping_mode: 'distance', shipping_flat_fee: 7000, shipping_per_km: 2000, shipping_min_fee: 5000, shipping_max_km: 10, lat: -3.3292, lng: 114.6143, base_price_per_kg: 8000 }
+    };
+    const DEFAULT_SERVICES = [
+      { name: 'Cuci Kering', unit: 'kg', price: 8000, duration_days: 2 },
+      { name: 'Cuci Setrika', unit: 'kg', price: 10000, duration_days: 3 },
+      { name: 'Setrika Saja', unit: 'kg', price: 5000, duration_days: 1 },
+      { name: 'Cuci Bed Cover', unit: 'pcs', price: 25000, duration_days: 3 },
+      { name: 'Cuci Karpet', unit: 'pcs', price: 35000, duration_days: 4 },
+      { name: 'Cuci Boneka', unit: 'pcs', price: 15000, duration_days: 3 }
+    ];
+    let SERVICES = DEFAULT_SERVICES.slice();
+    let customerLat = null;
+    let customerLng = null;
+    let lastEst = {
+      serviceName: 'Cuci Kering',
+      unit: 'kg',
+      unitPrice: 8000,
+      qty: 3,
+      subtotal: 24000,
+      weight: 3,
+      distance: 0,
+      shipping: 0,
+      total: 24000
+    };
+
+    function formatUnitLabel(unit) {
+      if (unit === 'pcs') return 'pcs';
+      if (unit === 'm2') return 'm²';
+      return 'kg';
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    function renderServices() {
+      const sel = document.getElementById('serviceSelect');
+      if (!sel) return;
+      sel.innerHTML = SERVICES.map((sv, idx) => {
+        const u = formatUnitLabel(sv.unit);
+        const priceFmt = Number(sv.price || 0).toLocaleString('id-ID');
+        return `<option value="${idx}">${escapeHtml(sv.name)} — Rp ${priceFmt}/${u}</option>`;
+      }).join('');
+      updateQtyLabel();
+    }
+
+    function getSelectedService() {
+      const sel = document.getElementById('serviceSelect');
+      const idx = sel ? Number(sel.value) : 0;
+      return SERVICES[idx] || SERVICES[0] || DEFAULT_SERVICES[0];
+    }
+
+    function updateQtyLabel() {
+      const sv = getSelectedService();
+      const lbl = document.getElementById('estWeightLabel');
+      const inp = document.getElementById('estWeight');
+      const u = sv.unit || 'kg';
+      if (u === 'pcs') {
+        if (lbl) lbl.textContent = 'Perkiraan Jumlah (pcs)';
+        if (inp) { inp.step = '1'; inp.placeholder = 'Contoh: 2'; }
+      } else if (u === 'm2') {
+        if (lbl) lbl.textContent = 'Perkiraan Luas (m²)';
+        if (inp) { inp.step = '0.5'; inp.placeholder = 'Contoh: 2'; }
+      } else {
+        if (lbl) lbl.textContent = 'Perkiraan Berat Pakaian (kg)';
+        if (inp) { inp.step = '0.5'; inp.placeholder = 'Contoh: 3'; }
+      }
+    }
+
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const toRad = (v) => v * Math.PI / 180;
+      const R = 6371;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function recalcEstimate() {
+      const parts = document.getElementById('branch').value.split('|');
+      const bKey = parts[0];
+      const b = BRANCH_MAP[bKey] || Object.values(BRANCH_MAP)[0];
+      const sv = getSelectedService();
+      const unitLabel = formatUnitLabel(sv.unit);
+      const unitPrice = Math.max(Number(sv.price) || 0, 0);
+      const qty = Math.max(Number(document.getElementById('estWeight').value) || 0, 0);
+      const subtotal = Math.round(qty * unitPrice);
+
+      let dist = 0;
+      let ship = 0;
+      let shipLabel = 'Free Ongkir (Rp 0)';
+      if (b.shipping_mode === 'flat') {
+        ship = b.shipping_flat_fee || 0;
+        shipLabel = `Tetap (Rp ${ship.toLocaleString('id-ID')})`;
+      } else if (b.shipping_mode === 'distance') {
+        if (customerLat !== null && customerLng !== null && b.lat && b.lng) {
+          dist = Number((haversineKm(b.lat, b.lng, customerLat, customerLng) * 1.2).toFixed(1));
+          const rawFee = Math.round(dist * (b.shipping_per_km || 2000));
+          ship = Math.max(rawFee, b.shipping_min_fee || 0);
+          shipLabel = `±${dist} km (Rp ${ship.toLocaleString('id-ID')})`;
+        } else {
+          shipLabel = 'Klik "Ambil GPS" untuk hitung jarak';
+        }
+      }
+
+      const total = subtotal + ship;
+      lastEst = {
+        serviceName: sv.name,
+        unit: unitLabel,
+        unitPrice,
+        qty,
+        subtotal,
+        weight: sv.unit === 'kg' ? qty : 0,
+        distance: dist,
+        shipping: ship,
+        total
+      };
+      document.getElementById('estDetail').innerHTML =
+        `<div>${escapeHtml(sv.name)} (±${qty} ${unitLabel} × Rp ${unitPrice.toLocaleString('id-ID')}) = <strong>Rp ${subtotal.toLocaleString('id-ID')}</strong></div>` +
+        `<div>Ongkir: <strong>${shipLabel}</strong></div>`;
+      document.getElementById('estTotal').textContent = `Rp ${total.toLocaleString('id-ID')}`;
+    }
+
+    document.getElementById('estWeight').addEventListener('input', recalcEstimate);
+    document.getElementById('branch').addEventListener('change', recalcEstimate);
+    document.getElementById('serviceSelect').addEventListener('change', () => {
+      updateQtyLabel();
+      recalcEstimate();
+    });
+
+    renderServices();
+
+    // Muat daftar cabang & layanan live strictly milik tenant (dan opsional 1 cabang tertentu)
     const qParams = new URLSearchParams(window.location.search);
     const tenantParam = qParams.get('tenant') || '';
     const outletParam = qParams.get('outlet') || '';
@@ -181,21 +335,29 @@
       fetch(apiUrl)
         .then((res) => (res.ok ? res.json() : Promise.reject()))
         .then((data) => {
+          if (Array.isArray(data.services) && data.services.length > 0) {
+            SERVICES = data.services;
+            renderServices();
+          }
           if (Array.isArray(data.branches) && data.branches.length > 0) {
+            BRANCH_MAP = {};
             const sel = document.getElementById('branch');
             sel.innerHTML = data.branches.map((b) => {
+              BRANCH_MAP[String(b.id)] = b;
               const label = b.address ? `${b.name} (${b.address})` : b.name;
               const val = `${b.id}|${b.name}|${b.phone || '6285248481527'}`;
-              return `<option value="${val}">${label}</option>`;
+              return `<option value="${val}">${escapeHtml(label)}</option>`;
             }).join('');
             if (data.branches[0].tenant_name) {
               const heroTitle = document.querySelector('.hero h1');
               if (heroTitle) heroTitle.textContent = `Jemput Cucian — ${data.branches[0].tenant_name}`;
             }
+            recalcEstimate();
           }
         })
         .catch(() => { /* Mode prototype statis */ });
     }
+    recalcEstimate();
 
     document.getElementById('gpsBtn').addEventListener('click', () => {
       const status = document.getElementById('gpsStatus');
@@ -206,10 +368,11 @@
       status.textContent = 'Mengambil koordinat lokasi saat ini...';
       navigator.geolocation.getCurrentPosition(
         (pos) => {
-          const lat = pos.coords.latitude.toFixed(6);
-          const lng = pos.coords.longitude.toFixed(6);
-          document.getElementById('maps').value = `https://maps.google.com/?q=${lat},${lng}`;
-          status.textContent = `Titik GPS berhasil diambil (${lat}, ${lng}).`;
+          customerLat = Number(pos.coords.latitude.toFixed(6));
+          customerLng = Number(pos.coords.longitude.toFixed(6));
+          document.getElementById('maps').value = `https://maps.google.com/?q=${customerLat},${customerLng}`;
+          status.textContent = `Titik GPS berhasil diambil (${customerLat}, ${customerLng}).`;
+          recalcEstimate();
         },
         () => {
           status.textContent = 'Izin lokasi ditolak. Anda tetap bisa mengisi alamat lengkap atau tempel link Maps.';
@@ -231,7 +394,10 @@
       const maps = document.getElementById('maps').value.trim();
       const date = document.getElementById('date').value;
       const slot = document.getElementById('slot').value;
-      const notes = document.getElementById('notes').value.trim() || '-';
+      const notesRaw = document.getElementById('notes').value.trim();
+      const serviceSummary = `Layanan: ${lastEst.serviceName} (±${lastEst.qty} ${lastEst.unit} × Rp ${lastEst.unitPrice.toLocaleString('id-ID')} = Rp ${lastEst.subtotal.toLocaleString('id-ID')})`;
+      const fullNotes = notesRaw ? `${serviceSummary} | ${notesRaw}` : serviceSummary;
+      const notes = notesRaw || '-';
       let ref = 'REQ-JMP-' + Math.floor(100 + Math.random() * 900);
       let isLive = false;
 
@@ -248,7 +414,11 @@
               maps_url: maps,
               pickup_date: date,
               pickup_slot: slot,
-              notes: notes === '-' ? '' : notes
+              estimated_weight_kg: lastEst.weight,
+              estimated_distance_km: lastEst.distance,
+              estimated_shipping_fee: lastEst.shipping,
+              estimated_total_price: lastEst.total,
+              notes: fullNotes
             })
           });
           if (res.ok) {
@@ -263,9 +433,12 @@
 
       document.getElementById('resultSummary').innerHTML =
         `Kode: <strong>${ref}</strong>${isLive ? ' (Tersimpan ke Antrean Cabang)' : ''}<br>` +
-        `Cabang: <strong>${branchName}</strong><br>` +
+        `Cabang: <strong>${escapeHtml(branchName)}</strong><br>` +
+        `Layanan: <strong>${escapeHtml(lastEst.serviceName)}</strong> (±${lastEst.qty} ${lastEst.unit} × Rp ${lastEst.unitPrice.toLocaleString('id-ID')} = Rp ${lastEst.subtotal.toLocaleString('id-ID')})<br>` +
         `Jadwal: <strong>${date} (${slot})</strong><br>` +
-        `Alamat: ${address}`;
+        `Estimasi Ongkir: <strong>Rp ${lastEst.shipping.toLocaleString('id-ID')}</strong>${lastEst.distance > 0 ? ` (±${lastEst.distance} km)` : ''}<br>` +
+        `Total Sementara: <strong>Rp ${lastEst.total.toLocaleString('id-ID')}</strong><br>` +
+        `Alamat: ${escapeHtml(address)}`;
 
       const msg = [
         `Halo ${branchName}, saya mau Request Jemput Laundry (${ref}):`,
@@ -274,6 +447,9 @@
         `Alamat: ${address}`,
         maps ? `Lokasi Maps: ${maps}` : '',
         `Jadwal: ${date} (${slot})`,
+        `Layanan: ${lastEst.serviceName} (±${lastEst.qty} ${lastEst.unit} × Rp ${lastEst.unitPrice.toLocaleString('id-ID')} = Rp ${lastEst.subtotal.toLocaleString('id-ID')})`,
+        `Estimasi Ongkir: Rp ${lastEst.shipping.toLocaleString('id-ID')}${lastEst.distance > 0 ? ' (±' + lastEst.distance + ' km)' : ''}`,
+        `Total Sementara: Rp ${lastEst.total.toLocaleString('id-ID')} (menunggu timbang/cek kasir)`,
         `Catatan: ${notes}`
       ].filter(Boolean).join('\n');
 

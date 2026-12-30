@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_laundry_offline_app/core/constants/colors.dart';
+import 'package:flutter_laundry_offline_app/core/services/tracking_sync_service.dart';
 import 'package:flutter_laundry_offline_app/core/theme/app_theme.dart';
 import 'package:flutter_laundry_offline_app/core/utils/currency_formatter.dart';
 import 'package:flutter_laundry_offline_app/core/utils/quantity_formatter.dart';
@@ -20,7 +21,20 @@ import 'package:flutter_laundry_offline_app/logic/cubits/service/service_cubit.d
 import 'package:flutter_laundry_offline_app/logic/cubits/service/service_state.dart';
 
 class OrderFormScreen extends StatefulWidget {
-  const OrderFormScreen({super.key});
+  final String? initialCustomerName;
+  final String? initialCustomerPhone;
+  final String? initialNotes;
+  final String? initialPickupAddress;
+  final int? pickupRequestId;
+
+  const OrderFormScreen({
+    super.key,
+    this.initialCustomerName,
+    this.initialCustomerPhone,
+    this.initialNotes,
+    this.initialPickupAddress,
+    this.pickupRequestId,
+  });
 
   @override
   State<OrderFormScreen> createState() => _OrderFormScreenState();
@@ -55,6 +69,20 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   int get _totalPrice {
     final total = _subtotal - _discount;
     return total < 0 ? 0 : total;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialCustomerName != null && widget.initialCustomerName!.isNotEmpty) {
+      _customerNameController.text = widget.initialCustomerName!;
+    }
+    if (widget.initialCustomerPhone != null && widget.initialCustomerPhone!.isNotEmpty) {
+      _customerPhoneController.text = widget.initialCustomerPhone!;
+    }
+    if (widget.initialNotes != null && widget.initialNotes!.isNotEmpty) {
+      _notesController.text = widget.initialNotes!;
+    }
   }
 
   @override
@@ -423,6 +451,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
           items: orderItems,
           dueDate: _dueDate,
           notes: _notesController.text.isNotEmpty ? _notesController.text : null,
+          pickupAddress: widget.initialPickupAddress,
           createdBy: userId,
           initialPayment: payment,
           discount: _discount,
@@ -441,7 +470,10 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
         }
 
         if (state is OrderCreated) {
-          Navigator.pop(context);
+          if (widget.pickupRequestId != null && widget.pickupRequestId! > 0) {
+            TrackingSyncService().updatePickupRequestStatus(widget.pickupRequestId!, 'picked_up');
+          }
+          Navigator.pop(context, true);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text('Order ${state.order.invoiceNo} berhasil dibuat'),
@@ -1183,6 +1215,20 @@ class _CustomerSearchSheet extends StatefulWidget {
 
 class _CustomerSearchSheetState extends State<_CustomerSearchSheet> {
   final TextEditingController _searchController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialCustomerName != null && widget.initialCustomerName!.isNotEmpty) {
+      _customerNameController.text = widget.initialCustomerName!;
+    }
+    if (widget.initialCustomerPhone != null && widget.initialCustomerPhone!.isNotEmpty) {
+      _customerPhoneController.text = widget.initialCustomerPhone!;
+    }
+    if (widget.initialNotes != null && widget.initialNotes!.isNotEmpty) {
+      _notesController.text = widget.initialNotes!;
+    }
+  }
 
   @override
   void dispose() {

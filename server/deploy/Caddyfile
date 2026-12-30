@@ -31,9 +31,6 @@ track.simpun.biz.id {
     handle /api/v1/pickup-requests {
         reverse_proxy localhost:8080
     }
-    handle /api/v1/courier/* {
-        reverse_proxy localhost:8080
-    }
     file_server
 }
 

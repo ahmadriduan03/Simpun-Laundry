@@ -32,13 +32,19 @@ func RandomHex(n int) (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
-// GenerateStoreKey creates a readable fixed store key for an outlet.
+// GenerateStoreKey creates a short, readable 8-character random store key
+// (excluding visually ambiguous characters like O/0/I/1) for an outlet.
 func GenerateStoreKey() (string, error) {
-	raw, err := RandomHex(12)
-	if err != nil {
+	const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+	b := make([]byte, 8)
+	if _, err := rand.Read(b); err != nil {
 		return "", err
 	}
-	return "smp_" + raw, nil
+	out := make([]byte, 8)
+	for i := range b {
+		out[i] = alphabet[int(b[i])%len(alphabet)]
+	}
+	return string(out), nil
 }
 
 // GenerateTempPassword creates an alphanumeric one-time initial password.

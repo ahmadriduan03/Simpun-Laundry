@@ -11,6 +11,7 @@ import 'package:flutter_laundry_offline_app/logic/cubits/auth/auth_state.dart';
 import 'package:flutter_laundry_offline_app/presentation/screens/auth/login_screen.dart';
 import 'package:flutter_laundry_offline_app/presentation/screens/main_screen.dart';
 import 'package:flutter_laundry_offline_app/presentation/screens/onboarding/onboarding_screen.dart';
+import 'package:flutter_laundry_offline_app/presentation/screens/onboarding/store_key_onboarding_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -37,14 +38,23 @@ void main() async {
 
   final prefs = results[0] as SharedPreferences;
   final showOnboarding = !(prefs.getBool('onboarding_complete') ?? false);
+  final showStoreKeyOnboarding = !(prefs.getBool(StoreKeyOnboardingScreen.prefKeyDone) ?? false);
 
-  runApp(MyApp(showOnboarding: showOnboarding));
+  runApp(MyApp(
+    showOnboarding: showOnboarding,
+    showStoreKeyOnboarding: showStoreKeyOnboarding,
+  ));
 }
 
 class MyApp extends StatelessWidget {
   final bool showOnboarding;
+  final bool showStoreKeyOnboarding;
 
-  const MyApp({super.key, required this.showOnboarding});
+  const MyApp({
+    super.key,
+    required this.showOnboarding,
+    required this.showStoreKeyOnboarding,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -54,7 +64,10 @@ class MyApp extends StatelessWidget {
         title: 'Simpun',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme,
-        home: AuthWrapper(showOnboarding: showOnboarding),
+        home: AuthWrapper(
+          showOnboarding: showOnboarding,
+          showStoreKeyOnboarding: showStoreKeyOnboarding,
+        ),
       ),
     );
   }
@@ -63,8 +76,13 @@ class MyApp extends StatelessWidget {
 /// Wrapper widget that handles auth state changes
 class AuthWrapper extends StatefulWidget {
   final bool showOnboarding;
+  final bool showStoreKeyOnboarding;
 
-  const AuthWrapper({super.key, required this.showOnboarding});
+  const AuthWrapper({
+    super.key,
+    required this.showOnboarding,
+    required this.showStoreKeyOnboarding,
+  });
 
   @override
   State<AuthWrapper> createState() => _AuthWrapperState();
@@ -72,11 +90,13 @@ class AuthWrapper extends StatefulWidget {
 
 class _AuthWrapperState extends State<AuthWrapper> {
   late bool _showOnboarding;
+  late bool _showStoreKeyOnboarding;
 
   @override
   void initState() {
     super.initState();
     _showOnboarding = widget.showOnboarding;
+    _showStoreKeyOnboarding = widget.showStoreKeyOnboarding;
   }
 
   void _onOnboardingComplete() async {
@@ -84,6 +104,15 @@ class _AuthWrapperState extends State<AuthWrapper> {
     await prefs.setBool('onboarding_complete', true);
     setState(() {
       _showOnboarding = false;
+    });
+  }
+
+  void _onStoreKeyOnboardingComplete() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(StoreKeyOnboardingScreen.prefKeyDone, true);
+    if (!mounted) return;
+    setState(() {
+      _showStoreKeyOnboarding = false;
     });
   }
 
@@ -108,8 +137,13 @@ class _AuthWrapperState extends State<AuthWrapper> {
           );
         }
 
-        // Show main screen if authenticated
+        // Show Store Key onboarding once after first login, then MainScreen
         if (state is AuthAuthenticated) {
+          if (_showStoreKeyOnboarding) {
+            return StoreKeyOnboardingScreen(
+              onComplete: _onStoreKeyOnboardingComplete,
+            );
+          }
           return const MainScreen();
         }
 

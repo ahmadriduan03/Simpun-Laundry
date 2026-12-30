@@ -105,6 +105,7 @@ class OrderCubit extends Cubit<OrderState> {
     required List<OrderItem> items,
     required DateTime dueDate,
     String? notes,
+    String? pickupAddress,
     int? createdBy,
     int initialPayment = 0,
     int discount = 0,
@@ -195,6 +196,7 @@ class OrderCubit extends Cubit<OrderState> {
         discount: discount,
         paid: paidAmount,
         notes: notes?.trim(),
+        pickupAddress: pickupAddress?.trim(),
         createdBy: createdBy,
       );
 

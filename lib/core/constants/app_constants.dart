@@ -64,6 +64,8 @@ class AppConstants {
   static const String keyCloudPlan = 'cloud_plan';
   static const String keyCloudStatus = 'cloud_status';
   static const String keyCloudExpiresAt = 'cloud_expires_at';
+  static const String keyCloudOwnerName = 'cloud_owner_name';
+  static const String keyCloudTenantName = 'cloud_tenant_name';
   static const String keyLastSyncedAt = 'last_synced_at';
   static const String keySyncEnabled = 'sync_enabled';
 

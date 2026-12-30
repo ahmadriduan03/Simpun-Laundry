@@ -658,7 +658,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 context: context,
                                 icon: Icons.badge,
                                 title: 'Komisi Karyawan / Borongan',
-                                subtitle: 'Skema komisi cuci, setrika, kurir & rekap',
+                                subtitle: 'Skema komisi cuci, setrika & rekap',
                                 onTap: () {
                                   Navigator.push(
                                     context,

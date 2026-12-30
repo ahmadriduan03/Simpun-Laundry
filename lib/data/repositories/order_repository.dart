@@ -292,20 +292,12 @@ class OrderRepository {
   Future<void> updateLogistics({
     required int orderId,
     String? rackLocation,
-    bool? isDelivery,
-    String? pickupAddress,
-    String? courierName,
-    int? deliveryFee,
   }) async {
     final db = await _databaseHelper.database;
     final updates = <String, Object?>{
       'updated_at': DateTime.now().toIso8601String(),
     };
     if (rackLocation != null) updates['rack_location'] = rackLocation.trim();
-    if (isDelivery != null) updates['is_delivery'] = isDelivery ? 1 : 0;
-    if (pickupAddress != null) updates['pickup_address'] = pickupAddress.trim();
-    if (courierName != null) updates['courier_name'] = courierName.trim();
-    if (deliveryFee != null) updates['delivery_fee'] = deliveryFee;
 
     await db.update('orders', updates, where: 'id = ?', whereArgs: [orderId]);
 
@@ -313,7 +305,7 @@ class OrderRepository {
       action: 'UPDATE_ORDER_LOGISTICS',
       entityType: 'order',
       entityId: orderId.toString(),
-      details: 'Rak: ${rackLocation ?? '-'}, Kurir: ${courierName ?? '-'}',
+      details: 'Rak: ${rackLocation ?? '-'}',
     );
   }
 

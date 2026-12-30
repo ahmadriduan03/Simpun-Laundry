@@ -49,17 +49,30 @@ func (rl *RateLimiter) cleanup() {
 }
 
 func clientIP(r *http.Request) string {
-	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
-		if idx := strings.Index(xff, ","); idx != -1 {
-			return strings.TrimSpace(xff[:idx])
-		}
-		return xff
-	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err == nil {
-		return host
+	if err != nil {
+		host = r.RemoteAddr
 	}
-	return r.RemoteAddr
+	parsed := net.ParseIP(host)
+	isTrustedProxy := parsed != nil && parsed.IsLoopback()
+
+	// Hanya percaya header proxy jika koneksi datang langsung dari reverse proxy lokal (Caddy).
+	if isTrustedProxy {
+		if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+			parts := strings.Split(xff, ",")
+			// Ambil IP paling kanan yang ditambahkan oleh reverse proxy tepercaya.
+			for i := len(parts) - 1; i >= 0; i-- {
+				candidate := strings.TrimSpace(parts[i])
+				if candidate != "" && net.ParseIP(candidate) != nil {
+					return candidate
+				}
+			}
+		}
+		if xrip := strings.TrimSpace(r.Header.Get("X-Real-IP")); xrip != "" && net.ParseIP(xrip) != nil {
+			return xrip
+		}
+	}
+	return host
 }
 
 func (rl *RateLimiter) Allow(key string) bool {

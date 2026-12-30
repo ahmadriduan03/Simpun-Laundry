@@ -28,6 +28,7 @@ type OutletContext struct {
 	TenantID           int64
 	OutletID           int64
 	TenantName         string
+	OwnerName          string
 	OutletName         string
 	Address            string
 	Phone              string
@@ -79,13 +80,13 @@ func (s *Server) ResolveStoreKey(ctx context.Context, rawKey string) (*OutletCon
 	keyHash := auth.SHA256Hex(rawKey)
 	var oc OutletContext
 	err := s.DB.QueryRow(ctx, `
-		SELECT t.id, o.id, t.name, o.name, COALESCE(o.address, ''), COALESCE(o.phone, ''),
+		SELECT t.id, o.id, t.name, COALESCE(t.owner_name, ''), o.name, COALESCE(o.address, ''), COALESCE(o.phone, ''),
 		       t.plan, t.subscription_status, t.expires_at, o.must_change_password
 		FROM outlets o
 		JOIN tenants t ON t.id = o.tenant_id
 		WHERE o.store_key_hash = $1 AND o.is_active = TRUE
 	`, keyHash).Scan(
-		&oc.TenantID, &oc.OutletID, &oc.TenantName, &oc.OutletName,
+		&oc.TenantID, &oc.OutletID, &oc.TenantName, &oc.OwnerName, &oc.OutletName,
 		&oc.Address, &oc.Phone, &oc.Plan, &oc.SubscriptionStatus, &oc.ExpiresAt,
 		&oc.MustChangePassword,
 	)

@@ -110,8 +110,11 @@ func (s *Server) HandleOwnerRegister(w http.ResponseWriter, r *http.Request) {
 					<li>Tenant ID: <b>%d</b> | Outlet ID (Cabang Utama): <b>%d</b></li>
 					<li>Dashboard Owner: <a href="https://cabang.%s/login.html">https://cabang.%s/login.html</a></li>
 					<li>Store Key Cabang Utama: <code>%s</code></li>
+					<li>Username Awal Aplikasi HP: <code>owner</code></li>
+					<li>Password Awal Aplikasi HP: <code>admin123</code></li>
 					<li>Link Download APK: <a href="%s">%s</a></li>
 				</ul>
+				<p>Saat login pertama di aplikasi HP (pakai <code>owner</code> / <code>admin123</code>), masukkan <b>Store Key</b> di atas agar Nama Usaha, No. HP, Nama Owner, dan status paket (Free) otomatis terhubung.</p>
 				<p>Seluruh fitur kasir offline dapat langsung digunakan gratis selamanya. Fitur cloud &amp; multi-cabang (Link Tracking, Form Jemput, Branding, Voucher Lintas Cabang, dan Tambah Cabang) akan aktif otomatis setelah Anda upgrade ke paket <b>Pro</b> melalui Dashboard Owner.</p>
 			`, toName, biz, tid, oid, domain, domain, sk, apkURL, apkURL)
 			_ = s.SendBrevoEmail(context.Background(), toEmail, toName, "Selamat Datang di Simpun — Aktivasi Paket Free", html)
@@ -482,6 +485,63 @@ func (s *Server) HandleOwnerOutletRotateKey(w http.ResponseWriter, r *http.Reque
 	WriteJSON(w, http.StatusOK, map[string]any{"outlet_id": outletID, "store_key": newKey})
 }
 
+// HandleOwnerOutletShipping updates per-branch pickup/delivery shipping rules & GPS coordinates.
+func (s *Server) HandleOwnerOutletShipping(w http.ResponseWriter, r *http.Request) {
+	claims := s.RequireRole(w, r, "owner", "super_admin")
+	if claims == nil {
+		return
+	}
+	if r.Method != http.MethodPut && r.Method != http.MethodPost {
+		WriteJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method tidak diizinkan"})
+		return
+	}
+	var req struct {
+		OutletID int64   `json:"outlet_id"`
+		Mode     string  `json:"shipping_mode"` // 'free' | 'flat' | 'distance'
+		FlatFee  int     `json:"shipping_flat_fee"`
+		PerKm    int     `json:"shipping_per_km"`
+		MinFee   int     `json:"shipping_min_fee"`
+		MaxKm    float64 `json:"shipping_max_km"`
+		Lat      float64 `json:"lat"`
+		Lng      float64 `json:"lng"`
+	}
+	if err := ReadJSON(r, &req, 1<<20); err != nil || req.OutletID <= 0 {
+		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "outlet_id wajib diisi"})
+		return
+	}
+	if req.Mode != "flat" && req.Mode != "distance" {
+		req.Mode = "free"
+	}
+	if req.FlatFee < 0 || req.PerKm < 0 || req.MinFee < 0 {
+		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "tarif ongkir tidak boleh negatif"})
+		return
+	}
+	if req.Lat < -90 || req.Lat > 90 || req.Lng < -180 || req.Lng > 180 {
+		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "koordinat latitude/longitude tidak valid"})
+		return
+	}
+	if req.MaxKm <= 0 {
+		req.MaxKm = 10
+	}
+	tag, err := s.DB.Exec(r.Context(), `
+		UPDATE outlets SET
+			shipping_mode = $1,
+			shipping_flat_fee = $2,
+			shipping_per_km = $3,
+			shipping_min_fee = $4,
+			shipping_max_km = $5,
+			lat = NULLIF($6, 0),
+			lng = NULLIF($7, 0),
+			updated_at = NOW()
+		WHERE id = $8 AND tenant_id = $9
+	`, req.Mode, req.FlatFee, req.PerKm, req.MinFee, req.MaxKm, req.Lat, req.Lng, req.OutletID, claims.TenantID)
+	if err != nil || tag.RowsAffected() == 0 {
+		WriteJSON(w, http.StatusNotFound, map[string]string{"error": "cabang tidak ditemukan"})
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
 func (s *Server) HandleOwnerSummary(w http.ResponseWriter, r *http.Request) {
 	claims := s.RequireRole(w, r, "owner", "branch_manager", "super_admin")
 	if claims == nil {
@@ -597,6 +657,16 @@ func (s *Server) HandleOwnerServices(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := ReadJSON(r, &req, 1<<20); err != nil || req.Name == "" || req.Unit == "" {
 			WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "name dan unit wajib diisi"})
+			return
+		}
+		req.Name = strings.TrimSpace(req.Name)
+		req.Unit = strings.ToLower(strings.TrimSpace(req.Unit))
+		if req.Unit != "kg" && req.Unit != "pcs" && req.Unit != "m2" {
+			WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "satuan layanan hanya boleh kg, pcs, atau m2"})
+			return
+		}
+		if req.Price < 0 {
+			WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "harga layanan tidak boleh negatif"})
 			return
 		}
 		if req.EntityUUID == "" {

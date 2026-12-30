@@ -8,6 +8,7 @@ import 'package:flutter_laundry_offline_app/logic/cubits/order/order_state.dart'
 import 'package:flutter_laundry_offline_app/logic/cubits/service/service_cubit.dart';
 import 'package:flutter_laundry_offline_app/presentation/screens/orders/order_form_screen.dart';
 import 'package:flutter_laundry_offline_app/presentation/screens/orders/order_detail_screen.dart';
+import 'package:flutter_laundry_offline_app/presentation/screens/orders/pickup_queue_screen.dart';
 import 'package:flutter_laundry_offline_app/presentation/widgets/order_card.dart';
 
 class OrderListScreen extends StatefulWidget {
@@ -181,6 +182,50 @@ class _OrderListScreenState extends State<OrderListScreen> {
                       ),
                     ),
                   ),
+                  // Tombol Antrean Jemput (Hybrid)
+                  Tooltip(
+                    message: 'Antrean Jemput',
+                    child: InkWell(
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => MultiBlocProvider(
+                              providers: [
+                                BlocProvider.value(value: context.read<OrderCubit>()),
+                                BlocProvider.value(value: context.read<CustomerCubit>()),
+                                BlocProvider.value(value: context.read<ServiceCubit>()),
+                              ],
+                              child: const PickupQueueScreen(),
+                            ),
+                          ),
+                        );
+                      },
+                      borderRadius: AppRadius.smRadius,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.2),
+                          borderRadius: AppRadius.smRadius,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.local_shipping_outlined, color: Colors.white, size: 18),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Jemput',
+                              style: AppTypography.labelMedium.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (Navigator.canPop(context)) const SizedBox(width: 8),
                   // Close button - only show when can pop (pushed from another screen)
                   if (Navigator.canPop(context))
                     GestureDetector(

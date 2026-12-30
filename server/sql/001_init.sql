@@ -51,6 +51,13 @@ CREATE TABLE IF NOT EXISTS outlets (
     name           TEXT NOT NULL,
     address        TEXT,
     phone          TEXT,                -- Nomor WA masing-masing cabang
+    shipping_mode  TEXT NOT NULL DEFAULT 'free', -- 'free' | 'flat' | 'distance'
+    shipping_flat_fee INTEGER NOT NULL DEFAULT 0,
+    shipping_per_km   INTEGER NOT NULL DEFAULT 2000,
+    shipping_min_fee  INTEGER NOT NULL DEFAULT 0,
+    shipping_max_km   NUMERIC(6,2) NOT NULL DEFAULT 10,
+    lat            DOUBLE PRECISION,
+    lng            DOUBLE PRECISION,
     store_key_hash TEXT UNIQUE NOT NULL, -- SHA-256 dari store_key tetap cabang
     must_change_password BOOLEAN NOT NULL DEFAULT TRUE,
     is_active      BOOLEAN NOT NULL DEFAULT TRUE,
@@ -297,6 +304,10 @@ CREATE TABLE IF NOT EXISTS pickup_requests (
     maps_url       TEXT,
     pickup_date    DATE NOT NULL,
     pickup_slot    TEXT NOT NULL,
+    estimated_weight_kg    NUMERIC(6,2) NOT NULL DEFAULT 0,
+    estimated_distance_km  NUMERIC(6,2) NOT NULL DEFAULT 0,
+    estimated_shipping_fee INTEGER NOT NULL DEFAULT 0,
+    estimated_total_price  INTEGER NOT NULL DEFAULT 0,
     notes          TEXT,
     status         TEXT NOT NULL DEFAULT 'requested', -- 'requested' | 'assigned' | 'picked_up' | 'cancelled'
     courier_name   TEXT,

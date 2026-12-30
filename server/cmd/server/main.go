@@ -31,6 +31,7 @@ func main() {
 	srv := &handlers.Server{Cfg: cfg, DB: pool}
 	authLimiter := middleware.NewRateLimiter(20)
 	publicLimiter := middleware.NewRateLimiter(60)
+	syncLimiter := middleware.NewRateLimiter(120)
 
 	mux := http.NewServeMux()
 	// SEO dinamis, health & info update APK
@@ -39,25 +40,18 @@ func main() {
 	mux.HandleFunc("/health", srv.HandleHealth)
 	mux.HandleFunc("/api/v1/app/version", publicLimiter.Wrap(srv.HandleAppVersion))
 
-	// Tracking publik & Antar-Jemput Hybrid
+	// Tracking publik & Form Request Jemput
 	mux.HandleFunc("/api/v1/tracking/", publicLimiter.Wrap(srv.HandleTracking))
 	mux.HandleFunc("/api/v1/public/branches", publicLimiter.Wrap(srv.HandlePublicBranches))
 	mux.HandleFunc("/api/v1/pickup-requests", publicLimiter.Wrap(srv.HandlePickupRequests))
-	mux.HandleFunc("/api/v1/courier/tasks", srv.HandleCourierTasks)
-	mux.HandleFunc("/api/v1/courier/tasks/", func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasSuffix(r.URL.Path, "/status") {
-			srv.HandleCourierTaskStatus(w, r)
-			return
-		}
-		handlers.WriteJSON(w, http.StatusNotFound, map[string]string{"error": "endpoint tidak ditemukan"})
-	})
 
-	// Sync HP Cabang (x-store-key)
-	mux.HandleFunc("/api/v1/sync/whoami", srv.HandleWhoAmI)
-	mux.HandleFunc("/api/v1/sync/push", srv.HandleSyncPush)
-	mux.HandleFunc("/api/v1/sync/pull", srv.HandleSyncPull)
-	mux.HandleFunc("/api/v1/sync/restore", srv.HandleSyncRestore)
-	mux.HandleFunc("/api/v1/sync/pickup-requests", srv.HandleSyncPickupRequests)
+	// Sync HP Cabang (x-store-key) — dilindungi rate limiter
+	mux.HandleFunc("/api/v1/sync/whoami", syncLimiter.Wrap(srv.HandleWhoAmI))
+	mux.HandleFunc("/api/v1/sync/push", syncLimiter.Wrap(srv.HandleSyncPush))
+	mux.HandleFunc("/api/v1/sync/pull", syncLimiter.Wrap(srv.HandleSyncPull))
+	mux.HandleFunc("/api/v1/sync/restore", syncLimiter.Wrap(srv.HandleSyncRestore))
+	mux.HandleFunc("/api/v1/sync/pickup-requests", syncLimiter.Wrap(srv.HandleSyncPickupRequests))
+	mux.HandleFunc("/api/v1/sync/pickup-requests/status", syncLimiter.Wrap(srv.HandleSyncPickupRequestStatus))
 
 	// Webhook Payment Gateway doit.id
 	mux.HandleFunc("/api/v1/webhooks/doit", srv.HandleDoitWebhook)
@@ -70,6 +64,7 @@ func main() {
 	mux.HandleFunc("/api/v1/owner/subscribe", authLimiter.Wrap(srv.HandleOwnerSubscribe))
 	mux.HandleFunc("/api/v1/owner/subscription", srv.HandleOwnerSubscription)
 	mux.HandleFunc("/api/v1/owner/outlets", srv.HandleOwnerOutlets)
+	mux.HandleFunc("/api/v1/owner/outlets/shipping", srv.HandleOwnerOutletShipping)
 	mux.HandleFunc("/api/v1/owner/outlets/", func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/rotate-key") {
 			srv.HandleOwnerOutletRotateKey(w, r)

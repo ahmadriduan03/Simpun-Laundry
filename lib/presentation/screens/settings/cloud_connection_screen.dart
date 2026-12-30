@@ -4,9 +4,10 @@ import 'package:flutter_laundry_offline_app/core/services/app_update_service.dar
 import 'package:flutter_laundry_offline_app/core/services/tracking_sync_service.dart';
 import 'package:flutter_laundry_offline_app/core/theme/app_theme.dart';
 import 'package:flutter_laundry_offline_app/data/repositories/settings_repository.dart';
+import 'package:flutter_laundry_offline_app/presentation/screens/onboarding/store_key_onboarding_screen.dart';
 
-/// Pengaturan Koneksi Cabang (Cloud Sync & Link Tracking Publik).
-/// Netral tanpa tombol beli/checkout agar sesuai kebijakan Google Play Billing.
+/// Menu Koneksi Cabang (Cloud) minimalis:
+/// Store Key, Pulihkan dari Cloud (Pro), dan Cek Pembaruan Aplikasi.
 class CloudConnectionScreen extends StatefulWidget {
   const CloudConnectionScreen({super.key});
 
@@ -15,18 +16,14 @@ class CloudConnectionScreen extends StatefulWidget {
 }
 
 class _CloudConnectionScreenState extends State<CloudConnectionScreen> {
-  final _storeKeyController = TextEditingController();
   final _settingsRepo = SettingsRepository();
   final _syncService = TrackingSyncService();
 
   bool _loading = true;
   bool _busy = false;
-  bool _obscureKey = true;
 
+  String _storeKey = '';
   String _plan = 'free';
-  String _status = 'offline';
-  String _expiresAt = '';
-  String _lastSyncedAt = '';
   bool _enabled = false;
 
   @override
@@ -35,39 +32,62 @@ class _CloudConnectionScreenState extends State<CloudConnectionScreen> {
     _loadCurrent();
   }
 
-  @override
-  void dispose() {
-    _storeKeyController.dispose();
-    super.dispose();
-  }
-
   Future<void> _loadCurrent() async {
     final s = await _settingsRepo.getAllSettings();
     if (!mounted) return;
     setState(() {
-      _storeKeyController.text = s[AppConstants.keyStoreKey] ?? '';
+      _storeKey = s[AppConstants.keyStoreKey] ?? '';
       _plan = s[AppConstants.keyCloudPlan] ?? 'free';
-      _status = s[AppConstants.keyCloudStatus] ?? 'offline';
-      _expiresAt = s[AppConstants.keyCloudExpiresAt] ?? '';
-      _lastSyncedAt = s[AppConstants.keyLastSyncedAt] ?? '';
       _enabled = s[AppConstants.keySyncEnabled] == '1';
       _loading = false;
     });
   }
 
-  Future<void> _connectAndVerify() async {
+  Future<void> _openOnboardingConnect() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (ctx) => StoreKeyOnboardingScreen(
+          onComplete: () => Navigator.pop(ctx),
+        ),
+      ),
+    );
+    if (mounted) {
+      await _loadCurrent();
+    }
+  }
+
+  Future<void> _restoreFromCloud() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.lgRadius),
+        title: const Text('Pulihkan Data dari Cloud?'),
+        content: const Text(
+          'Seluruh data cabang (layanan, voucher, pelanggan & saldo deposit, order, item, & stok) akan ditarik dari server ke HP ini.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppThemeColors.primary,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Pulihkan'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+
     setState(() => _busy = true);
     try {
-      final data = await _syncService.verifyAndSaveStoreKey(
-        storeKey: _storeKeyController.text,
-      );
-      await _loadCurrent();
+      final count = await _syncService.restoreFromCloud();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            'Terhubung ke ${data['outlet_name'] ?? 'cabang'} (${(data['plan'] ?? 'free').toString().toUpperCase()})',
-          ),
+          content: Text('Berhasil memulihkan $count data dari cloud'),
           backgroundColor: AppThemeColors.success,
         ),
       );
@@ -75,7 +95,7 @@ class _CloudConnectionScreenState extends State<CloudConnectionScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Gagal menghubungkan: ${e.toString().replaceFirst('Exception: ', '')}'),
+          content: Text('Gagal restore: ${e.toString().replaceFirst('Exception: ', '')}'),
           backgroundColor: AppThemeColors.error,
         ),
       );
@@ -84,36 +104,17 @@ class _CloudConnectionScreenState extends State<CloudConnectionScreen> {
     }
   }
 
-  Future<void> _flushQueue() async {
-    setState(() => _busy = true);
-    try {
-      final count = await _syncService.flushSyncQueue();
-      await _loadCurrent();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(count > 0 ? '$count data berhasil dikirim ke server' : 'Antrean sync kosong atau server belum terjangkau'),
-          backgroundColor: count > 0 ? AppThemeColors.success : AppThemeColors.primary,
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _disconnect() async {
-    await _syncService.disconnectCloud();
-    await _loadCurrent();
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Koneksi cloud diputuskan. Seluruh data lokal tetap aman.'),
-      ),
-    );
+  String _maskKey(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return 'Belum terhubung';
+    if (trimmed.length <= 4) return trimmed;
+    return '${trimmed.substring(0, 2)}••••${trimmed.substring(trimmed.length - 2)}';
   }
 
   @override
   Widget build(BuildContext context) {
+    final isPro = _enabled && _plan == 'pro';
+
     return Scaffold(
       backgroundColor: AppThemeColors.background,
       appBar: AppBar(
@@ -126,106 +127,102 @@ class _CloudConnectionScreenState extends State<CloudConnectionScreen> {
           : ListView(
               padding: const EdgeInsets.all(AppSpacing.lg),
               children: [
+                // 1. Store Key
                 Container(
                   padding: const EdgeInsets.all(AppSpacing.lg),
                   decoration: BoxDecoration(
-                    color: _enabled && _plan == 'pro'
-                        ? AppThemeColors.primarySurface
-                        : Colors.white,
+                    color: isPro ? AppThemeColors.primarySurface : Colors.white,
                     borderRadius: AppRadius.lgRadius,
                     border: Border.all(
-                      color: _enabled && _plan == 'pro'
-                          ? AppThemeColors.primary
-                          : AppThemeColors.border,
+                      color: isPro ? AppThemeColors.primary : AppThemeColors.border,
                     ),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Row(
                     children: [
-                      Row(
-                        children: [
-                          Icon(
-                            _enabled ? Icons.cloud_done : Icons.cloud_off,
-                            color: _enabled && _plan == 'pro'
-                                ? AppThemeColors.primary
-                                : AppThemeColors.textSecondary,
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          Text(
-                            _enabled ? 'Status: $_status (${_plan.toUpperCase()})' : 'Mode Offline Murni',
-                            style: AppTypography.titleMedium,
-                          ),
-                        ],
+                      Icon(
+                        Icons.vpn_key_outlined,
+                        color: isPro ? AppThemeColors.primary : AppThemeColors.textSecondary,
                       ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        _enabled
-                            ? 'Masa aktif: ${_expiresAt.isEmpty ? '-' : _expiresAt}\nSync terakhir: ${_lastSyncedAt.isEmpty ? 'Belum pernah' : _lastSyncedAt}'
-                            : 'Biarkan kosong jika Anda hanya menggunakan aplikasi secara offline. Semua data tersimpan di HP ini.',
-                        style: AppTypography.bodySmall.copyWith(
-                          color: AppThemeColors.textSecondary,
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Store Key',
+                              style: AppTypography.bodySmall.copyWith(
+                                color: AppThemeColors.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              _maskKey(_storeKey),
+                              style: AppTypography.titleMedium.copyWith(
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 1.2,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: isPro ? AppThemeColors.primary : AppThemeColors.background,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          _enabled ? _plan.toUpperCase() : 'OFFLINE',
+                          style: AppTypography.labelSmall.copyWith(
+                            color: isPro ? Colors.white : AppThemeColors.textSecondary,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
-                TextField(
-                  controller: _storeKeyController,
-                  obscureText: _obscureKey,
-                  decoration: InputDecoration(
-                    labelText: 'Store Key Cabang',
-                    hintText: 'smp_xxxxxxxx...',
-                    prefixIcon: const Icon(Icons.vpn_key_outlined),
-                    suffixIcon: IconButton(
-                      icon: Icon(_obscureKey ? Icons.visibility : Icons.visibility_off),
-                      onPressed: () => setState(() => _obscureKey = !_obscureKey),
-                    ),
-                    border: OutlineInputBorder(borderRadius: AppRadius.mdRadius),
-                    filled: true,
-                    fillColor: Colors.white,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                ElevatedButton.icon(
-                  onPressed: _busy ? null : _connectAndVerify,
-                  icon: _busy
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                        )
-                      : const Icon(Icons.sync),
-                  label: Text(_enabled ? 'Perbarui Status Koneksi' : 'Hubungkan Cabang'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppThemeColors.primary,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: AppRadius.mdRadius),
-                  ),
-                ),
-                if (_enabled) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  OutlinedButton.icon(
-                    onPressed: _busy ? null : _flushQueue,
-                    icon: const Icon(Icons.cloud_upload_outlined),
-                    label: const Text('Kirim Antrean Sync Sekarang'),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 13),
+
+                // Jika belum terhubung, buka onboarding Store Key
+                if (!_enabled) ...[
+                  ElevatedButton.icon(
+                    onPressed: _busy ? null : _openOnboardingConnect,
+                    icon: const Icon(Icons.vpn_key_outlined),
+                    label: const Text('Masukkan Store Key'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppThemeColors.primary,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(borderRadius: AppRadius.mdRadius),
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.sm),
-                  TextButton.icon(
-                    onPressed: _busy ? null : _disconnect,
-                    icon: const Icon(Icons.link_off, color: AppThemeColors.error),
-                    label: const Text(
-                      'Putuskan Koneksi Cloud',
-                      style: TextStyle(color: AppThemeColors.error),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+
+                // 2. Pulihkan dari Cloud (muncul saat Pro aktif)
+                if (isPro) ...[
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : _restoreFromCloud,
+                    icon: _busy
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.cloud_download_outlined),
+                    label: const Text('Pulihkan dari Cloud'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppThemeColors.primary,
+                      side: const BorderSide(color: AppThemeColors.primary),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(borderRadius: AppRadius.mdRadius),
                     ),
                   ),
+                  const SizedBox(height: AppSpacing.md),
                 ],
-                const SizedBox(height: AppSpacing.md),
+
+                // 3. Cek Pembaruan Aplikasi
                 OutlinedButton.icon(
                   onPressed: _busy
                       ? null
@@ -233,7 +230,7 @@ class _CloudConnectionScreenState extends State<CloudConnectionScreen> {
                   icon: const Icon(Icons.system_update_outlined),
                   label: const Text('Cek Pembaruan Aplikasi (v${AppConstants.appVersion})'),
                   style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(borderRadius: AppRadius.mdRadius),
                   ),
                 ),

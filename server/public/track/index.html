@@ -561,20 +561,30 @@
       // Branding logo, teks promo, dan alamat cabang live jika dikirim dari API Go
       const logoEl = document.getElementById('brandLogo');
       if (logoEl && data.logo_url) {
-        logoEl.src = data.logo_url;
+        const safeLogo = String(data.logo_url).trim();
+        if (safeLogo.startsWith('/uploads/') || safeLogo.startsWith('https://') || safeLogo.startsWith('http://')) {
+          logoEl.src = safeLogo;
+        }
       }
       const promoEl = document.getElementById('promoBanner');
       if (promoEl) {
         if (data.promo_text && data.promo_text.trim()) {
           promoEl.style.display = 'block';
-          promoEl.innerHTML = '<strong>Promo:</strong> ' + data.promo_text.replace(/[<>]/g, '');
+          promoEl.textContent = '';
+          const strong = document.createElement('strong');
+          strong.textContent = 'Promo: ';
+          promoEl.appendChild(strong);
+          promoEl.appendChild(document.createTextNode(String(data.promo_text).trim()));
         } else if (data.tenant_name) {
           promoEl.style.display = 'none';
         }
       }
       const footerEl = document.getElementById('outletFooter');
       if (footerEl && data.outlet_address) {
-        footerEl.innerHTML = data.outlet_address.replace(/[<>]/g, '') + '<br />Data diperbarui otomatis dari sistem Simpun';
+        footerEl.textContent = '';
+        footerEl.appendChild(document.createTextNode(String(data.outlet_address)));
+        footerEl.appendChild(document.createElement('br'));
+        footerEl.appendChild(document.createTextNode('Data diperbarui otomatis dari sistem Simpun'));
       }
       const nameEl = document.getElementById('brandName');
       const outletEl = document.getElementById('outletName');
