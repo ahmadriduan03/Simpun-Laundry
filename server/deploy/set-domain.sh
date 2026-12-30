@@ -11,7 +11,7 @@ if [ $# -ne 1 ]; then
 fi
 
 NEW_DOMAIN="$1"
-OLD_DOMAIN="simpunlaundry.id"
+OLD_DOMAIN="simpun.biz.id"
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
 echo "Mengganti domain '$OLD_DOMAIN' -> '$NEW_DOMAIN' di $ROOT_DIR ..."

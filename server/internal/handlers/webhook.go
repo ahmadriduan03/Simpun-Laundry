@@ -83,6 +83,18 @@ func (s *Server) ActivateSubscriptionPaid(ctx context.Context, invoiceNo string)
 	if emailSentAt == nil && ownerEmail != "" {
 		apkURL := s.GetSetting(ctx, "apk_download_url", s.Cfg.APKDownloadURL)
 		tempPass, _ := auth.GenerateTempPassword(10)
+		domain := s.Cfg.AppDomain
+		if domain == "" {
+			domain = "simpun.biz.id"
+		}
+		var mainOutletID int64
+		_ = s.DB.QueryRow(ctx, `SELECT id FROM outlets WHERE tenant_id = $1 ORDER BY id ASC LIMIT 1`, tenantID).Scan(&mainOutletID)
+		if mainOutletID < 1 {
+			mainOutletID = 1
+		}
+		pickupAllURL := fmt.Sprintf("https://track.%s/jemput/?tenant=%d", domain, tenantID)
+		pickupMainURL := fmt.Sprintf("https://track.%s/jemput/?tenant=%d&outlet=%d", domain, tenantID, mainOutletID)
+
 		expText := "-"
 		if expiresAt != nil {
 			expText = expiresAt.Format("02 Jan 2006")
@@ -94,12 +106,18 @@ func (s *Server) ActivateSubscriptionPaid(ctx context.Context, invoiceNo string)
 				<li>Invoice: <b>%s</b></li>
 				<li>Nominal: <b>Rp %d</b></li>
 				<li>Aktif sampai: <b>%s</b></li>
-				<li>Dashboard Owner: <a href="https://cabang.%s">https://cabang.%s</a></li>
+				<li>Tenant ID: <b>%d</b> | Outlet ID (Cabang Utama): <b>%d</b></li>
+				<li>Dashboard Owner: <a href="https://cabang.%s/login.html">https://cabang.%s/login.html</a></li>
 				<li>Kredensial awal APK (wajib diganti saat login pertama): <code>%s</code></li>
 				<li>Link Download APK: <a href="%s">%s</a></li>
 			</ul>
+			<h3>URL Form Jemput Pelanggan</h3>
+			<ul>
+				<li>Form Jemput Usaha (Semua Cabang Anda): <a href="%s">%s</a></li>
+				<li>Form Jemput Cabang Utama (Bio IG / WA Cabang): <a href="%s">%s</a></li>
+			</ul>
 			<p>Gunakan <code>store_key</code> Cabang Utama Anda di Dashboard Owner → Kelola Cabang.</p>
-		`, ownerName, planCode, tenantName, invoiceNo, amount, expText, s.Cfg.AppDomain, s.Cfg.AppDomain, tempPass, apkURL, apkURL)
+		`, ownerName, planCode, tenantName, invoiceNo, amount, expText, tenantID, mainOutletID, domain, domain, tempPass, apkURL, apkURL, pickupAllURL, pickupAllURL, pickupMainURL, pickupMainURL)
 
 		if err := s.SendBrevoEmail(ctx, ownerEmail, ownerName, "Aktivasi Simpun Pro - "+invoiceNo, html); err != nil {
 			log.Printf("gagal kirim email Brevo untuk %s: %v", invoiceNo, err)

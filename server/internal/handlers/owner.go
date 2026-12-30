@@ -97,6 +97,27 @@ func (s *Server) HandleOwnerRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Kirim email aktivasi khusus paket Free langsung saat pendaftaran web selesai.
+	// Untuk paket Pro, email dikirim HANYA setelah pembayaran terverifikasi paid.
+	if req.Plan != "pro" {
+		domain := s.ActiveDomain(r)
+		apkURL := s.GetSetting(ctx, "apk_download_url", s.Cfg.APKDownloadURL)
+		go func(toEmail, toName, biz, sk string, tid, oid int64) {
+			html := fmt.Sprintf(`
+				<h2>Selamat Datang di Simpun (Paket Free)</h2>
+				<p>Halo <b>%s</b>, akun Simpun untuk <b>%s</b> berhasil dibuat (Paket <b>Free — 100%% Offline</b>).</p>
+				<ul>
+					<li>Tenant ID: <b>%d</b> | Outlet ID (Cabang Utama): <b>%d</b></li>
+					<li>Dashboard Owner: <a href="https://cabang.%s/login.html">https://cabang.%s/login.html</a></li>
+					<li>Store Key Cabang Utama: <code>%s</code></li>
+					<li>Link Download APK: <a href="%s">%s</a></li>
+				</ul>
+				<p>Seluruh fitur kasir offline dapat langsung digunakan gratis selamanya. Fitur cloud &amp; multi-cabang (Link Tracking, Form Jemput, Branding, Voucher Lintas Cabang, dan Tambah Cabang) akan aktif otomatis setelah Anda upgrade ke paket <b>Pro</b> melalui Dashboard Owner.</p>
+			`, toName, biz, tid, oid, domain, domain, sk, apkURL, apkURL)
+			_ = s.SendBrevoEmail(context.Background(), toEmail, toName, "Selamat Datang di Simpun — Aktivasi Paket Free", html)
+		}(req.Email, req.OwnerName, req.BusinessName, storeKey, tenantID, outletID)
+	}
+
 	token, _ := auth.SignJWT(auth.Claims{
 		UserID: userID, TenantID: tenantID, Email: req.Email, Role: "owner",
 		Exp: time.Now().Add(7 * 24 * time.Hour).Unix(),

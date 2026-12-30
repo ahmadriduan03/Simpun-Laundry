@@ -171,20 +171,31 @@
     const dateInput = document.getElementById('date');
     dateInput.value = new Date().toISOString().split('T')[0];
 
-    // Muat daftar cabang live dari backend Go jika tersedia (fallback ke demo)
-    fetch('/api/v1/public/branches')
-      .then((res) => (res.ok ? res.json() : Promise.reject()))
-      .then((data) => {
-        if (Array.isArray(data.branches) && data.branches.length > 0) {
-          const sel = document.getElementById('branch');
-          sel.innerHTML = data.branches.map((b) => {
-            const label = b.address ? `${b.name} (${b.address})` : b.name;
-            const val = `${b.id}|${b.name}|${b.phone || '6285248481527'}`;
-            return `<option value="${val}">${label}</option>`;
-          }).join('');
-        }
-      })
-      .catch(() => { /* Mode prototype statis */ });
+    // Muat daftar cabang live strictly milik tenant (dan opsional 1 cabang tertentu)
+    const qParams = new URLSearchParams(window.location.search);
+    const tenantParam = qParams.get('tenant') || '';
+    const outletParam = qParams.get('outlet') || '';
+    if (tenantParam) {
+      const apiUrl = `/api/v1/public/branches?tenant=${encodeURIComponent(tenantParam)}` +
+        (outletParam ? `&outlet=${encodeURIComponent(outletParam)}` : '');
+      fetch(apiUrl)
+        .then((res) => (res.ok ? res.json() : Promise.reject()))
+        .then((data) => {
+          if (Array.isArray(data.branches) && data.branches.length > 0) {
+            const sel = document.getElementById('branch');
+            sel.innerHTML = data.branches.map((b) => {
+              const label = b.address ? `${b.name} (${b.address})` : b.name;
+              const val = `${b.id}|${b.name}|${b.phone || '6285248481527'}`;
+              return `<option value="${val}">${label}</option>`;
+            }).join('');
+            if (data.branches[0].tenant_name) {
+              const heroTitle = document.querySelector('.hero h1');
+              if (heroTitle) heroTitle.textContent = `Jemput Cucian — ${data.branches[0].tenant_name}`;
+            }
+          }
+        })
+        .catch(() => { /* Mode prototype statis */ });
+    }
 
     document.getElementById('gpsBtn').addEventListener('click', () => {
       const status = document.getElementById('gpsStatus');

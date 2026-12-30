@@ -15,8 +15,6 @@ class CloudConnectionScreen extends StatefulWidget {
 }
 
 class _CloudConnectionScreenState extends State<CloudConnectionScreen> {
-  final _apiController = TextEditingController();
-  final _trackController = TextEditingController();
   final _storeKeyController = TextEditingController();
   final _settingsRepo = SettingsRepository();
   final _syncService = TrackingSyncService();
@@ -39,8 +37,6 @@ class _CloudConnectionScreenState extends State<CloudConnectionScreen> {
 
   @override
   void dispose() {
-    _apiController.dispose();
-    _trackController.dispose();
     _storeKeyController.dispose();
     super.dispose();
   }
@@ -49,8 +45,6 @@ class _CloudConnectionScreenState extends State<CloudConnectionScreen> {
     final s = await _settingsRepo.getAllSettings();
     if (!mounted) return;
     setState(() {
-      _apiController.text = s[AppConstants.keyApiBaseUrl] ?? '';
-      _trackController.text = s[AppConstants.keyTrackBaseUrl] ?? '';
       _storeKeyController.text = s[AppConstants.keyStoreKey] ?? '';
       _plan = s[AppConstants.keyCloudPlan] ?? 'free';
       _status = s[AppConstants.keyCloudStatus] ?? 'offline';
@@ -65,8 +59,6 @@ class _CloudConnectionScreenState extends State<CloudConnectionScreen> {
     setState(() => _busy = true);
     try {
       final data = await _syncService.verifyAndSaveStoreKey(
-        apiBaseUrl: _apiController.text,
-        trackBaseUrl: _trackController.text,
         storeKey: _storeKeyController.text,
       );
       await _loadCurrent();
@@ -178,32 +170,6 @@ class _CloudConnectionScreenState extends State<CloudConnectionScreen> {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
-                TextField(
-                  controller: _apiController,
-                  keyboardType: TextInputType.url,
-                  decoration: InputDecoration(
-                    labelText: 'URL API Server',
-                    hintText: 'https://api.domainmu.id',
-                    prefixIcon: const Icon(Icons.dns_outlined),
-                    border: OutlineInputBorder(borderRadius: AppRadius.mdRadius),
-                    filled: true,
-                    fillColor: Colors.white,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                TextField(
-                  controller: _trackController,
-                  keyboardType: TextInputType.url,
-                  decoration: InputDecoration(
-                    labelText: 'URL Tracking Publik',
-                    hintText: 'https://track.domainmu.id',
-                    prefixIcon: const Icon(Icons.track_changes_outlined),
-                    border: OutlineInputBorder(borderRadius: AppRadius.mdRadius),
-                    filled: true,
-                    fillColor: Colors.white,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
                 TextField(
                   controller: _storeKeyController,
                   obscureText: _obscureKey,

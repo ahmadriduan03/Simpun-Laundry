@@ -34,16 +34,8 @@ class AppUpdateService {
   /// Cek update ke server. Jika `silent == true`, error/offline diabaikan diam-diam.
   Future<void> checkAndPromptUpdate(BuildContext context, {bool silent = true}) async {
     final rawBase = (await _settingsRepository.getSetting(AppConstants.keyApiBaseUrl) ?? '').trim();
-    if (rawBase.isEmpty) {
-      if (!silent && context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Isi URL API Server terlebih dahulu untuk mengecek pembaruan.')),
-        );
-      }
-      return;
-    }
-
-    final base = rawBase.endsWith('/') ? rawBase.substring(0, rawBase.length - 1) : rawBase;
+    final effectiveBase = rawBase.isNotEmpty ? rawBase : AppConstants.defaultApiBaseUrl;
+    final base = effectiveBase.endsWith('/') ? effectiveBase.substring(0, effectiveBase.length - 1) : effectiveBase;
     final client = HttpClient()..connectionTimeout = _timeout;
     try {
       final req = await client.getUrl(Uri.parse('$base/api/v1/app/version')).timeout(_timeout);

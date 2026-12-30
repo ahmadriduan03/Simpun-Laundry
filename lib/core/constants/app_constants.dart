@@ -56,6 +56,8 @@ class AppConstants {
   static const String keyQrisPayload = 'qris_payload';
 
   // Cloud / Hybrid Sync Keys (Fase B Tahap 1)
+  static const String defaultApiBaseUrl = 'https://api.simpun.biz.id';
+  static const String defaultTrackBaseUrl = 'https://track.simpun.biz.id';
   static const String keyApiBaseUrl = 'api_base_url';
   static const String keyTrackBaseUrl = 'track_base_url';
   static const String keyStoreKey = 'store_key';

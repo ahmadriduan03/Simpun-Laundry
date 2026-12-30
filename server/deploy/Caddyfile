@@ -1,8 +1,8 @@
-www.simpunlaundry.id {
-    redir https://simpunlaundry.id{uri} permanent
+www.simpun.biz.id {
+    redir https://simpun.biz.id{uri} permanent
 }
 
-simpunlaundry.id {
+simpun.biz.id {
     # robots.txt dan sitemap.xml dirender dinamis oleh Go dari APP_DOMAIN (.env)
     handle /robots.txt {
         reverse_proxy localhost:8080
@@ -16,7 +16,7 @@ simpunlaundry.id {
     file_server
 }
 
-track.simpunlaundry.id {
+track.simpun.biz.id {
     root * /opt/simpun/public/track
     handle_path /uploads/* {
         root * /opt/simpun/uploads
@@ -37,7 +37,7 @@ track.simpunlaundry.id {
     file_server
 }
 
-cabang.simpunlaundry.id {
+cabang.simpun.biz.id {
     root * /opt/simpun/public/owner
     @html path *.html /
     header @html Cache-Control "no-cache"
@@ -54,7 +54,7 @@ cabang.simpunlaundry.id {
     file_server
 }
 
-admin.simpunlaundry.id {
+admin.simpun.biz.id {
     root * /opt/simpun/public/admin
     @html path *.html /
     header @html Cache-Control "no-cache"
@@ -71,6 +71,6 @@ admin.simpunlaundry.id {
     file_server
 }
 
-api.simpunlaundry.id {
+api.simpun.biz.id {
     reverse_proxy localhost:8080
 }

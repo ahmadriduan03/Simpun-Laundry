@@ -15,21 +15,31 @@ import (
 
 const maxCourierProofBytes = 300 * 1024 // 300 KB sesuai rancangan hemat storage VPS
 
-// HandlePublicBranches returns active branches for the public pickup request dropdown.
-// Hanya mengembalikan data publik (id, name, address, phone) tanpa informasi sensitif.
+// HandlePublicBranches returns active branches strictly scoped to a tenant_id (and optional outlet_id)
+// so customers never see branches from other laundry owners.
 func (s *Server) HandlePublicBranches(w http.ResponseWriter, r *http.Request) {
 	if s.DB == nil {
 		WriteJSON(w, http.StatusOK, map[string]any{"branches": []any{}})
+		return
+	}
+	tenantID, _ := strconv.ParseInt(strings.TrimSpace(r.URL.Query().Get("tenant")), 10, 64)
+	outletID, _ := strconv.ParseInt(strings.TrimSpace(r.URL.Query().Get("outlet")), 10, 64)
+	if tenantID <= 0 {
+		WriteJSON(w, http.StatusBadRequest, map[string]any{
+			"error":    "parameter tenant wajib diisi",
+			"branches": []any{},
+		})
 		return
 	}
 	rows, err := s.DB.Query(r.Context(), `
 		SELECT o.id, t.name, o.name, COALESCE(o.address,''), COALESCE(o.phone,'')
 		FROM outlets o
 		JOIN tenants t ON t.id = o.tenant_id
-		WHERE o.is_active = TRUE AND t.subscription_status <> 'suspended'
+		WHERE o.tenant_id = $1 AND ($2 = 0 OR o.id = $2)
+		  AND o.is_active = TRUE AND t.subscription_status <> 'suspended'
 		ORDER BY o.id ASC
 		LIMIT 100
-	`)
+	`, tenantID, outletID)
 	if err != nil {
 		WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal membaca daftar cabang"})
 		return

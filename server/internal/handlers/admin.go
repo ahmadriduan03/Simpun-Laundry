@@ -330,6 +330,7 @@ func (s *Server) HandleAdminCreateTenant(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	domain := s.ActiveDomain(r)
 	WriteJSON(w, http.StatusCreated, map[string]any{
 		"ok":                true,
 		"tenant_id":         tenantID,
@@ -348,7 +349,9 @@ func (s *Server) HandleAdminCreateTenant(w http.ResponseWriter, r *http.Request)
 		"invoice_status":    invoiceStatus,
 		"payment_proof_url": proofURL,
 		"expires_at":        expiresAt,
-		"dashboard_url":     fmt.Sprintf("https://cabang.%s/login.html", s.ActiveDomain(r)),
+		"dashboard_url":     fmt.Sprintf("https://cabang.%s/login.html", domain),
+		"pickup_all_url":    fmt.Sprintf("https://track.%s/jemput/?tenant=%d", domain, tenantID),
+		"pickup_outlet_url": fmt.Sprintf("https://track.%s/jemput/?tenant=%d&outlet=%d", domain, tenantID, outletID),
 		"email_sent":        false,
 	})
 }

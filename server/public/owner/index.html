@@ -10,25 +10,29 @@
   <style>
     :root {
       --primary: #0B63E5;
-      --primary-light: #2196F3;
       --primary-dark: #0842A0;
-      --primary-surface: #E8F3FF;
-      --bg: #F4F8FE;
+      --primary-surface: #EFF5FF;
+      --bg: #F6F7F9;
       --card: #FFFFFF;
-      --text: #1A1A2E;
-      --muted: #64748B;
-      --border: #E2E8F0;
-      --success: #16A34A;
-      --success-bg: #DCFCE7;
-      --warning: #D97706;
-      --warning-bg: #FEF3C7;
-      --danger: #DC2626;
-      --danger-bg: #FEE2E2;
-      --done: #475569;
-      --done-bg: #F1F5F9;
-      --sidebar-w: 250px;
-      --radius: 14px;
-      --shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+      --text: #111827;
+      --text-secondary: #4B5563;
+      --muted: #6B7280;
+      --border: #E5E7EB;
+      --border-strong: #D1D5DB;
+      --surface-subtle: #F9FAFB;
+      --success: #15803D;
+      --success-bg: #F0FDF4;
+      --warning: #B45309;
+      --warning-bg: #FFFBEB;
+      --danger: #B91C1C;
+      --danger-bg: #FEF2F2;
+      --done: #4B5563;
+      --done-bg: #F3F4F6;
+      --sidebar-w: 248px;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --shadow: 0 1px 2px rgba(17, 24, 39, 0.04);
+      --ease: cubic-bezier(0.2, 0, 0, 1);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -38,12 +42,12 @@
       background: var(--bg);
       color: var(--text);
       min-height: 100vh;
+      font-size: 13px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
     }
 
-    .app {
-      display: flex;
-      min-height: 100vh;
-    }
+    .app { display: flex; min-height: 100vh; }
 
     /* Sidebar */
     .sidebar {
@@ -55,11 +59,11 @@
       position: fixed;
       inset: 0 auto 0 0;
       z-index: 40;
-      transition: transform 0.2s ease;
+      transition: transform 0.2s var(--ease);
     }
 
     .brand {
-      padding: 20px 18px;
+      padding: 16px;
       display: flex;
       align-items: center;
       gap: 12px;
@@ -67,10 +71,10 @@
     }
 
     .brand-icon {
-      width: 40px;
-      height: 40px;
-      border-radius: 12px;
-      background: linear-gradient(135deg, #1E88E5, #0B63E5);
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      background: var(--primary);
       color: #fff;
       display: flex;
       align-items: center;
@@ -78,51 +82,54 @@
       flex-shrink: 0;
     }
 
-    .brand-title { font-size: 15px; font-weight: 700; line-height: 1.2; }
-    .brand-sub { font-size: 11px; color: var(--muted); }
+    .brand-title { font-size: 14px; font-weight: 600; line-height: 1.25; color: var(--text); }
+    .brand-sub { font-size: 12px; color: var(--muted); }
 
-    .nav { padding: 14px 10px; flex: 1; overflow-y: auto; }
+    .nav { padding: 12px; flex: 1; overflow-y: auto; }
 
     .nav-btn {
       width: 100%;
       border: 0;
       background: transparent;
-      color: var(--muted);
+      color: var(--text-secondary);
       font-family: inherit;
       font-size: 13px;
       font-weight: 500;
       display: flex;
       align-items: center;
       gap: 10px;
-      padding: 10px 12px;
-      border-radius: 10px;
+      height: 36px;
+      padding: 0 12px;
+      border-radius: var(--radius-sm);
       cursor: pointer;
-      margin-bottom: 4px;
+      margin-bottom: 2px;
       text-align: left;
-      transition: all 0.15s ease;
+      transition: background-color 0.15s var(--ease), color 0.15s var(--ease);
     }
 
-    .nav-btn:hover { background: var(--bg); color: var(--text); }
+    .nav-btn:hover { background: var(--surface-subtle); color: var(--text); }
     .nav-btn.active {
       background: var(--primary-surface);
       color: var(--primary);
-      font-weight: 600;
+      font-weight: 500;
     }
+    .nav-btn:focus-visible { outline: 2px solid rgba(11, 99, 229, 0.35); outline-offset: -2px; }
 
-    .nav-btn svg { width: 18px; height: 18px; flex-shrink: 0; }
+    .nav-btn svg { width: 16px; height: 16px; flex-shrink: 0; stroke-width: 1.75; }
 
     .nav-badge {
       margin-left: auto;
       font-size: 11px;
-      font-weight: 700;
-      padding: 1px 7px;
-      border-radius: 999px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      padding: 1px 6px;
+      border-radius: 6px;
       background: var(--danger-bg);
       color: var(--danger);
     }
 
     .sidebar-footer {
-      padding: 14px 16px;
+      padding: 12px 16px;
       border-top: 1px solid var(--border);
       font-size: 12px;
       display: flex;
@@ -134,21 +141,22 @@
     .logout-btn {
       font-family: inherit;
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 500;
       color: var(--danger);
-      background: var(--danger-bg);
-      border: 0;
-      border-radius: 8px;
-      padding: 6px 10px;
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 4px 10px;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       gap: 4px;
       flex-shrink: 0;
+      transition: background-color 0.15s var(--ease), border-color 0.15s var(--ease);
     }
-    .logout-btn:hover { opacity: 0.9; }
+    .logout-btn:hover { background: var(--danger-bg); border-color: #FECACA; }
 
-    .owner-name { font-weight: 600; color: var(--text); }
+    .owner-name { font-weight: 500; color: var(--text); }
     .owner-role { font-size: 11px; color: var(--muted); }
 
     /* Main */
@@ -163,11 +171,11 @@
     .topbar {
       background: var(--card);
       border-bottom: 1px solid var(--border);
-      padding: 14px 24px;
+      padding: 12px 32px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 16px;
       flex-wrap: wrap;
       position: sticky;
       top: 0;
@@ -179,63 +187,72 @@
       display: none;
       border: 1px solid var(--border);
       background: var(--card);
-      border-radius: 10px;
-      width: 38px;
-      height: 38px;
+      border-radius: var(--radius-sm);
+      width: 36px;
+      height: 36px;
       align-items: center;
       justify-content: center;
       cursor: pointer;
     }
 
-    .page-title { font-size: 18px; font-weight: 700; }
+    .page-title { font-size: 18px; font-weight: 600; color: var(--text); letter-spacing: -0.01em; }
 
     .filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
     select, .btn {
       font-family: inherit;
       font-size: 13px;
-      border-radius: 10px;
+      border-radius: var(--radius-sm);
       border: 1px solid var(--border);
       padding: 8px 12px;
       background: var(--card);
       color: var(--text);
+      transition: background-color 0.15s var(--ease), border-color 0.15s var(--ease), color 0.15s var(--ease);
+    }
+    select:focus-visible, input:focus-visible, textarea:focus-visible, .btn:focus-visible {
+      outline: 2px solid rgba(11, 99, 229, 0.35);
+      outline-offset: 0;
+      border-color: var(--primary);
     }
 
-    .btn { cursor: pointer; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
+    .btn { cursor: pointer; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; line-height: 1.2; }
+    .btn:hover { background: var(--surface-subtle); border-color: var(--border-strong); }
     .btn-primary {
       background: var(--primary);
       border-color: var(--primary);
       color: #fff;
-      font-weight: 600;
+      font-weight: 500;
     }
-    .btn-primary:hover { background: var(--primary-dark); }
-    .btn-sm { padding: 6px 10px; font-size: 12px; }
+    .btn-primary:hover { background: var(--primary-dark); border-color: var(--primary-dark); }
+    .btn-sm { padding: 6px 12px; font-size: 12px; }
 
-    .content { padding: 20px 24px 36px; max-width: 1280px; width: 100%; }
+    .content { padding: 24px 32px 40px; max-width: 1360px; width: 100%; }
 
     .kpi-grid {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 14px;
-      margin-bottom: 18px;
+      gap: 16px;
+      margin-bottom: 20px;
     }
 
     .card {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 18px;
+      padding: 20px;
       box-shadow: var(--shadow);
     }
 
     .kpi-label { font-size: 12px; color: var(--muted); font-weight: 500; }
     .kpi-value {
       font-size: 22px;
-      font-weight: 700;
-      margin-top: 6px;
+      font-weight: 600;
+      margin-top: 8px;
       font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+      color: var(--text);
     }
-    .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+    .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
     .text-success { color: var(--success); }
     .text-danger { color: var(--danger); }
     .text-primary { color: var(--primary); }
@@ -245,48 +262,65 @@
       display: grid;
       grid-template-columns: 1.5fr 1fr;
       gap: 16px;
-      margin-bottom: 16px;
+      margin-bottom: 20px;
     }
 
-    .card-title { font-size: 14px; font-weight: 600; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+    .card-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
 
     .bar-list { display: flex; flex-direction: column; gap: 12px; }
-    .bar-row-top { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
-    .bar-track { height: 8px; border-radius: 999px; background: var(--bg); overflow: hidden; }
-    .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #2196F3, #0B63E5); }
+    .bar-row-top { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-secondary); margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+    .bar-track { height: 6px; border-radius: 4px; background: var(--done-bg); overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 4px; background: var(--primary); }
 
     .status-strip {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 10px;
+      gap: 12px;
     }
     .status-mini {
       padding: 12px;
-      border-radius: 12px;
-      background: var(--bg);
+      border-radius: var(--radius-sm);
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
       text-align: center;
     }
-    .status-mini .num { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
-    .status-mini .lbl { font-size: 11px; color: var(--muted); }
+    .status-mini .num { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .status-mini .lbl { font-size: 12px; color: var(--muted); margin-top: 2px; }
 
     .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th, td {
-      padding: 10px 12px;
+      padding: 12px 16px;
       border-bottom: 1px solid var(--border);
       text-align: left;
       white-space: nowrap;
       font-variant-numeric: tabular-nums;
     }
-    th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); font-weight: 600; background: var(--bg); }
+    th {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 500;
+      background: var(--surface-subtle);
+    }
+    tbody tr:hover td { background: var(--surface-subtle); }
     tr:last-child td { border-bottom: 0; }
 
     .chip {
       display: inline-block;
-      padding: 3px 9px;
-      border-radius: 999px;
+      padding: 2px 8px;
+      border-radius: 6px;
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 500;
     }
     .chip-pending { background: var(--warning-bg); color: var(--warning); }
     .chip-process { background: var(--primary-surface); color: var(--primary); }
@@ -298,7 +332,7 @@
       display: flex;
       gap: 8px;
       flex-wrap: wrap;
-      margin-bottom: 12px;
+      margin-bottom: 16px;
     }
     .search-input {
       flex: 1;
@@ -306,7 +340,7 @@
       font-family: inherit;
       font-size: 13px;
       padding: 8px 12px;
-      border-radius: 10px;
+      border-radius: var(--radius-sm);
       border: 1px solid var(--border);
     }
 
@@ -833,7 +867,9 @@
         <div class="card">
           <div class="card-title">
             <span>Daftar Cabang & Koneksi HP Kasir</span>
-            <button class="btn btn-primary btn-sm" onclick="openModal('Tambah Cabang Baru', 'Di versi produksi, form ini membuat outlet_id dan store_key unik yang dimasukkan 1 kali ke menu Settings → Koneksi Cabang pada HP kasir.')">+ Tambah Cabang</button>
+            ${(window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.sub && window.SIMPUN_OWNER_LIVE.sub.plan !== 'pro')
+              ? `<span class="chip chip-pending">Tambah cabang aktif di Pro</span>`
+              : `<button class="btn btn-primary btn-sm" onclick="openModal('Tambah Cabang Baru', 'Di versi produksi, form ini membuat outlet_id dan store_key unik yang dimasukkan 1 kali ke menu Settings → Koneksi Cabang pada HP kasir.')">+ Tambah Cabang</button>`}
           </div>
           <div class="table-wrap">
             <table>
@@ -855,21 +891,66 @@
           </div>
         </div>
 
+        ${(() => {
+          const livePlan = window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.sub ? window.SIMPUN_OWNER_LIVE.sub.plan : 'pro';
+          if (livePlan !== 'pro') {
+            return `
+              <div class="card" style="margin-top:16px;border-color:#BFDBFE;background:#EFF5FF;">
+                <div class="card-title" style="margin-bottom:8px;">
+                  <span>Fitur Paket Pro Terkunci</span>
+                  <span class="chip chip-pending">Paket Free</span>
+                </div>
+                <p style="font-size:13px;color:var(--text-secondary);line-height:1.6;margin-bottom:12px;">
+                  Fitur berikut akan aktif dan muncul otomatis setelah Anda upgrade ke paket <strong>Pro</strong>:
+                  <strong>Tambah Cabang</strong>, <strong>URL Tracking Publik &amp; Form Jemput</strong>, <strong>Custom Branding &amp; Banner Promo</strong>, serta <strong>Kode Promo / Voucher Lintas Cabang</strong>.
+                </p>
+                <button class="btn btn-primary btn-sm" type="button" onclick="openModal('Upgrade ke Paket Pro', 'Aktifkan paket Pro melalui pembayaran doit.id / QRIS atau konfirmasi admin. Tidak perlu mengganti store_key.')">Upgrade ke Paket Pro</button>
+              </div>
+            `;
+          }
+          return `
+        <div class="card" style="margin-top:16px;">
+          <div class="card-title">
+            <span>URL Tracking Publik &amp; Form Jemput</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px;font-size:12.5px;">
+            <div style="padding:12px 14px;border-radius:12px;background:#F4F8FE;border:1px solid var(--border);">
+              <div style="font-size:11.5px;color:var(--muted);margin-bottom:3px;">Link Tracking Pelanggan (otomatis unik per nota)</div>
+              <div style="font-family:monospace;font-size:12.5px;font-weight:700;color:#0F172A;word-break:break-all;">https://track.simpun.biz.id/?t=&lt;token_order&gt;</div>
+              <div style="font-size:11px;color:var(--muted);margin-top:4px;">Dibuat otomatis oleh aplikasi HP kasir saat menekan tombol Share WA.</div>
+            </div>
+            <div style="padding:12px 14px;border-radius:12px;background:#F4F8FE;border:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+              <div style="flex:1;min-width:200px;">
+                <div style="font-size:11.5px;color:var(--muted);margin-bottom:3px;">Form Jemput Usaha (Semua Cabang Anda)</div>
+                <div id="ownerPickupUrl" style="font-family:monospace;font-size:12.5px;font-weight:700;color:#0F172A;word-break:break-all;">https://track.simpun.biz.id/jemput/?tenant=${(window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.tenantId) || 1}</div>
+              </div>
+              <button class="btn btn-sm" type="button" style="flex-shrink:0;" onclick="navigator.clipboard.writeText(document.getElementById('ownerPickupUrl').textContent);this.textContent='Tersalin!';setTimeout(()=>this.textContent='Salin',1500);">Salin</button>
+            </div>
+            <div style="padding:12px 14px;border-radius:12px;background:#F4F8FE;border:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+              <div style="flex:1;min-width:200px;">
+                <div style="font-size:11.5px;color:var(--muted);margin-bottom:3px;">Form Jemput Spesifik 1 Cabang (Bio IG / WA Cabang)</div>
+                <div id="outletPickupUrl" style="font-family:monospace;font-size:12.5px;font-weight:700;color:#0F172A;word-break:break-all;">https://track.simpun.biz.id/jemput/?tenant=${(window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.tenantId) || 1}&amp;outlet=${(window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.firstOutletId) || 1}</div>
+              </div>
+              <button class="btn btn-sm" type="button" style="flex-shrink:0;" onclick="navigator.clipboard.writeText(document.getElementById('outletPickupUrl').textContent);this.textContent='Tersalin!';setTimeout(()=>this.textContent='Salin',1500);">Salin</button>
+            </div>
+          </div>
+        </div>
+
         <div class="card" style="margin-top:16px;">
           <div class="card-title">
             <span>Custom Branding &amp; Banner Promo (Halaman Tracking)</span>
             <button class="btn btn-primary btn-sm" type="button" onclick="saveOwnerBranding()">Simpan Branding &amp; Promo</button>
           </div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;align-items:start;">
-            <div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;align-items:start;">
+            <div style="min-width:0;">
               <label style="display:block;font-size:12px;font-weight:600;margin-bottom:6px;">Logo Usaha (PNG/JPG/WebP, maks. 2 MB)</label>
               <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-                <img id="brandingLogoPreview" src="logo.png" alt="Preview Logo" width="56" height="56" style="border-radius:14px;object-fit:cover;border:1px solid var(--border);background:#fff;" />
-                <input id="brandingLogoInput" type="file" accept="image/png,image/jpeg,image/webp" onchange="previewBrandingLogo(event)" style="font-size:12px;max-width:240px;" />
+                <img id="brandingLogoPreview" src="logo.png" alt="Preview Logo" width="56" height="56" style="border-radius:14px;object-fit:cover;border:1px solid var(--border);background:#fff;flex-shrink:0;" />
+                <input id="brandingLogoInput" type="file" accept="image/png,image/jpeg,image/webp" onchange="previewBrandingLogo(event)" style="font-size:12px;max-width:100%;" />
               </div>
-              <div style="font-size:11px;color:var(--muted);margin-top:6px;">Tampil di header halaman <code>track.domainmu.id</code> untuk semua cabang Anda.</div>
+              <div style="font-size:11px;color:var(--muted);margin-top:6px;">Tampil di header halaman <code>track.simpun.biz.id</code> untuk semua cabang Anda.</div>
             </div>
-            <div>
+            <div style="min-width:0;">
               <label for="brandingPromoInput" style="display:block;font-size:12px;font-weight:600;margin-bottom:6px;">Teks Banner Promo</label>
               <input id="brandingPromoInput" type="text" value="Diskon 20% cuci karpet &amp; bed cover minggu ini!" oninput="updateBrandingPreview()" placeholder="Kosongkan jika tidak menampilkan banner" style="width:100%;padding:9px 11px;border:1px solid var(--border);border-radius:10px;font:inherit;font-size:13px;" />
               <div id="brandingBannerPreview" style="margin-top:8px;padding:10px 12px;border-radius:12px;background:#E8F3FF;border:1px dashed rgba(11,99,229,0.35);font-size:12px;color:#0842A0;">
@@ -909,6 +990,8 @@
             </table>
           </div>
         </div>
+          `;
+        })()}
       `;
     }
 
@@ -1160,11 +1243,18 @@
         window.simpunOwnerApi.vouchers(),
         window.simpunOwnerApi.subscription()
       ]);
-      window.SIMPUN_OWNER_LIVE = { summary, outlets, audit, services, vouchers, sub };
+      let tenantId = 1;
+      try {
+        const payload = JSON.parse(atob(window.simpunOwnerApi.token().split('.')[1]));
+        if (payload && payload.tid) tenantId = payload.tid;
+      } catch (_) {}
+      const firstOutletId = (outlets && Array.isArray(outlets.outlets) && outlets.outlets[0]) ? outlets.outlets[0].id : 1;
+      window.SIMPUN_OWNER_LIVE = { summary, outlets, audit, services, vouchers, sub, tenantId, firstOutletId };
       if (summary || outlets) {
         const badge = document.querySelector('.topbar .badge, .topbar .chip');
         if (badge) badge.textContent = 'Live Connected';
       }
+      if (STATE.page === 'outlets') render();
     }
 
     document.getElementById('logoutBtn').addEventListener('click', () => {

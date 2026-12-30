@@ -27,16 +27,20 @@ class TrackingSyncService {
 
   /// Validasi store_key ke GET /api/v1/sync/whoami dan simpan identitas cabang + status paket.
   Future<Map<String, dynamic>> verifyAndSaveStoreKey({
-    required String apiBaseUrl,
-    required String trackBaseUrl,
+    String? apiBaseUrl,
+    String? trackBaseUrl,
     required String storeKey,
   }) async {
-    final cleanApi = _normalizeBaseUrl(apiBaseUrl);
-    final cleanTrack = _normalizeBaseUrl(trackBaseUrl);
+    final cleanApi = _normalizeBaseUrl(apiBaseUrl ?? '').isNotEmpty
+        ? _normalizeBaseUrl(apiBaseUrl!)
+        : AppConstants.defaultApiBaseUrl;
+    final cleanTrack = _normalizeBaseUrl(trackBaseUrl ?? '').isNotEmpty
+        ? _normalizeBaseUrl(trackBaseUrl!)
+        : AppConstants.defaultTrackBaseUrl;
     final cleanKey = storeKey.trim();
 
-    if (cleanApi.isEmpty || cleanKey.isEmpty) {
-      throw Exception('URL API dan store_key wajib diisi');
+    if (cleanKey.isEmpty) {
+      throw Exception('Store Key cabang wajib diisi');
     }
 
     final uri = Uri.parse('$cleanApi/api/v1/sync/whoami');
@@ -112,8 +116,9 @@ class TrackingSyncService {
     final settings = await _settingsRepository.getAllSettings();
     final enabled = settings[AppConstants.keySyncEnabled] == '1';
     final plan = settings[AppConstants.keyCloudPlan] ?? 'free';
-    final trackBase = _normalizeBaseUrl(settings[AppConstants.keyTrackBaseUrl] ?? '');
-    if (!enabled || plan != 'pro' || trackBase.isEmpty) return null;
+    final trackBaseRaw = _normalizeBaseUrl(settings[AppConstants.keyTrackBaseUrl] ?? '');
+    final trackBase = trackBaseRaw.isNotEmpty ? trackBaseRaw : AppConstants.defaultTrackBaseUrl;
+    if (!enabled || plan != 'pro') return null;
     return '$trackBase/?t=${Uri.encodeQueryComponent(order.trackingToken!)}';
   }
 
@@ -123,9 +128,10 @@ class TrackingSyncService {
     final settings = await _settingsRepository.getAllSettings();
     final enabled = settings[AppConstants.keySyncEnabled] == '1';
     final plan = settings[AppConstants.keyCloudPlan] ?? 'free';
-    final apiBase = _normalizeBaseUrl(settings[AppConstants.keyApiBaseUrl] ?? '');
+    final apiBaseRaw = _normalizeBaseUrl(settings[AppConstants.keyApiBaseUrl] ?? '');
+    final apiBase = apiBaseRaw.isNotEmpty ? apiBaseRaw : AppConstants.defaultApiBaseUrl;
     final storeKey = (settings[AppConstants.keyStoreKey] ?? '').trim();
-    if (!enabled || plan != 'pro' || apiBase.isEmpty || storeKey.isEmpty) {
+    if (!enabled || plan != 'pro' || storeKey.isEmpty) {
       return false;
     }
 
@@ -157,9 +163,10 @@ class TrackingSyncService {
   /// Kirim antrean lokal `sync_queue` ke server. Mengembalikan jumlah item terkirim.
   Future<int> flushSyncQueue() async {
     final settings = await _settingsRepository.getAllSettings();
-    final apiBase = _normalizeBaseUrl(settings[AppConstants.keyApiBaseUrl] ?? '');
+    final apiBaseRaw = _normalizeBaseUrl(settings[AppConstants.keyApiBaseUrl] ?? '');
+    final apiBase = apiBaseRaw.isNotEmpty ? apiBaseRaw : AppConstants.defaultApiBaseUrl;
     final storeKey = (settings[AppConstants.keyStoreKey] ?? '').trim();
-    if (apiBase.isEmpty || storeKey.isEmpty) return 0;
+    if (storeKey.isEmpty) return 0;
 
     final db = await _dbHelper.database;
     final rows = await db.query('sync_queue', orderBy: 'id ASC', limit: 50);
