@@ -49,6 +49,10 @@ cabang.simpunlaundry.id {
 
 admin.simpunlaundry.id {
     root * /opt/simpun/public/admin
+    handle_path /uploads/* {
+        root * /opt/simpun/uploads
+        file_server
+    }
     handle /api/v1/owner/login {
         reverse_proxy localhost:8080
     }

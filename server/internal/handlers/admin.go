@@ -358,7 +358,7 @@ func (s *Server) HandleAdminPurchases(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := s.DB.Query(r.Context(), `
-		SELECT so.id, so.invoice_no, t.name, so.plan_code, so.billing_cycle, so.amount, so.method, so.status, so.created_at, so.paid_at, so.email_sent_at
+		SELECT so.id, so.invoice_no, t.name, so.plan_code, so.billing_cycle, so.amount, so.method, so.status, COALESCE(so.payment_proof_url,''), so.created_at, so.paid_at, so.email_sent_at
 		FROM subscription_orders so
 		JOIN tenants t ON t.id = so.tenant_id
 		ORDER BY so.created_at DESC LIMIT 200
@@ -371,15 +371,15 @@ func (s *Server) HandleAdminPurchases(w http.ResponseWriter, r *http.Request) {
 	list := make([]map[string]any, 0)
 	for rows.Next() {
 		var id int64
-		var inv, tname, plan, cycle, method, status string
+		var inv, tname, plan, cycle, method, status, proofURL string
 		var amt int
 		var cAt time.Time
 		var pAt, eAt *time.Time
-		if rows.Scan(&id, &inv, &tname, &plan, &cycle, &amt, &method, &status, &cAt, &pAt, &eAt) == nil {
+		if rows.Scan(&id, &inv, &tname, &plan, &cycle, &amt, &method, &status, &proofURL, &cAt, &pAt, &eAt) == nil {
 			list = append(list, map[string]any{
 				"id": id, "invoice_no": inv, "tenant_name": tname, "plan_code": plan,
 				"billing_cycle": cycle, "amount": amt, "method": method, "status": status,
-				"created_at": cAt, "paid_at": pAt, "email_sent_at": eAt,
+				"payment_proof_url": proofURL, "created_at": cAt, "paid_at": pAt, "email_sent_at": eAt,
 			})
 		}
 	}
