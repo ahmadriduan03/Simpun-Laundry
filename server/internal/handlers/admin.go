@@ -526,3 +526,62 @@ func (s *Server) HandleAdminSettingsEmail(w http.ResponseWriter, r *http.Request
 		WriteJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method tidak diizinkan"})
 	}
 }
+
+// HandleAdminSettingsAppVersion manages APK release metadata stored in platform_settings.
+func (s *Server) HandleAdminSettingsAppVersion(w http.ResponseWriter, r *http.Request) {
+	if s.RequireRole(w, r, "super_admin") == nil {
+		return
+	}
+	ctx := r.Context()
+	switch r.Method {
+	case http.MethodGet:
+		buildNum, _ := strconv.Atoi(s.GetSetting(ctx, "app_build_number", "1"))
+		if buildNum < 1 {
+			buildNum = 1
+		}
+		WriteJSON(w, http.StatusOK, map[string]any{
+			"latest_version": s.GetSetting(ctx, "app_latest_version", "1.0.0"),
+			"build_number":   buildNum,
+			"download_url":   s.GetSetting(ctx, "apk_download_url", s.Cfg.APKDownloadURL),
+			"changelog":      s.GetSetting(ctx, "app_changelog", ""),
+			"force_update":   s.GetSetting(ctx, "app_force_update", "false") == "true",
+		})
+	case http.MethodPut:
+		var req struct {
+			LatestVersion string `json:"latest_version"`
+			BuildNumber   int    `json:"build_number"`
+			DownloadURL   string `json:"download_url"`
+			Changelog     string `json:"changelog"`
+			ForceUpdate   bool   `json:"force_update"`
+		}
+		if err := ReadJSON(r, &req, 1<<20); err != nil || strings.TrimSpace(req.LatestVersion) == "" {
+			WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "latest_version wajib diisi"})
+			return
+		}
+		if req.BuildNumber < 1 {
+			req.BuildNumber = 1
+		}
+		forceStr := "false"
+		if req.ForceUpdate {
+			forceStr = "true"
+		}
+		pairs := map[string]string{
+			"app_latest_version": strings.TrimSpace(req.LatestVersion),
+			"app_build_number":   strconv.Itoa(req.BuildNumber),
+			"app_changelog":      strings.TrimSpace(req.Changelog),
+			"app_force_update":   forceStr,
+		}
+		if u := strings.TrimSpace(req.DownloadURL); u != "" {
+			pairs["apk_download_url"] = u
+		}
+		for k, v := range pairs {
+			_, _ = s.DB.Exec(ctx, `
+				INSERT INTO platform_settings (key, value, updated_at) VALUES ($1,$2,NOW())
+				ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+			`, k, v)
+		}
+		WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	default:
+		WriteJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method tidak diizinkan"})
+	}
+}

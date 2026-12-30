@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_laundry_offline_app/core/constants/app_constants.dart';
+import 'package:flutter_laundry_offline_app/core/services/app_update_service.dart';
 import 'package:flutter_laundry_offline_app/core/services/tracking_sync_service.dart';
 import 'package:flutter_laundry_offline_app/core/theme/app_theme.dart';
 import 'package:flutter_laundry_offline_app/data/repositories/settings_repository.dart';
@@ -258,6 +259,18 @@ class _CloudConnectionScreenState extends State<CloudConnectionScreen> {
                     ),
                   ),
                 ],
+                const SizedBox(height: AppSpacing.md),
+                OutlinedButton.icon(
+                  onPressed: _busy
+                      ? null
+                      : () => AppUpdateService().checkAndPromptUpdate(context, silent: false),
+                  icon: const Icon(Icons.system_update_outlined),
+                  label: const Text('Cek Pembaruan Aplikasi (v${AppConstants.appVersion})'),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(borderRadius: AppRadius.mdRadius),
+                  ),
+                ),
               ],
             ),
     );

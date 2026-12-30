@@ -33,10 +33,11 @@ func main() {
 	publicLimiter := middleware.NewRateLimiter(60)
 
 	mux := http.NewServeMux()
-	// SEO dinamis & health
+	// SEO dinamis, health & info update APK
 	mux.HandleFunc("/robots.txt", srv.HandleRobots)
 	mux.HandleFunc("/sitemap.xml", srv.HandleSitemap)
 	mux.HandleFunc("/health", srv.HandleHealth)
+	mux.HandleFunc("/api/v1/app/version", publicLimiter.Wrap(srv.HandleAppVersion))
 
 	// Tracking publik & Antar-Jemput Hybrid
 	mux.HandleFunc("/api/v1/tracking/", publicLimiter.Wrap(srv.HandleTracking))
@@ -98,6 +99,7 @@ func main() {
 	mux.HandleFunc("/api/v1/admin/plans", srv.HandleAdminPlans)
 	mux.HandleFunc("/api/v1/admin/settings/gateway", srv.HandleAdminSettingsGateway)
 	mux.HandleFunc("/api/v1/admin/settings/email", srv.HandleAdminSettingsEmail)
+	mux.HandleFunc("/api/v1/admin/settings/app-version", srv.HandleAdminSettingsAppVersion)
 
 	httpServer := &http.Server{
 		Addr:              ":" + cfg.Port,

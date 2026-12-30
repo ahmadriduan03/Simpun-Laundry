@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -56,6 +57,23 @@ func (s *Server) HandleHealth(w http.ResponseWriter, r *http.Request) {
 		"ok":     true,
 		"db":     dbStatus,
 		"domain": s.ActiveDomain(r),
+	})
+}
+
+// HandleAppVersion returns the latest APK version info for in-app update notifications.
+func (s *Server) HandleAppVersion(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	buildNum, _ := strconv.Atoi(s.GetSetting(ctx, "app_build_number", "1"))
+	if buildNum < 1 {
+		buildNum = 1
+	}
+	force := s.GetSetting(ctx, "app_force_update", "false") == "true"
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"latest_version": s.GetSetting(ctx, "app_latest_version", "1.0.0"),
+		"build_number":   buildNum,
+		"download_url":   s.GetSetting(ctx, "apk_download_url", s.Cfg.APKDownloadURL),
+		"changelog":      s.GetSetting(ctx, "app_changelog", ""),
+		"force_update":   force,
 	})
 }
 

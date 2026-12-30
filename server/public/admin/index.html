@@ -737,6 +737,20 @@ Jika Anda tidak merasa meminta reset password, abaikan email ini.</textarea>
             <button class="btn" onclick="showToast('Simulasi kirim email via Brevo API ke ' + document.getElementById('emailSender').value)">Kirim Test Email</button>
           </div>
         </div>
+        <div class="card" style="margin-top:14px;">
+          <div class="card-title"><span>Notifikasi Update Aplikasi (APK Eksternal)</span></div>
+          <div class="form-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;">
+            <div class="field"><label>Versi Terbaru (contoh: 1.1.0)</label><input id="appLatestVer" value="${(STATE.appVersion && STATE.appVersion.latest_version) || '1.0.0'}" /></div>
+            <div class="field"><label>Build Number (angka naik)</label><input id="appBuildNum" type="number" min="1" value="${(STATE.appVersion && STATE.appVersion.build_number) || 1}" /></div>
+          </div>
+          <div class="field"><label>Link Download APK (Google Drive / Website)</label><input id="appDownloadUrl" value="${(STATE.appVersion && STATE.appVersion.download_url) || s.apkDownloadUrl}" /></div>
+          <div class="field"><label>Catatan Perubahan (Changelog)</label><textarea id="appChangelog" style="min-height:110px;" placeholder="• Perbaikan bug...&#10;• Fitur baru...">${(STATE.appVersion && STATE.appVersion.changelog) || ''}</textarea></div>
+          <label style="display:flex;align-items:center;gap:8px;margin:8px 0 12px;font-size:13px;font-weight:600;cursor:pointer;">
+            <input id="appForceUpdate" type="checkbox" style="width:auto;" ${STATE.appVersion && STATE.appVersion.force_update ? 'checked' : ''} />
+            Wajib Update (sembunyikan tombol "Nanti" di aplikasi)
+          </label>
+          <button class="btn btn-primary" onclick="saveAppVersion()">Simpan Info Update Aplikasi</button>
+        </div>
       `;
     }
 
@@ -767,17 +781,19 @@ Jika Anda tidak merasa meminta reset password, abaikan email ini.</textarea>
       if (!window.simpunAdminApi.token()) return;
       const chip = document.querySelector('.topbar .chip');
       if (chip) chip.textContent = 'Live Connected';
-      const [overviewRes, revRes, tenantsRes, purchasesRes, plansRes, gwRes, emailRes] = await Promise.all([
+      const [overviewRes, revRes, tenantsRes, purchasesRes, plansRes, gwRes, emailRes, appVerRes] = await Promise.all([
         window.simpunAdminApi.request('/api/v1/admin/overview'),
         window.simpunAdminApi.request('/api/v1/admin/revenue'),
         window.simpunAdminApi.request('/api/v1/admin/tenants'),
         window.simpunAdminApi.request('/api/v1/admin/purchases'),
         window.simpunAdminApi.request('/api/v1/admin/plans'),
         window.simpunAdminApi.request('/api/v1/admin/settings/gateway'),
-        window.simpunAdminApi.request('/api/v1/admin/settings/email')
+        window.simpunAdminApi.request('/api/v1/admin/settings/email'),
+        window.simpunAdminApi.request('/api/v1/admin/settings/app-version')
       ]);
       if (overviewRes) STATE.liveOverview = overviewRes;
       if (revRes) STATE.liveRevenue = revRes;
+      if (appVerRes) STATE.appVersion = appVerRes;
       if (tenantsRes && Array.isArray(tenantsRes.tenants)) {
         STATE.tenants = tenantsRes.tenants.map((t) => ({
           id: t.id, name: t.name, owner: t.owner_name, email: t.owner_email,
@@ -1048,6 +1064,22 @@ Jika Anda tidak merasa meminta reset password, abaikan email ini.</textarea>
         body: JSON.stringify(payload)
       });
       showToast('Pengaturan doit.id disimpan');
+    }
+
+    async function saveAppVersion() {
+      const payload = {
+        latest_version: document.getElementById('appLatestVer').value.trim(),
+        build_number: Number(document.getElementById('appBuildNum').value) || 1,
+        download_url: document.getElementById('appDownloadUrl').value.trim(),
+        changelog: document.getElementById('appChangelog').value.trim(),
+        force_update: document.getElementById('appForceUpdate').checked
+      };
+      STATE.appVersion = payload;
+      await window.simpunAdminApi.request('/api/v1/admin/settings/app-version', {
+        method: 'PUT',
+        body: JSON.stringify(payload)
+      });
+      showToast(`Rilis v${payload.latest_version} (build ${payload.build_number}) disimpan`);
     }
 
     async function saveEmail() {
