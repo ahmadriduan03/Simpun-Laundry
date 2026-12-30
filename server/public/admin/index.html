@@ -506,6 +506,57 @@
         !q || t.name.toLowerCase().includes(q) || t.owner.toLowerCase().includes(q)
       );
       return `
+        <div class="card" style="margin-bottom:14px;">
+          <div class="card-title" style="margin-bottom:10px;">
+            <span>Pendaftaran Bypass oleh Super Admin (Tanpa Kirim Email)</span>
+            <button class="btn btn-primary" type="button" onclick="toggleBypassForm()">+ Daftarkan Pengusaha</button>
+          </div>
+          <div id="bypassFormWrap" style="display:${STATE.showBypassForm ? 'block' : 'none'};border-top:1px solid var(--border);padding-top:12px;">
+            <form id="bypassForm" onsubmit="submitBypassTenant(event)">
+              <div class="form-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;">
+                <div class="field"><label>Nama Usaha *</label><input id="bpBiz" required placeholder="Contoh: Berkah Laundry" /></div>
+                <div class="field"><label>Nama Owner *</label><input id="bpOwner" required placeholder="Nama lengkap" /></div>
+                <div class="field"><label>Email Login *</label><input id="bpEmail" type="email" required placeholder="owner@laundrymu.id" /></div>
+                <div class="field"><label>No. WA Cabang Utama *</label><input id="bpPhone" required placeholder="0812xxxxxxxx" /></div>
+                <div class="field"><label>Password (kosong = acak)</label><input id="bpPass" placeholder="Min. 6 karakter / otomatis" /></div>
+                <div class="field">
+                  <label>Paket</label>
+                  <select id="bpPlan" onchange="updateBypassAmount()">
+                    <option value="pro" selected>Pro (Cloud &amp; Multi-Cabang)</option>
+                    <option value="free">Free (Offline)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Siklus</label>
+                  <select id="bpCycle" onchange="updateBypassAmount()">
+                    <option value="monthly" selected>Bulanan (30 hari)</option>
+                    <option value="yearly">Tahunan (365 hari)</option>
+                  </select>
+                </div>
+                <div class="field"><label>Nominal Invoice (Rp)</label><input id="bpAmount" type="number" min="0" value="89000" /></div>
+                <div class="field"><label>Upload Bukti Bayar (PNG/JPG/PDF, ≤2MB)</label><input id="bpProof" type="file" accept="image/png,image/jpeg,image/webp,application/pdf" /></div>
+              </div>
+              <label style="display:flex;align-items:center;gap:8px;margin:10px 0 12px;font-size:13px;font-weight:600;cursor:pointer;">
+                <input id="bpMarkPaid" type="checkbox" checked style="width:auto;" />
+                Tandai Lunas (Paid) — langsung aktifkan paket &amp; catat invoice lunas
+              </label>
+              <button class="btn btn-success" type="submit" id="bpSubmitBtn">Simpan Akun &amp; Buat Invoice</button>
+            </form>
+            <div id="bypassResult" style="display:${STATE.lastBypassResult ? 'block' : 'none'};margin-top:14px;padding:12px;border-radius:12px;background:#DCFCE7;border:1px solid #86EFAC;color:#14532D;font-size:12.5px;line-height:1.6;">
+              ${STATE.lastBypassResult ? `
+                <strong>Akun &amp; Invoice Berhasil Dicatat (Email tidak dikirim otomatis)</strong><br />
+                Invoice: <b>${STATE.lastBypassResult.invoice_no}</b> (${STATE.lastBypassResult.invoice_status.toUpperCase()})<br />
+                Usaha: <b>${STATE.lastBypassResult.business_name}</b> • Paket: <b>${STATE.lastBypassResult.active_plan.toUpperCase()}</b><br />
+                Email Login: <code>${STATE.lastBypassResult.email}</code><br />
+                Password Awal: <code>${STATE.lastBypassResult.password}</code><br />
+                Store Key Cabang Utama: <code>${STATE.lastBypassResult.store_key}</code><br />
+                <div style="margin-top:8px;">
+                  <button class="btn btn-primary" type="button" onclick="downloadBypassTxt()">Download Detail (.txt)</button>
+                </div>
+              ` : ''}
+            </div>
+          </div>
+        </div>
         <div class="card">
           <div class="search-row">
             <input class="search-input" id="tenantSearch" placeholder="Cari nama usaha atau owner..." value="${STATE.tenantSearch}" />
@@ -756,6 +807,135 @@ Jika Anda tidak merasa meminta reset password, abaikan email ini.</textarea>
         if (emailRes.apk_download_url) STATE.email.apkDownloadUrl = emailRes.apk_download_url;
       }
       updateBadges();
+      render();
+    }
+
+    function toggleBypassForm() {
+      STATE.showBypassForm = !STATE.showBypassForm;
+      render();
+    }
+
+    function updateBypassAmount() {
+      const plan = document.getElementById('bpPlan').value;
+      const cycle = document.getElementById('bpCycle').value;
+      const pro = STATE.plans.find((p) => (p.code || '').toLowerCase() === 'pro' || (p.name || '').toLowerCase().includes('pro')) || { monthly: 89000, yearly: 890000 };
+      document.getElementById('bpAmount').value = plan === 'free' ? 0 : (cycle === 'yearly' ? pro.yearly : pro.monthly);
+    }
+
+    function downloadBypassTxt() {
+      const r = STATE.lastBypassResult;
+      if (!r) return;
+      const lines = [
+        'DETAIL PENDAFTARAN & INVOICE - SIMPUN',
+        '=====================================',
+        `No. Invoice       : ${r.invoice_no}`,
+        `Status Pembayaran : ${String(r.invoice_status).toUpperCase()}`,
+        `Nominal           : Rp ${Number(r.amount || 0).toLocaleString('id-ID')}`,
+        `Bukti Bayar       : ${r.payment_proof_url || '-'}`,
+        '',
+        `Nama Usaha        : ${r.business_name}`,
+        `Nama Owner        : ${r.owner_name}`,
+        `No. WA            : ${r.phone}`,
+        `Paket Aktif       : ${String(r.active_plan).toUpperCase()} (${r.billing_cycle})`,
+        `Masa Aktif Sampai : ${r.expires_at ? String(r.expires_at).slice(0, 10) : '-'}`,
+        '',
+        'KREDENSIAL LOGIN DASHBOARD OWNER',
+        `URL Login         : ${r.dashboard_url || window.location.origin}`,
+        `Email             : ${r.email}`,
+        `Password Awal     : ${r.password}`,
+        '',
+        'AKTIVASI APLIKASI HP KASIR (Settings -> Koneksi Cabang)',
+        `Store Key         : ${r.store_key}`,
+        '',
+        'Catatan: Akun didaftarkan manual oleh Super Admin (email tidak dikirim otomatis).',
+        'Segera ganti password setelah login pertama.'
+      ].join('\n');
+      const blob = new Blob([lines], { type: 'text/plain;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `simpun-${r.invoice_no}.txt`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
+    async function submitBypassTenant(e) {
+      e.preventDefault();
+      const btn = document.getElementById('bpSubmitBtn');
+      btn.disabled = true;
+      btn.textContent = 'Menyimpan...';
+
+      const biz = document.getElementById('bpBiz').value.trim();
+      const owner = document.getElementById('bpOwner').value.trim();
+      const email = document.getElementById('bpEmail').value.trim();
+      const phone = document.getElementById('bpPhone').value.trim();
+      const pass = document.getElementById('bpPass').value || ('Smp' + Math.random().toString(36).slice(2, 8) + '1');
+      const plan = document.getElementById('bpPlan').value;
+      const cycle = document.getElementById('bpCycle').value;
+      const amount = Number(document.getElementById('bpAmount').value) || 0;
+      const markPaid = document.getElementById('bpMarkPaid').checked;
+      const file = document.getElementById('bpProof').files[0];
+
+      let result = null;
+      const token = window.simpunAdminApi.token();
+      if (token) {
+        try {
+          const fd = new FormData();
+          fd.append('business_name', biz);
+          fd.append('owner_name', owner);
+          fd.append('email', email);
+          fd.append('phone', phone);
+          fd.append('password', pass);
+          fd.append('plan', plan);
+          fd.append('billing_cycle', cycle);
+          fd.append('amount', String(amount));
+          fd.append('mark_paid', String(markPaid));
+          if (file) fd.append('payment_proof', file);
+          const res = await fetch('/api/v1/admin/tenants/create', {
+            method: 'POST',
+            headers: { 'Authorization': 'Bearer ' + token },
+            body: fd
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            showToast(data.error || 'Gagal menyimpan pendaftaran');
+            btn.disabled = false;
+            btn.textContent = 'Simpan Akun & Buat Invoice';
+            return;
+          }
+          result = data;
+        } catch (_) {
+          showToast('Koneksi API gagal — memakai mode preview');
+        }
+      }
+
+      if (!result) {
+        const exp = new Date();
+        exp.setDate(exp.getDate() + (cycle === 'yearly' ? 365 : 30));
+        result = {
+          invoice_no: 'INV-ADM-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + Math.floor(1000 + Math.random() * 9000),
+          invoice_status: (plan === 'pro' && !markPaid) ? 'pending' : 'paid',
+          business_name: biz, owner_name: owner, email, phone, password: pass,
+          store_key: 'smp_' + Math.random().toString(16).slice(2, 14) + Math.random().toString(16).slice(2, 14),
+          plan, active_plan: (plan === 'pro' && markPaid) ? 'pro' : 'free',
+          billing_cycle: cycle, amount, payment_proof_url: file ? file.name : '',
+          expires_at: (plan === 'pro' && markPaid) ? exp.toISOString() : null,
+          dashboard_url: 'https://cabang.simpunlaundry.id/login.html'
+        };
+      }
+
+      STATE.lastBypassResult = result;
+      STATE.tenants.unshift({
+        id: result.tenant_id || Date.now(), name: result.business_name, owner: result.owner_name,
+        phone: result.phone, plan: result.active_plan, outlets: 1, maxOutlets: result.active_plan === 'pro' ? 5 : 1,
+        expires: result.expires_at ? String(result.expires_at).slice(0, 10) : '-', status: result.invoice_status === 'paid' ? 'active' : 'pending'
+      });
+      STATE.purchases.unshift({
+        id: result.invoice_no, tenant: result.business_name, plan: result.plan,
+        cycle: result.billing_cycle, amount: result.amount, method: 'manual',
+        status: result.invoice_status, date: new Date().toISOString().slice(0, 10)
+      });
+      updateBadges();
+      showToast(`Akun ${result.business_name} & Invoice ${result.invoice_no} berhasil dibuat`);
       render();
     }
 

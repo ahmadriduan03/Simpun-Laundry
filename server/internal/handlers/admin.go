@@ -2,9 +2,16 @@ package handlers
 
 import (
 	"fmt"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"simpun-laundry-api/internal/auth"
 )
 
 func (s *Server) HandleAdminOverview(w http.ResponseWriter, r *http.Request) {
@@ -106,6 +113,244 @@ func (s *Server) HandleAdminTenants(w http.ResponseWriter, r *http.Request) {
 	default:
 		WriteJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method tidak diizinkan"})
 	}
+}
+
+// HandleAdminCreateTenant registers a new owner directly from Super Admin (bypass self-register).
+// Does NOT send email automatically; returns raw credentials, store_key, and invoice for .txt download.
+func (s *Server) HandleAdminCreateTenant(w http.ResponseWriter, r *http.Request) {
+	if s.RequireRole(w, r, "super_admin") == nil {
+		return
+	}
+	if r.Method != http.MethodPost {
+		WriteJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method tidak diizinkan"})
+		return
+	}
+
+	var bizName, ownerName, email, phone, password, plan, cycle, proofURL string
+	var amount int
+	var markPaid bool
+
+	ct := strings.ToLower(r.Header.Get("Content-Type"))
+	if strings.HasPrefix(ct, "multipart/form-data") {
+		if err := r.ParseMultipartForm(2 << 20); err != nil {
+			WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "ukuran file bukti bayar maksimal 2 MB"})
+			return
+		}
+		bizName = strings.TrimSpace(r.FormValue("business_name"))
+		ownerName = strings.TrimSpace(r.FormValue("owner_name"))
+		email = strings.ToLower(strings.TrimSpace(r.FormValue("email")))
+		phone = strings.TrimSpace(r.FormValue("phone"))
+		password = r.FormValue("password")
+		plan = strings.TrimSpace(r.FormValue("plan"))
+		cycle = strings.TrimSpace(r.FormValue("billing_cycle"))
+		amount, _ = strconv.Atoi(strings.TrimSpace(r.FormValue("amount")))
+		markPaid = r.FormValue("mark_paid") == "true" || r.FormValue("mark_paid") == "1"
+
+		if file, _, err := r.FormFile("payment_proof"); err == nil {
+			defer file.Close()
+			data, err := io.ReadAll(io.LimitReader(file, (2<<20)+1))
+			if err != nil || len(data) > 2<<20 {
+				WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "ukuran bukti bayar maksimal 2 MB"})
+				return
+			}
+			ext := ""
+			switch http.DetectContentType(data) {
+			case "image/png":
+				ext = ".png"
+			case "image/jpeg":
+				ext = ".jpg"
+			case "image/webp":
+				ext = ".webp"
+			case "application/pdf":
+				ext = ".pdf"
+			default:
+				WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "bukti bayar harus PNG, JPG, WebP, atau PDF"})
+				return
+			}
+			_ = os.MkdirAll(s.Cfg.UploadDir, 0755)
+			randName, _ := auth.RandomHex(6)
+			fname := fmt.Sprintf("payment-%s%s", randName, ext)
+			if err := os.WriteFile(filepath.Join(s.Cfg.UploadDir, fname), data, 0644); err != nil {
+				WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal menyimpan file bukti bayar"})
+				return
+			}
+			proofURL = "/uploads/" + fname
+		}
+	} else {
+		var req struct {
+			BusinessName string `json:"business_name"`
+			OwnerName    string `json:"owner_name"`
+			Email        string `json:"email"`
+			Phone        string `json:"phone"`
+			Password     string `json:"password"`
+			Plan         string `json:"plan"`
+			BillingCycle string `json:"billing_cycle"`
+			Amount       int    `json:"amount"`
+			MarkPaid     bool   `json:"mark_paid"`
+		}
+		if err := ReadJSON(r, &req, 1<<20); err != nil {
+			WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "json tidak valid"})
+			return
+		}
+		bizName = strings.TrimSpace(req.BusinessName)
+		ownerName = strings.TrimSpace(req.OwnerName)
+		email = strings.ToLower(strings.TrimSpace(req.Email))
+		phone = strings.TrimSpace(req.Phone)
+		password = req.Password
+		plan = strings.TrimSpace(req.Plan)
+		cycle = strings.TrimSpace(req.BillingCycle)
+		amount = req.Amount
+		markPaid = req.MarkPaid
+	}
+
+	if bizName == "" || ownerName == "" || email == "" {
+		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "nama usaha, nama owner, dan email wajib diisi"})
+		return
+	}
+	if password == "" {
+		password, _ = auth.GenerateTempPassword(10)
+	}
+	if len(password) < 6 {
+		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "password minimal 6 karakter"})
+		return
+	}
+	if plan != "pro" {
+		plan = "free"
+	}
+	if cycle != "yearly" {
+		cycle = "monthly"
+	}
+
+	ctx := r.Context()
+	passHash, err := auth.HashPassword(password)
+	if err != nil {
+		WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal hash password"})
+		return
+	}
+	storeKey, err := auth.GenerateStoreKey()
+	if err != nil {
+		WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal generate store_key"})
+		return
+	}
+
+	maxOutlets := 1
+	if plan == "pro" {
+		var mp, yp int
+		_ = s.DB.QueryRow(ctx, `SELECT monthly_price, yearly_price, max_outlets FROM plans WHERE code = 'pro'`).Scan(&mp, &yp, &maxOutlets)
+		if maxOutlets < 1 {
+			maxOutlets = 5
+		}
+		if amount <= 0 {
+			if cycle == "yearly" {
+				amount = yp
+			} else {
+				amount = mp
+			}
+		}
+	}
+
+	subStatus := "active"
+	activePlan := "free"
+	var expiresAt *time.Time
+	invoiceStatus := "paid"
+	if plan == "pro" {
+		if markPaid {
+			activePlan = "pro"
+			subStatus = "active"
+			days := 30
+			if cycle == "yearly" {
+				days = 365
+			}
+			exp := time.Now().Add(time.Duration(days) * 24 * time.Hour)
+			expiresAt = &exp
+			invoiceStatus = "paid"
+		} else {
+			activePlan = "free"
+			subStatus = "pending_payment"
+			invoiceStatus = "pending"
+		}
+	}
+
+	suffix, _ := auth.RandomHex(2)
+	invoiceNo := fmt.Sprintf("INV-ADM-%s-%s", time.Now().Format("20060102"), strings.ToUpper(suffix))
+
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal memulai transaksi"})
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var tenantID, outletID int64
+	err = tx.QueryRow(ctx, `
+		INSERT INTO tenants (name, owner_name, owner_email, owner_phone, plan, max_outlets, subscription_status, expires_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+		RETURNING id
+	`, bizName, ownerName, email, phone, activePlan, maxOutlets, subStatus, expiresAt).Scan(&tenantID)
+	if err != nil {
+		WriteJSON(w, http.StatusConflict, map[string]string{"error": "email sudah terdaftar"})
+		return
+	}
+
+	_, err = tx.Exec(ctx, `
+		INSERT INTO owner_users (tenant_id, name, email, password_hash, role)
+		VALUES ($1,$2,$3,$4,'owner')
+	`, tenantID, ownerName, email, passHash)
+	if err != nil {
+		WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal membuat akun owner"})
+		return
+	}
+
+	err = tx.QueryRow(ctx, `
+		INSERT INTO outlets (tenant_id, code, name, phone, store_key_hash, must_change_password)
+		VALUES ($1,'MAIN','Cabang Utama',$2,$3,TRUE)
+		RETURNING id
+	`, tenantID, phone, auth.SHA256Hex(storeKey)).Scan(&outletID)
+	if err != nil {
+		WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal membuat cabang utama"})
+		return
+	}
+
+	var paidAt *time.Time
+	if invoiceStatus == "paid" {
+		now := time.Now()
+		paidAt = &now
+	}
+	_, err = tx.Exec(ctx, `
+		INSERT INTO subscription_orders (invoice_no, tenant_id, plan_code, billing_cycle, amount, method, status, payment_proof_url, paid_at)
+		VALUES ($1,$2,$3,$4,$5,'manual',$6,$7,$8)
+	`, invoiceNo, tenantID, plan, cycle, amount, invoiceStatus, proofURL, paidAt)
+	if err != nil {
+		WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal mencatat invoice"})
+		return
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal menyimpan data pendaftaran"})
+		return
+	}
+
+	WriteJSON(w, http.StatusCreated, map[string]any{
+		"ok":                true,
+		"tenant_id":         tenantID,
+		"outlet_id":         outletID,
+		"business_name":     bizName,
+		"owner_name":        ownerName,
+		"email":             email,
+		"phone":             phone,
+		"password":          password,
+		"store_key":         storeKey,
+		"plan":              plan,
+		"active_plan":       activePlan,
+		"billing_cycle":     cycle,
+		"amount":            amount,
+		"invoice_no":        invoiceNo,
+		"invoice_status":    invoiceStatus,
+		"payment_proof_url": proofURL,
+		"expires_at":        expiresAt,
+		"dashboard_url":     fmt.Sprintf("https://cabang.%s/login.html", s.ActiveDomain(r)),
+		"email_sent":        false,
+	})
 }
 
 func (s *Server) HandleAdminPurchases(w http.ResponseWriter, r *http.Request) {

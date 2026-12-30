@@ -86,6 +86,7 @@ func main() {
 	mux.HandleFunc("/api/v1/admin/overview", srv.HandleAdminOverview)
 	mux.HandleFunc("/api/v1/admin/revenue", srv.HandleAdminRevenue)
 	mux.HandleFunc("/api/v1/admin/tenants", srv.HandleAdminTenants)
+	mux.HandleFunc("/api/v1/admin/tenants/create", srv.HandleAdminCreateTenant)
 	mux.HandleFunc("/api/v1/admin/purchases", srv.HandleAdminPurchases)
 	mux.HandleFunc("/api/v1/admin/purchases/", func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/confirm") {

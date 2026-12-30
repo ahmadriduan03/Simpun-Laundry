@@ -86,6 +86,7 @@ CREATE TABLE IF NOT EXISTS subscription_orders (
     method        TEXT NOT NULL DEFAULT 'doit',    -- 'doit' | 'manual'
     external_id   TEXT,
     status        TEXT NOT NULL DEFAULT 'pending', -- 'pending' | 'paid' | 'expired'
+    payment_proof_url TEXT,
     paid_at       TIMESTAMPTZ,
     email_sent_at TIMESTAMPTZ,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
