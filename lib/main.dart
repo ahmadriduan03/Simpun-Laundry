@@ -51,7 +51,7 @@ class MyApp extends StatelessWidget {
     return MultiBlocProvider(
       providers: [BlocProvider(create: (_) => AuthCubit()..checkAuthStatus())],
       child: MaterialApp(
-        title: 'Simpun Laundry',
+        title: 'Simpun',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme,
         home: AuthWrapper(showOnboarding: showOnboarding),

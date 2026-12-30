@@ -2,7 +2,7 @@ class AppConstants {
   AppConstants._();
 
   // App Info
-  static const String appName = 'Simpun Laundry';
+  static const String appName = 'Simpun';
   static const String appVersion = '1.0.0';
   static const String appDescription = 'Aplikasi Kasir Laundry UMKM Indonesia - Full Offline, Jalan Tanpa Internet!';
 
@@ -65,7 +65,7 @@ class AppConstants {
   static const String keySyncEnabled = 'sync_enabled';
 
   // Default Laundry Info
-  static const String defaultLaundryName = 'Simpun Laundry';
+  static const String defaultLaundryName = 'Simpun';
   static const String defaultLaundryAddress = 'Jalan Palagan Jago Flutter, Sleman, DIY';
   static const String defaultLaundryPhone = '6285640899224';
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Backup harian PostgreSQL Simpun Laundry (terkompresi gzip + retensi otomatis)
+# Backup harian PostgreSQL Simpun (terkompresi gzip + retensi otomatis)
 # Jalankan via cron, contoh:
 #   0 2 * * * /opt/simpun/deploy/backup-db.sh >> /var/log/simpun-backup.log 2>&1
 

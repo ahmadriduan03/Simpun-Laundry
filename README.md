@@ -1,7 +1,7 @@
-# Simpun Laundry
+# Simpun
 
 <p align="center">
-  <img src="assets/icons/logolaundry.png" alt="Simpun Laundry Logo" width="180"/>
+  <img src="assets/icons/logolaundry.png" alt="Simpun Logo" width="180"/>
 </p>
 
 <p align="center">
@@ -12,7 +12,7 @@
 
 ## Tentang Aplikasi
 
-**Simpun Laundry** adalah aplikasi kasir (*Point of Sale*) laundry berbasis **Flutter** yang berjalan **100% offline**. Seluruh data transaksi, pelanggan, stok, pengeluaran, dan laporan tersimpan lokal di perangkat menggunakan SQLite tanpa memerlukan koneksi internet atau server berbayar.
+**Simpun** adalah aplikasi kasir (*Point of Sale*) laundry berbasis **Flutter** yang berjalan **100% offline**. Seluruh data transaksi, pelanggan, stok, pengeluaran, dan laporan tersimpan lokal di perangkat menggunakan SQLite tanpa memerlukan koneksi internet atau server berbayar.
 
 ### Fitur Utama
 
@@ -58,7 +58,7 @@ lib/
 │   ├── constants/       # Konstanta aplikasi & konfigurasi
 │   ├── exceptions/      # Exception khusus database
 │   ├── services/        # Printer, WhatsApp, export Excel, backup, session
-│   ├── theme/           # Design system (tema biru Simpun Laundry)
+│   ├── theme/           # Design system (tema biru Simpun)
 │   └── utils/           # Formatter, generator invoice, PBKDF2, QRIS EMVCo
 ├── data/
 │   ├── database/        # SQLite helper, migrasi v1 → v4, seed default & demo

@@ -129,7 +129,7 @@ class _LoginScreenState extends State<LoginScreen>
                         opacity: _fadeAnimation,
                         child: Column(
                           children: [
-                            // Logo Simpun Laundry
+                            // Logo Simpun
                             Container(
                               width: 100,
                               height: 100,

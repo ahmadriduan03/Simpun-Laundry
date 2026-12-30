@@ -45,7 +45,7 @@ func Load() Config {
 		BrevoBaseURL:      strings.TrimRight(envOrDefault("BREVO_BASE_URL", "https://api.brevo.com/v3"), "/"),
 		BrevoAPIKey:       strings.TrimSpace(os.Getenv("BREVO_API_KEY")),
 		BrevoSenderEmail:  senderEmail,
-		BrevoSenderName:   envOrDefault("BREVO_SENDER_NAME", "Simpun Laundry"),
+		BrevoSenderName:   envOrDefault("BREVO_SENDER_NAME", "Simpun"),
 		APKDownloadURL:    strings.TrimSpace(os.Getenv("APK_DOWNLOAD_URL")),
 	}
 }

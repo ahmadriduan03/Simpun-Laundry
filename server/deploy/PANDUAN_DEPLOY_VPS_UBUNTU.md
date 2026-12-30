@@ -1,4 +1,4 @@
-# Panduan Deploy Simpun Laundry di VPS Ubuntu (1 vCPU / 1 GB RAM)
+# Panduan Deploy Simpun di VPS Ubuntu (1 vCPU / 1 GB RAM)
 
 Panduan lengkap dari nol sampai **live production** tanpa Docker, untuk arsitektur **1 domain utama + 4 subdomain** menggunakan **Go + PostgreSQL + Caddy + `systemd`**.
 
@@ -103,7 +103,7 @@ Tambahkan/sesuaikan parameter hemat RAM di akhir file tersebut:
 ```bash
 cat <<'EOF' >> "$PG_CONF"
 
-# Tuning Hemat RAM Simpun Laundry (VPS 1 GB / 1 vCPU)
+# Tuning Hemat RAM Simpun (VPS 1 GB / 1 vCPU)
 shared_buffers = 128MB
 effective_cache_size = 384MB
 work_mem = 4MB

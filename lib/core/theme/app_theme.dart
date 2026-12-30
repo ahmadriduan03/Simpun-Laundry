@@ -5,7 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 class AppThemeColors {
   AppThemeColors._();
 
-  // Primary Blue Palette (Simpun Laundry)
+  // Primary Blue Palette (Simpun)
   static const Color primary = Color(0xFF0B63E5);
   static const Color primaryLight = Color(0xFF2196F3);
   static const Color primaryDark = Color(0xFF0842A0);

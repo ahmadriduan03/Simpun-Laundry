@@ -108,7 +108,7 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("Simpun Laundry Go API aktif di :%s (domain=%s)", cfg.Port, cfg.AppDomain)
+		log.Printf("Simpun Go API aktif di :%s (domain=%s)", cfg.Port, cfg.AppDomain)
 		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("server error: %v", err)
 		}

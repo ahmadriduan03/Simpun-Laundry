@@ -1,6 +1,6 @@
 # Rencana Pengembangan Fase B: Multi-Tenant Hybrid (Go + PostgreSQL + Caddy + systemd)
 
-Dokumen ini adalah **rancangan final** pengembangan **Simpun Laundry** dari aplikasi offline menjadi platform **hybrid (*offline-first* + cloud sync)** yang mendukung **banyak pengusaha (*multi-tenant*)** dan **banyak cabang (*multi-outlet*)** dengan **cukup 1 aplikasi (1 APK)**.
+Dokumen ini adalah **rancangan final** pengembangan **Simpun** dari aplikasi offline menjadi platform **hybrid (*offline-first* + cloud sync)** yang mendukung **banyak pengusaha (*multi-tenant*)** dan **banyak cabang (*multi-outlet*)** dengan **cukup 1 aplikasi (1 APK)**.
 
 > **Prinsip Utama:**
 > 1. **100% *Offline-First*:** Aplikasi kasir tetap beroperasi normal saat internet mati.
@@ -298,14 +298,14 @@ server/
 │   ├── set-domain.sh         # Ganti domain di HTML, Caddyfile, dan .env dalam 1 perintah
 │   └── simpun-api.service    # Unit systemd native
 └── public/
-    ├── landing/              # Halaman marketing Simpun Laundry + halaman SEO wajib
+    ├── landing/              # Halaman marketing Simpun + halaman SEO wajib
     │   ├── index.html
     │   ├── kebijakan-privasi.html
     │   ├── syarat-ketentuan.html
     │   ├── tentang-kami.html
     │   ├── kontak.html
     │   └── hapus-akun.html
-    ├── track/index.html      # Halaman Tracking biru Simpun Laundry
+    ├── track/index.html      # Halaman Tracking biru Simpun
     ├── owner/index.html      # Dashboard Owner Multi-Cabang statis
     └── admin/index.html      # Panel Super Admin Platform statis
 ```
@@ -356,7 +356,7 @@ Dirancang agar tetap **100% offline-ready** di HP kasir, sekaligus **real-time**
 ---
 
 ### Panel Super Admin Platform (`admin.domainmu.id`)
-Khusus untuk **`super_admin`** (pemilik platform Simpun Laundry) mengelola seluruh pengusaha dan pendapatan langganan:
+Khusus untuk **`super_admin`** (pemilik platform Simpun) mengelola seluruh pengusaha dan pendapatan langganan:
 - **Daftar Pengusaha (`tenants`) & Ringkasan Platform:** total tenant, Pro aktif, jumlah cabang, dan daftar akun yang akan *expired* dalam 7 hari.
 - **Aktivasi / Perpanjang / Suspend Paket:** aktifkan Pro (`+30 hari` / `+1 tahun`), ubah `max_outlets`, atau tangguhkan akun spam.
 - **Mengatur Harga Paket (`plans`):** atur nama paket (`Free`, `Pro`, dsb.), harga bulanan/tahunan, batas `max_outlets`, dan daftar fitur aktif.

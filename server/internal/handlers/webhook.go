@@ -88,7 +88,7 @@ func (s *Server) ActivateSubscriptionPaid(ctx context.Context, invoiceNo string)
 			expText = expiresAt.Format("02 Jan 2006")
 		}
 		html := fmt.Sprintf(`
-			<h2>Pembayaran Simpun Laundry Terverifikasi</h2>
+			<h2>Pembayaran Simpun Terverifikasi</h2>
 			<p>Halo <b>%s</b>, paket <b>%s</b> untuk <b>%s</b> telah aktif.</p>
 			<ul>
 				<li>Invoice: <b>%s</b></li>
@@ -101,7 +101,7 @@ func (s *Server) ActivateSubscriptionPaid(ctx context.Context, invoiceNo string)
 			<p>Gunakan <code>store_key</code> Cabang Utama Anda di Dashboard Owner → Kelola Cabang.</p>
 		`, ownerName, planCode, tenantName, invoiceNo, amount, expText, s.Cfg.AppDomain, s.Cfg.AppDomain, tempPass, apkURL, apkURL)
 
-		if err := s.SendBrevoEmail(ctx, ownerEmail, ownerName, "Aktivasi Simpun Laundry Pro - "+invoiceNo, html); err != nil {
+		if err := s.SendBrevoEmail(ctx, ownerEmail, ownerName, "Aktivasi Simpun Pro - "+invoiceNo, html); err != nil {
 			log.Printf("gagal kirim email Brevo untuk %s: %v", invoiceNo, err)
 			return nil // pembayaran tetap sah meskipun email gagal sementara
 		}

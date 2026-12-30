@@ -17,7 +17,7 @@
         android:maxSdkVersion="32" />
 
     <application
-        android:label="Simpun Laundry"
+        android:label="Simpun"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false">

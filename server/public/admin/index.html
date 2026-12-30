@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Super Admin Platform — Simpun Laundry</title>
+  <title>Super Admin Platform — Simpun</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -295,6 +295,7 @@
       .topbar { padding: 12px 14px; }
     }
   </style>
+  <link rel="icon" type="image/png" href="favicon.png" />
 </head>
 <body>
   <div class="overlay" id="overlay"></div>
@@ -408,14 +409,14 @@
         { label: 'Nov 2026', amount: 890000 },
         { label: 'Des 2026', amount: 979000 }
       ],
-      gateway: { provider: 'doit', mode: 'sandbox', baseUrl: 'https://pay.doit.id', apiKey: 'pb_test_••••••••', webhookSecret: 'whsec_••••••••', bankInfo: 'BCA 1234567890 a.n. Simpun Laundry' },
+      gateway: { provider: 'doit', mode: 'sandbox', baseUrl: 'https://pay.doit.id', apiKey: 'pb_test_••••••••', webhookSecret: 'whsec_••••••••', bankInfo: 'BCA 1234567890 a.n. Simpun' },
       email: {
         baseUrl: 'https://api.brevo.com/v3',
         apiKey: 'xkeysib-••••••••••••',
         senderEmail: 'noreply@simpunlaundry.id',
-        senderName: 'Simpun Laundry',
+        senderName: 'Simpun',
         apkDownloadUrl: 'https://drive.google.com/... (ganti ke Play Store setelah rilis)',
-        template: 'Halo {nama_owner},\n\nPembayaran Anda telah terverifikasi LUNAS (paid).\n\nDetail Pembelian:\n- No. Invoice: {invoice_no}\n- Paket: {paket}\n- Nominal: {nominal}\n- Berlaku sampai: {expired_date}\n\nAktivasi Aplikasi & Dashboard:\n- Link Download APK: {link_download_apk}\n- Dashboard Owner: {link_dashboard}\n- Username Awal: {username_awal}\n- Password Awal: {password_awal}\n- Store Key Cabang Utama: {store_key}\n\nSimpan email ini baik-baik. Segera ganti password setelah login pertama.\n\nSalam,\nTim Simpun Laundry'
+        template: 'Halo {nama_owner},\n\nPembayaran Anda telah terverifikasi LUNAS (paid).\n\nDetail Pembelian:\n- No. Invoice: {invoice_no}\n- Paket: {paket}\n- Nominal: {nominal}\n- Berlaku sampai: {expired_date}\n\nAktivasi Aplikasi & Dashboard:\n- Link Download APK: {link_download_apk}\n- Dashboard Owner: {link_dashboard}\n- Username Awal: {username_awal}\n- Password Awal: {password_awal}\n- Store Key Cabang Utama: {store_key}\n\nSimpan email ini baik-baik. Segera ganti password setelah login pertama.\n\nSalam,\nTim Simpun'
       }
     };
 
@@ -678,7 +679,7 @@
             <label>Template Email Lupa / Reset Password (Berlaku 30 Menit)</label>
             <textarea id="emailResetTemplate" style="min-height:110px;">Halo {{owner_name}},
 
-Kami menerima permintaan reset password akun Simpun Laundry Anda.
+Kami menerima permintaan reset password akun Simpun Anda.
 Klik tautan berikut (berlaku 30 menit, sekali pakai):
 {{reset_url}}
 
@@ -903,7 +904,7 @@ Jika Anda tidak merasa meminta reset password, abaikan email ini.</textarea>
     });
     document.getElementById('logoutBtn').addEventListener('click', () => {
       document.getElementById('modalTitle').textContent = 'Keluar dari Panel Admin?';
-      document.getElementById('modalDesc').textContent = 'Anda akan logout dari Panel Super Admin Simpun Laundry.';
+      document.getElementById('modalDesc').textContent = 'Anda akan logout dari Panel Super Admin Simpun.';
       document.getElementById('modalBackdrop').classList.add('show');
     });
     document.getElementById('modalCancel').addEventListener('click', () => document.getElementById('modalBackdrop').classList.remove('show'));

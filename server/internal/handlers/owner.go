@@ -174,8 +174,8 @@ func (s *Server) HandleOwnerForgotPassword(w http.ResponseWriter, r *http.Reques
 		`, auth.SHA256Hex(rawToken), userID, time.Now().Add(30*time.Minute))
 
 		resetURL := fmt.Sprintf("https://cabang.%s/login.html?reset_token=%s", s.ActiveDomain(r), rawToken)
-		html := fmt.Sprintf(`<p>Halo <b>%s</b>,</p><p>Klik tautan berikut untuk mereset password Simpun Laundry (berlaku 30 menit):</p><p><a href="%s">%s</a></p>`, name, resetURL, resetURL)
-		_ = s.SendBrevoEmail(r.Context(), email, name, "Reset Password Simpun Laundry", html)
+		html := fmt.Sprintf(`<p>Halo <b>%s</b>,</p><p>Klik tautan berikut untuk mereset password Simpun (berlaku 30 menit):</p><p><a href="%s">%s</a></p>`, name, resetURL, resetURL)
+		_ = s.SendBrevoEmail(r.Context(), email, name, "Reset Password Simpun", html)
 	}
 	// Selalu kembalikan sukses agar tidak membocorkan email mana yang terdaftar.
 	WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "jika email terdaftar, tautan reset telah dikirim"})

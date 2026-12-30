@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kurir Simpun Laundry — Daftar Jemput & Antar</title>
+  <title>Kurir Simpun — Daftar Jemput & Antar</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -141,6 +141,7 @@
       .modal { border-radius: 20px; }
     }
   </style>
+  <link rel="icon" type="image/png" href="../favicon.png" />
 </head>
 <body>
   <header class="topbar">
@@ -149,7 +150,7 @@
         <div class="brand">
           <div class="brand-badge">SL</div>
           <div>
-            <h1>Mode Kurir — Simpun Laundry</h1>
+            <h1>Mode Kurir — Simpun</h1>
             <p>Cabang Utama • Kurir: Budi Santoso</p>
           </div>
         </div>
@@ -353,7 +354,7 @@
           actionBtn = `<button class="btn btn-done" onclick="openProofModal('${t.id}')">Selesai + Foto Bukti</button>`;
         }
 
-        const waMsg = encodeURIComponent(`Halo Kak ${t.customer}, saya kurir Simpun Laundry untuk pesanan ${t.invoice}. Mohon ditunggu ya.`);
+        const waMsg = encodeURIComponent(`Halo Kak ${t.customer}, saya kurir Simpun untuk pesanan ${t.invoice}. Mohon ditunggu ya.`);
         return `
           <article class="card">
             <div class="card-top">
