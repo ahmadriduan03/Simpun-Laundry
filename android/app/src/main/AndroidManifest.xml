@@ -8,6 +8,9 @@
     <!-- Internet for checking connectivity -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Camera for offline QRIS barcode scanning -->
+    <uses-permission android:name="android.permission.CAMERA" />
+
     <!-- Storage for export files (legacy Android only) -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"

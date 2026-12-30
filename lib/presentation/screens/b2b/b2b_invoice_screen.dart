@@ -171,8 +171,40 @@ class _B2bInvoiceScreenState extends State<B2bInvoiceScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _invoices.isEmpty
-              ? const Center(
-                  child: Text('Belum ada tagihan B2B.\nGabungkan order bulanan kos/hotel/klinik jadi 1 invoice.'),
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.xxl,
+                      vertical: AppSpacing.xl,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.receipt_long_outlined,
+                          size: 56,
+                          color: AppThemeColors.primary.withValues(alpha: 0.45),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        Text(
+                          'Belum ada tagihan B2B',
+                          textAlign: TextAlign.center,
+                          style: AppTypography.titleMedium.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          'Gabungkan order bulanan kos/hotel/klinik jadi 1 invoice agar mudah ditagih.',
+                          textAlign: TextAlign.center,
+                          style: AppTypography.bodySmall.copyWith(
+                            color: AppThemeColors.textSecondary,
+                            height: 1.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 )
               : ListView.builder(
                   padding: const EdgeInsets.all(AppSpacing.lg),

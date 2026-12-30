@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:flutter_laundry_offline_app/core/constants/app_constants.dart';
 import 'package:flutter_laundry_offline_app/core/theme/app_theme.dart';
 import 'package:flutter_laundry_offline_app/core/utils/qris_helper.dart';
@@ -75,6 +76,31 @@ class _QrisSettingsScreenState extends State<QrisSettingsScreen> {
         ),
       );
     }
+  }
+
+  Future<void> _scanQrisFromCamera() async {
+    final scanned = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => const _QrisScannerPage()),
+    );
+    if (!mounted || scanned == null || scanned.trim().isEmpty) return;
+
+    final payload = scanned.trim();
+    setState(() {
+      _staticQrisController.text = payload;
+    });
+
+    final valid = QrisHelper.isValidQris(payload);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          valid
+              ? 'QRIS berhasil di-scan dan valid! Tekan "Simpan QRIS Statis".'
+              : 'QR terbaca, tetapi checksum CRC-16 bukan QRIS valid. Periksa kembali.',
+        ),
+        backgroundColor: valid ? AppThemeColors.success : AppThemeColors.error,
+      ),
+    );
   }
 
   void _generateDynamic() {
@@ -154,6 +180,19 @@ class _QrisSettingsScreenState extends State<QrisSettingsScreen> {
                         ),
                       ),
                       const SizedBox(height: AppSpacing.md),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: _scanQrisFromCamera,
+                          icon: const Icon(Icons.qr_code_scanner, size: 18),
+                          label: const Text('Scan QRIS Kamera'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppThemeColors.primary,
+                            side: const BorderSide(color: AppThemeColors.primary),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
                       SizedBox(
                         width: double.infinity,
                         child: ElevatedButton.icon(
@@ -258,6 +297,73 @@ class _QrisSettingsScreenState extends State<QrisSettingsScreen> {
                 ),
               ],
             ),
+    );
+  }
+}
+
+class _QrisScannerPage extends StatefulWidget {
+  const _QrisScannerPage();
+
+  @override
+  State<_QrisScannerPage> createState() => _QrisScannerPageState();
+}
+
+class _QrisScannerPageState extends State<_QrisScannerPage> {
+  final MobileScannerController _controller = MobileScannerController();
+  bool _handled = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Scan QRIS Statis'),
+        backgroundColor: AppThemeColors.primary,
+        foregroundColor: Colors.white,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.flash_on),
+            tooltip: 'Senter',
+            onPressed: () => _controller.toggleTorch(),
+          ),
+        ],
+      ),
+      body: Stack(
+        children: [
+          MobileScanner(
+            controller: _controller,
+            onDetect: (capture) {
+              if (_handled) return;
+              for (final barcode in capture.barcodes) {
+                final raw = barcode.rawValue;
+                if (raw != null && raw.trim().isNotEmpty) {
+                  _handled = true;
+                  Navigator.pop(context, raw.trim());
+                  return;
+                }
+              }
+            },
+          ),
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              color: Colors.black54,
+              child: const Text(
+                'Arahkan kamera ke kode QRIS statis toko Anda.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white, fontSize: 13),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

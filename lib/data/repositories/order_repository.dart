@@ -92,15 +92,22 @@ class OrderRepository {
   }) async {
     final db = await _databaseHelper.database;
 
-    // Auto-save customer if phone is provided (before transaction)
+    // Auto-save customer saat input manual (baik dengan No. HP maupun hanya Nama)
     int? customerId = order.customerId;
-    if (order.customerPhone != null && order.customerPhone!.isNotEmpty) {
+    if (customerId == null && order.customerName.trim().isNotEmpty) {
       try {
-        final customer = await _customerRepository.getOrCreateByPhone(
-          name: order.customerName,
-          phone: order.customerPhone!,
-        );
-        customerId = customer.id;
+        if (order.customerPhone != null && order.customerPhone!.trim().isNotEmpty) {
+          final customer = await _customerRepository.getOrCreateByPhone(
+            name: order.customerName.trim(),
+            phone: order.customerPhone!.trim(),
+          );
+          customerId = customer.id;
+        } else {
+          final customer = await _customerRepository.getOrCreateByName(
+            name: order.customerName.trim(),
+          );
+          customerId = customer.id;
+        }
       } catch (_) {
         // Ignore customer creation errors, continue with order
       }
