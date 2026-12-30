@@ -716,13 +716,17 @@ Jika Anda tidak merasa meminta reset password, abaikan email ini.</textarea>
       if (!window.simpunAdminApi.token()) return;
       const chip = document.querySelector('.topbar .chip');
       if (chip) chip.textContent = 'Live Connected';
-      const [tenantsRes, purchasesRes, plansRes, gwRes, emailRes] = await Promise.all([
+      const [overviewRes, revRes, tenantsRes, purchasesRes, plansRes, gwRes, emailRes] = await Promise.all([
+        window.simpunAdminApi.request('/api/v1/admin/overview'),
+        window.simpunAdminApi.request('/api/v1/admin/revenue'),
         window.simpunAdminApi.request('/api/v1/admin/tenants'),
         window.simpunAdminApi.request('/api/v1/admin/purchases'),
         window.simpunAdminApi.request('/api/v1/admin/plans'),
         window.simpunAdminApi.request('/api/v1/admin/settings/gateway'),
         window.simpunAdminApi.request('/api/v1/admin/settings/email')
       ]);
+      if (overviewRes) STATE.liveOverview = overviewRes;
+      if (revRes) STATE.liveRevenue = revRes;
       if (tenantsRes && Array.isArray(tenantsRes.tenants)) {
         STATE.tenants = tenantsRes.tenants.map((t) => ({
           id: t.id, name: t.name, owner: t.owner_name, email: t.owner_email,
@@ -820,11 +824,14 @@ Jika Anda tidak merasa meminta reset password, abaikan email ini.</textarea>
       STATE.gateway.mode = document.getElementById('gwMode').value;
       STATE.gateway.baseUrl = document.getElementById('gwBaseUrl').value;
       STATE.gateway.bankInfo = document.getElementById('gwBank').value;
+      const payload = { doit_base_url: STATE.gateway.baseUrl };
+      const apiKeyEl = document.getElementById('gwApiKey');
+      const whEl = document.getElementById('gwWebhookSecret');
+      if (apiKeyEl && apiKeyEl.value && !apiKeyEl.value.includes('••')) payload.doit_api_key = apiKeyEl.value.trim();
+      if (whEl && whEl.value && !whEl.value.includes('••')) payload.doit_webhook_secret = whEl.value.trim();
       await window.simpunAdminApi.request('/api/v1/admin/settings/gateway', {
         method: 'PUT',
-        body: JSON.stringify({
-          doit_base_url: STATE.gateway.baseUrl
-        })
+        body: JSON.stringify(payload)
       });
       showToast('Pengaturan doit.id disimpan');
     }
@@ -835,14 +842,17 @@ Jika Anda tidak merasa meminta reset password, abaikan email ini.</textarea>
       STATE.email.senderName = document.getElementById('emailSenderName').value;
       STATE.email.apkDownloadUrl = document.getElementById('emailApkUrl').value;
       STATE.email.template = document.getElementById('emailTemplate').value;
+      const payload = {
+        brevo_base_url: STATE.email.baseUrl,
+        brevo_sender_email: STATE.email.senderEmail,
+        brevo_sender_name: STATE.email.senderName,
+        apk_download_url: STATE.email.apkDownloadUrl
+      };
+      const apiKeyEl = document.getElementById('emailApiKey');
+      if (apiKeyEl && apiKeyEl.value && !apiKeyEl.value.includes('••')) payload.brevo_api_key = apiKeyEl.value.trim();
       await window.simpunAdminApi.request('/api/v1/admin/settings/email', {
         method: 'PUT',
-        body: JSON.stringify({
-          brevo_base_url: STATE.email.baseUrl,
-          brevo_sender_email: STATE.email.senderEmail,
-          brevo_sender_name: STATE.email.senderName,
-          apk_download_url: STATE.email.apkDownloadUrl
-        })
+        body: JSON.stringify(payload)
       });
       showToast('Konfigurasi Brevo API disimpan');
     }

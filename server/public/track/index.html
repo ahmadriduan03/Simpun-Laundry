@@ -354,7 +354,7 @@
     <div class="card-shell">
       <header class="header">
         <div class="brand-row">
-          <img src="logo.png" alt="Logo Simpun" width="48" height="48" style="border-radius:14px;object-fit:cover;display:block;" />
+          <img id="brandLogo" src="logo.png" alt="Logo Simpun" width="48" height="48" style="border-radius:14px;object-fit:cover;display:block;" />
           <div>
             <div class="brand-name" id="brandName">Simpun</div>
             <div class="outlet-name" id="outletName">Cabang Utama</div>
@@ -410,7 +410,7 @@
           Chat WhatsApp Cabang
         </a>
 
-        <div style="margin-top:14px;padding:12px 14px;border-radius:14px;background:var(--primary-surface);border:1px dashed rgba(11,99,229,0.3);font-size:12px;color:var(--primary-dark);text-align:center;">
+        <div id="promoBanner" style="margin-top:14px;padding:12px 14px;border-radius:14px;background:var(--primary-surface);border:1px dashed rgba(11,99,229,0.3);font-size:12px;color:var(--primary-dark);text-align:center;">
           <strong>Promo Pro Banner:</strong> Diskon 20% cuci karpet &amp; bed cover minggu ini!
         </div>
 
@@ -558,7 +558,24 @@
         remainingRow.innerHTML = `<span>Sisa Pembayaran</span><span class="unpaid-value">${rupiah(remaining)}</span>`;
       }
 
-      // Branding cabang live jika dikirim dari API Go
+      // Branding logo, teks promo, dan alamat cabang live jika dikirim dari API Go
+      const logoEl = document.getElementById('brandLogo');
+      if (logoEl && data.logo_url) {
+        logoEl.src = data.logo_url;
+      }
+      const promoEl = document.getElementById('promoBanner');
+      if (promoEl) {
+        if (data.promo_text && data.promo_text.trim()) {
+          promoEl.style.display = 'block';
+          promoEl.innerHTML = '<strong>Promo:</strong> ' + data.promo_text.replace(/[<>]/g, '');
+        } else if (data.tenant_name) {
+          promoEl.style.display = 'none';
+        }
+      }
+      const footerEl = document.getElementById('outletFooter');
+      if (footerEl && data.outlet_address) {
+        footerEl.innerHTML = data.outlet_address.replace(/[<>]/g, '') + '<br />Data diperbarui otomatis dari sistem Simpun';
+      }
       const nameEl = document.getElementById('brandName');
       const outletEl = document.getElementById('outletName');
       if (nameEl && data.tenant_name) {

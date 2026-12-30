@@ -996,8 +996,68 @@
         window.simpunOwnerApi.request('/api/v1/owner/subscribe', {
           method: 'POST',
           body: JSON.stringify({ plan_code: 'pro', billing_cycle: billingCycle, method, rail })
-        })
+        }),
+      createOutlet: (code, name, address, phone) =>
+        window.simpunOwnerApi.request('/api/v1/owner/outlets', {
+          method: 'POST',
+          body: JSON.stringify({ code, name, address, phone })
+        }),
+      rotateKey: (outletId) =>
+        window.simpunOwnerApi.request(`/api/v1/owner/outlets/${encodeURIComponent(outletId)}/rotate-key`, {
+          method: 'POST'
+        }),
+      saveService: (payload) =>
+        window.simpunOwnerApi.request('/api/v1/owner/services', {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        }),
+      saveVoucher: (payload) =>
+        window.simpunOwnerApi.request('/api/v1/owner/vouchers', {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        }),
+      async uploadBranding(file, promoText) {
+        const token = this.token();
+        if (!token) return null;
+        const fd = new FormData();
+        fd.append('tracking_promo_text', promoText || '');
+        if (file) fd.append('logo', file);
+        const res = await fetch('/api/v1/owner/branding', {
+          method: 'PUT',
+          headers: { 'Authorization': 'Bearer ' + token },
+          body: fd
+        });
+        return res.ok ? res.json() : null;
+      },
+      exportCsv(rows, filename = 'laporan-simpun.csv') {
+        if (!Array.isArray(rows) || !rows.length) return;
+        const keys = Object.keys(rows[0]);
+        const csv = [keys.join(','), ...rows.map((r) => keys.map((k) => `"${String(r[k] ?? '').replace(/"/g, '""')}"`).join(','))].join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = filename;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      }
     };
+
+    async function loadLiveOwnerData() {
+      if (!window.simpunOwnerApi.token()) return;
+      const [summary, outlets, audit, services, vouchers, sub] = await Promise.all([
+        window.simpunOwnerApi.summary(),
+        window.simpunOwnerApi.outlets(),
+        window.simpunOwnerApi.audit(),
+        window.simpunOwnerApi.services(),
+        window.simpunOwnerApi.vouchers(),
+        window.simpunOwnerApi.subscription()
+      ]);
+      window.SIMPUN_OWNER_LIVE = { summary, outlets, audit, services, vouchers, sub };
+      if (summary || outlets) {
+        const badge = document.querySelector('.topbar .badge, .topbar .chip');
+        if (badge) badge.textContent = 'Live Connected';
+      }
+    }
 
     document.getElementById('logoutBtn').addEventListener('click', () => {
       localStorage.removeItem('simpun_owner_token');
@@ -1006,12 +1066,7 @@
     });
 
     render();
-    // Cek koneksi live jika token JWT tersedia
-    if (window.simpunOwnerApi.token()) {
-      window.simpunOwnerApi.summary().then((s) => {
-        if (s) console.info('Simpun Owner live KPI:', s);
-      }).catch(() => {});
-    }
+    loadLiveOwnerData().catch(() => {});
   </script>
 </body>
 </html>
