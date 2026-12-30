@@ -1005,10 +1005,8 @@
 
     document.getElementById('logoutBtn').addEventListener('click', () => {
       localStorage.removeItem('simpun_owner_token');
-      openModal(
-        'Keluar dari Dashboard?',
-        'Sesi login Anda telah dibersihkan dari browser ini. Silakan login kembali untuk mengakses data live.'
-      );
+      sessionStorage.removeItem('simpun_owner_demo');
+      window.location.href = 'login.html';
     });
 
     render();
