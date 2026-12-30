@@ -371,8 +371,10 @@ Khusus untuk **`super_admin`** (pemilik platform Simpun Laundry) mengelola selur
 - **Email Notifikasi (`platform_settings`):** menggunakan **Brevo HTTP API** (bukan SMTP):
   - **Base URL:** `https://api.brevo.com/v3`
   - **Endpoint:** `POST /v3/smtp/email` dengan header `api-key: <BREVO_API_KEY>` (terenkripsi di server)
-  - **Aturan Trigger:** Email **hanya dikirim ketika pembayaran terverifikasi `paid`** (dari webhook `doit.id` event `payment.paid` yang valid atau klik *Konfirmasi Lunas* oleh admin pada transfer manual).
-  - **Isi Email:** detail pembelian (*invoice, paket, nominal, masa berlaku*), kredensial awal acak *(sekali pakai — wajib ganti password saat login pertama di HP)*, `store_key` Cabang Utama, link Dashboard Owner (`cabang.domainmu.id`), serta **link download APK** (`apk_download_url` — bisa diisi link **Google Drive** sebelum rilis atau **Google Play Store** setelah resmi rilis).
+  - **Aturan Trigger (2 Kondisi):**
+    1. **Pembayaran Terverifikasi `paid`** — dari webhook `doit.id` event `payment.paid` yang valid atau klik *Konfirmasi Lunas* oleh admin pada transfer manual (tidak dikirim untuk invoice `pending`/`expired`).
+    2. **Lupa / Reset Password** — dari `POST /api/v1/owner/forgot-password` (tautan token acak sekali pakai, berlaku 30 menit, mengarah ke `cabang.domainmu.id/login.html?reset_token=...`).
+  - **Isi Email Pembayaran:** detail pembelian (*invoice, paket, nominal, masa berlaku*), kredensial awal acak *(sekali pakai — wajib ganti password saat login pertama di HP)*, `store_key` Cabang Utama, link Dashboard Owner (`cabang.domainmu.id`), serta **link download APK** (`apk_download_url` — bisa diisi link **Google Drive** sebelum rilis atau **Google Play Store** setelah resmi rilis).
 
 ---
 

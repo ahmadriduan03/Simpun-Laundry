@@ -187,6 +187,13 @@
           </div>
           <button type="submit" class="btn-primary" id="forgotBtn">Kirim Tautan Reset Password</button>
         </form>
+        <form id="resetForm" style="display:none;margin-top:4px;">
+          <div class="field">
+            <label for="resetPass">Password Baru (min. 6 karakter)</label>
+            <input id="resetPass" type="password" minlength="6" placeholder="Masukkan password baru" required />
+          </div>
+          <button type="submit" class="btn-primary" id="resetBtn">Simpan Password Baru</button>
+        </form>
       </div>
     </div>
 
@@ -224,10 +231,18 @@
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
 
-    // Baca query param dari landing page (?tab=register&plan=pro|free)
+    // Baca query param dari landing page (?tab=register&plan=pro|free) atau email reset (?reset_token=...)
     const params = new URLSearchParams(window.location.search);
-    if (params.get('tab') === 'register') switchTab('register');
-    if (params.get('tab') === 'forgot') switchTab('forgot');
+    const resetToken = params.get('reset_token') || '';
+    if (resetToken) {
+      switchTab('forgot');
+      document.getElementById('forgotForm').style.display = 'none';
+      document.getElementById('resetForm').style.display = 'block';
+    } else if (params.get('tab') === 'register') {
+      switchTab('register');
+    } else if (params.get('tab') === 'forgot') {
+      switchTab('forgot');
+    }
     if (params.get('plan') === 'pro' || params.get('plan') === 'free') {
       document.getElementById('regPlan').value = params.get('plan');
     }
@@ -319,6 +334,33 @@
         showOk('Jika email terdaftar, tautan reset password telah dikirim via Brevo.');
       } catch (_) {
         showErr('Server email belum aktif.');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('resetForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      clearAlerts();
+      const btn = document.getElementById('resetBtn');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/v1/owner/reset-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: resetToken, new_password: document.getElementById('resetPass').value })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showErr(data.error || 'Token reset tidak valid atau sudah kedaluwarsa.');
+          return;
+        }
+        showOk('Password berhasil diperbarui! Silakan masuk dengan password baru Anda.');
+        document.getElementById('resetForm').style.display = 'none';
+        document.getElementById('forgotForm').style.display = 'block';
+        setTimeout(() => switchTab('login'), 1200);
+      } catch (_) {
+        showErr('Server tidak dapat dihubungi.');
       } finally {
         btn.disabled = false;
       }

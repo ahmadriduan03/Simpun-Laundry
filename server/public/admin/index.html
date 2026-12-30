@@ -674,6 +674,16 @@
             <label>Template Email Detail Pembelian &amp; Aktivasi (Saat Paid)</label>
             <textarea id="emailTemplate" style="min-height:190px;">${s.template}</textarea>
           </div>
+          <div class="field">
+            <label>Template Email Lupa / Reset Password (Berlaku 30 Menit)</label>
+            <textarea id="emailResetTemplate" style="min-height:110px;">Halo {{owner_name}},
+
+Kami menerima permintaan reset password akun Simpun Laundry Anda.
+Klik tautan berikut (berlaku 30 menit, sekali pakai):
+{{reset_url}}
+
+Jika Anda tidak merasa meminta reset password, abaikan email ini.</textarea>
+          </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button class="btn btn-primary" onclick="saveEmail()">Simpan Konfigurasi</button>
             <button class="btn" onclick="showToast('Simulasi kirim email via Brevo API ke ' + document.getElementById('emailSender').value)">Kirim Test Email</button>

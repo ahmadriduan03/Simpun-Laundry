@@ -173,7 +173,7 @@ func (s *Server) HandleOwnerForgotPassword(w http.ResponseWriter, r *http.Reques
 			VALUES ($1,$2,$3)
 		`, auth.SHA256Hex(rawToken), userID, time.Now().Add(30*time.Minute))
 
-		resetURL := fmt.Sprintf("https://cabang.%s/?reset_token=%s", s.ActiveDomain(r), rawToken)
+		resetURL := fmt.Sprintf("https://cabang.%s/login.html?reset_token=%s", s.ActiveDomain(r), rawToken)
 		html := fmt.Sprintf(`<p>Halo <b>%s</b>,</p><p>Klik tautan berikut untuk mereset password Simpun Laundry (berlaku 30 menit):</p><p><a href="%s">%s</a></p>`, name, resetURL, resetURL)
 		_ = s.SendBrevoEmail(r.Context(), email, name, "Reset Password Simpun Laundry", html)
 	}
