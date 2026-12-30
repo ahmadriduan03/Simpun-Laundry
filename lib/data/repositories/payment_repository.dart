@@ -73,6 +73,7 @@ class PaymentRepository {
         {
           'paid': currentPaid + applied,
           'updated_at': now,
+          'last_synced_at': null,
         },
         where: 'id = ?',
         whereArgs: [payment.orderId],

@@ -88,12 +88,12 @@ func (s *Server) HandleTracking(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var invoiceNo, customerName, status, rackLocation, tenantName, outletName, outletAddress, outletPhone, promoText, logoURL string
-	var totalPrice, paid int
+	var deliveryFee, discount, totalPrice, paid int
 	var dueDate, updatedAt *time.Time
 
 	err := s.DB.QueryRow(r.Context(), `
 		SELECT ord.invoice_no, ord.customer_name, ord.status, COALESCE(ord.rack_location, ''),
-		       ord.total_price, ord.paid, ord.due_date, ord.updated_at,
+		       ord.delivery_fee, ord.discount, ord.total_price, ord.paid, ord.due_date, ord.updated_at,
 		       t.name, o.name, COALESCE(o.address, ''), COALESCE(o.phone, ''),
 		       COALESCE(t.tracking_promo_text, ''), COALESCE(t.branding_logo_url, '')
 		FROM orders ord
@@ -102,7 +102,7 @@ func (s *Server) HandleTracking(w http.ResponseWriter, r *http.Request) {
 		WHERE ord.tracking_token = $1 AND ord.deleted_at IS NULL
 	`, token).Scan(
 		&invoiceNo, &customerName, &status, &rackLocation,
-		&totalPrice, &paid, &dueDate, &updatedAt,
+		&deliveryFee, &discount, &totalPrice, &paid, &dueDate, &updatedAt,
 		&tenantName, &outletName, &outletAddress, &outletPhone,
 		&promoText, &logoURL,
 	)
@@ -116,6 +116,8 @@ func (s *Server) HandleTracking(w http.ResponseWriter, r *http.Request) {
 		"customer_name":  customerName,
 		"status":         status,
 		"rack_location":  rackLocation,
+		"delivery_fee":   deliveryFee,
+		"discount":       discount,
 		"total_price":    totalPrice,
 		"paid":           paid,
 		"due_date":       dueDate,

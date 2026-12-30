@@ -153,6 +153,7 @@ class TrackingSyncService {
           'customer_name': order.customerName,
           'status': order.status.value,
           'rack_location': order.rackLocation ?? '',
+          'delivery_fee': order.deliveryFee,
           'discount': order.discount,
           'total_price': order.totalPrice,
           'paid': order.paid,
@@ -613,13 +614,56 @@ class TrackingSyncService {
       });
     }
 
-    if (servicePayload.isEmpty && custPayload.isEmpty && shiftPayload.isEmpty && auditPayload.isEmpty && depPayload.isEmpty) {
+    // 4b. Orders (kirim otomatis tanpa harus menunggu kasir klik Share WA)
+    final orderRows = await db.query(
+      'orders',
+      where: 'last_synced_at IS NULL',
+      limit: 50,
+    );
+    final orderPayload = <Map<String, dynamic>>[];
+    final orderIds = <int>[];
+    for (final o in orderRows) {
+      final uuid = (o['entity_uuid'] as String?)?.isNotEmpty == true
+          ? o['entity_uuid'] as String
+          : UuidHelper.generateUuid();
+      final tok = (o['tracking_token'] as String?)?.isNotEmpty == true
+          ? o['tracking_token'] as String
+          : UuidHelper.generateTrackingToken();
+      if ((o['entity_uuid'] as String?)?.isNotEmpty != true ||
+          (o['tracking_token'] as String?)?.isNotEmpty != true) {
+        await db.update(
+          'orders',
+          {'entity_uuid': uuid, 'tracking_token': tok},
+          where: 'id = ?',
+          whereArgs: [o['id']],
+        );
+      }
+      orderIds.add(o['id'] as int);
+      orderPayload.add({
+        'entity_uuid': uuid,
+        'tracking_token': tok,
+        'invoice_no': (o['invoice_no'] ?? '').toString(),
+        'customer_name': (o['customer_name'] ?? '-').toString(),
+        'status': (o['status'] ?? 'pending').toString(),
+        'rack_location': (o['rack_location'] ?? '').toString(),
+        'delivery_fee': (o['delivery_fee'] as num?)?.toInt() ?? 0,
+        'discount': (o['discount'] as num?)?.toInt() ?? 0,
+        'total_price': (o['total_price'] as num?)?.toInt() ?? 0,
+        'paid': (o['paid'] as num?)?.toInt() ?? 0,
+        'order_date': (o['order_date'] ?? DateTime.now().toUtc().toIso8601String()).toString(),
+        'due_date': o['due_date']?.toString(),
+        'updated_at': (o['updated_at'] ?? DateTime.now().toUtc().toIso8601String()).toString(),
+      });
+    }
+
+    if (servicePayload.isEmpty && custPayload.isEmpty && shiftPayload.isEmpty && auditPayload.isEmpty && depPayload.isEmpty && orderPayload.isEmpty) {
       return pushed;
     }
 
     final ok = await _postJson('$apiBase/api/v1/sync/push', storeKey, {
       if (servicePayload.isNotEmpty) 'services': servicePayload,
       if (custPayload.isNotEmpty) 'customers': custPayload,
+      if (orderPayload.isNotEmpty) 'orders': orderPayload,
       if (shiftPayload.isNotEmpty) 'cashier_shifts': shiftPayload,
       if (auditPayload.isNotEmpty) 'audit_logs': auditPayload,
       if (depPayload.isNotEmpty) 'deposit_transactions': depPayload,
@@ -633,6 +677,9 @@ class TrackingSyncService {
     for (final id in custIds) {
       await db.update('customers', {'last_synced_at': now}, where: 'id = ?', whereArgs: [id]);
     }
+    for (final id in orderIds) {
+      await db.update('orders', {'last_synced_at': now}, where: 'id = ?', whereArgs: [id]);
+    }
     for (final id in shiftIds) {
       await db.update('cashier_shifts', {'last_synced_at': now}, where: 'id = ?', whereArgs: [id]);
     }
@@ -642,7 +689,7 @@ class TrackingSyncService {
     for (final id in depIds) {
       await db.update('deposit_transactions', {'last_synced_at': now}, where: 'id = ?', whereArgs: [id]);
     }
-    return pushed + serviceIds.length + custIds.length + shiftIds.length + auditIds.length + depIds.length;
+    return pushed + serviceIds.length + custIds.length + orderIds.length + shiftIds.length + auditIds.length + depIds.length;
   }
 
   /// Pull pembaruan Server -> HP (Update Harga & Layanan Terpusat, Voucher, Deposit & Saldo Lintas Cabang).

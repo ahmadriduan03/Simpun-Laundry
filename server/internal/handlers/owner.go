@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"os"
@@ -103,7 +104,7 @@ func (s *Server) HandleOwnerRegister(w http.ResponseWriter, r *http.Request) {
 		domain := s.ActiveDomain(r)
 		apkURL := s.GetSetting(ctx, "apk_download_url", s.Cfg.APKDownloadURL)
 		go func(toEmail, toName, biz, sk string, tid, oid int64) {
-			html := fmt.Sprintf(`
+			htmlBody := fmt.Sprintf(`
 				<h2>Selamat Datang di Simpun (Paket Free)</h2>
 				<p>Halo <b>%s</b>, akun Simpun untuk <b>%s</b> berhasil dibuat (Paket <b>Free — 100%% Offline</b>).</p>
 				<ul>
@@ -116,8 +117,8 @@ func (s *Server) HandleOwnerRegister(w http.ResponseWriter, r *http.Request) {
 				</ul>
 				<p>Saat login pertama di aplikasi HP (pakai <code>owner</code> / <code>admin123</code>), masukkan <b>Store Key</b> di atas agar Nama Usaha, No. HP, Nama Owner, dan status paket (Free) otomatis terhubung.</p>
 				<p>Seluruh fitur kasir offline dapat langsung digunakan gratis selamanya. Fitur cloud &amp; multi-cabang (Link Tracking, Form Jemput, Branding, Voucher Lintas Cabang, dan Tambah Cabang) akan aktif otomatis setelah Anda upgrade ke paket <b>Pro</b> melalui Dashboard Owner.</p>
-			`, toName, biz, tid, oid, domain, domain, toEmail, sk, apkURL, apkURL)
-			_ = s.SendBrevoEmail(context.Background(), toEmail, toName, "Selamat Datang di Simpun — Aktivasi Paket Free", html)
+			`, html.EscapeString(toName), html.EscapeString(biz), tid, oid, domain, domain, html.EscapeString(toEmail), sk, apkURL, apkURL)
+			_ = s.SendBrevoEmail(context.Background(), toEmail, toName, "Selamat Datang di Simpun — Aktivasi Paket Free", htmlBody)
 		}(req.Email, req.OwnerName, req.BusinessName, storeKey, tenantID, outletID)
 	}
 
@@ -198,8 +199,8 @@ func (s *Server) HandleOwnerForgotPassword(w http.ResponseWriter, r *http.Reques
 		`, auth.SHA256Hex(rawToken), userID, time.Now().Add(30*time.Minute))
 
 		resetURL := fmt.Sprintf("https://cabang.%s/login.html?reset_token=%s", s.ActiveDomain(r), rawToken)
-		html := fmt.Sprintf(`<p>Halo <b>%s</b>,</p><p>Klik tautan berikut untuk mereset password Simpun (berlaku 30 menit):</p><p><a href="%s">%s</a></p>`, name, resetURL, resetURL)
-		_ = s.SendBrevoEmail(r.Context(), email, name, "Reset Password Simpun", html)
+		htmlBody := fmt.Sprintf(`<p>Halo <b>%s</b>,</p><p>Klik tautan berikut untuk mereset password Simpun (berlaku 30 menit):</p><p><a href="%s">%s</a></p>`, html.EscapeString(name), resetURL, resetURL)
+		_ = s.SendBrevoEmail(r.Context(), email, name, "Reset Password Simpun", htmlBody)
 	}
 	// Selalu kembalikan sukses agar tidak membocorkan email mana yang terdaftar.
 	WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "jika email terdaftar, tautan reset telah dikirim"})
@@ -221,8 +222,10 @@ func (s *Server) HandleOwnerResetPassword(w http.ResponseWriter, r *http.Request
 	tokenHash := auth.SHA256Hex(req.Token)
 	var userID int64
 	err := s.DB.QueryRow(r.Context(), `
-		SELECT owner_user_id FROM password_reset_tokens
+		UPDATE password_reset_tokens
+		SET used_at = NOW()
 		WHERE token_hash = $1 AND used_at IS NULL AND expires_at > NOW()
+		RETURNING owner_user_id
 	`, tokenHash).Scan(&userID)
 	if err != nil {
 		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "token reset tidak valid atau kedaluwarsa"})
@@ -230,7 +233,6 @@ func (s *Server) HandleOwnerResetPassword(w http.ResponseWriter, r *http.Request
 	}
 	passHash, _ := auth.HashPassword(req.NewPassword)
 	_, _ = s.DB.Exec(r.Context(), `UPDATE owner_users SET password_hash = $1 WHERE id = $2`, passHash, userID)
-	_, _ = s.DB.Exec(r.Context(), `UPDATE password_reset_tokens SET used_at = NOW() WHERE token_hash = $1`, tokenHash)
 	WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
@@ -309,7 +311,7 @@ func (s *Server) HandleOwnerSubscribe(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) HandleOwnerSubscription(w http.ResponseWriter, r *http.Request) {
-	claims := s.RequireRole(w, r, "owner", "branch_manager", "super_admin")
+	claims := s.RequireRole(w, r, "owner", "super_admin")
 	if claims == nil {
 		return
 	}
@@ -368,7 +370,7 @@ func (s *Server) allowedOutletIDs(ctx context.Context, claims *auth.Claims) ([]i
 }
 
 func (s *Server) HandleOwnerOutlets(w http.ResponseWriter, r *http.Request) {
-	claims := s.RequireRole(w, r, "owner", "branch_manager", "super_admin")
+	claims := s.RequireRole(w, r, "owner", "super_admin")
 	if claims == nil {
 		return
 	}
@@ -543,7 +545,7 @@ func (s *Server) HandleOwnerOutletShipping(w http.ResponseWriter, r *http.Reques
 }
 
 func (s *Server) HandleOwnerSummary(w http.ResponseWriter, r *http.Request) {
-	claims := s.RequireRole(w, r, "owner", "branch_manager", "super_admin")
+	claims := s.RequireRole(w, r, "owner", "super_admin")
 	if claims == nil {
 		return
 	}
@@ -602,7 +604,7 @@ func (s *Server) HandleOwnerSummary(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) HandleOwnerAudit(w http.ResponseWriter, r *http.Request) {
-	claims := s.RequireRole(w, r, "owner", "branch_manager", "super_admin")
+	claims := s.RequireRole(w, r, "owner", "super_admin")
 	if claims == nil {
 		return
 	}

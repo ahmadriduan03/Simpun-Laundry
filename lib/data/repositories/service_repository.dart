@@ -92,6 +92,7 @@ class ServiceRepository {
         'unit': service.unit.value,
         'price': service.price,
         'duration_days': service.durationDays,
+        'last_synced_at': null,
       },
       where: 'id = ?',
       whereArgs: [service.id],
@@ -106,7 +107,7 @@ class ServiceRepository {
 
     await db.update(
       'services',
-      {'is_active': 0},
+      {'is_active': 0, 'last_synced_at': null},
       where: 'id = ?',
       whereArgs: [id],
     );
@@ -118,7 +119,7 @@ class ServiceRepository {
 
     await db.update(
       'services',
-      {'is_active': 1},
+      {'is_active': 1, 'last_synced_at': null},
       where: 'id = ?',
       whereArgs: [id],
     );

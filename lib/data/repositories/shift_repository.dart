@@ -127,6 +127,7 @@ class ShiftRepository {
         'status': 'closed',
         'closed_at': now.toIso8601String(),
         'notes': notes?.trim(),
+        'last_synced_at': null,
       },
       where: 'id = ?',
       whereArgs: [shiftId],

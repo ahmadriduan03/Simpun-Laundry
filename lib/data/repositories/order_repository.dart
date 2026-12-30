@@ -232,6 +232,7 @@ class OrderRepository {
       {
         'status': newStatus.value,
         'updated_at': DateTime.now().toIso8601String(),
+        'last_synced_at': null,
       },
       where: 'id = ?',
       whereArgs: [id],
@@ -296,6 +297,7 @@ class OrderRepository {
     final db = await _databaseHelper.database;
     final updates = <String, Object?>{
       'updated_at': DateTime.now().toIso8601String(),
+      'last_synced_at': null,
     };
     if (rackLocation != null) updates['rack_location'] = rackLocation.trim();
 

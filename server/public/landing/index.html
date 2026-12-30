@@ -48,7 +48,7 @@
       {
         "@type": "Question",
         "name": "Jika punya banyak cabang, apakah harus install aplikasi berbeda?",
-        "acceptedAnswer": { "@type": "Answer", "text": "Tidak. Cukup 1 APK Simpun yang sama. Tiap cabang hanya memasukkan store_key tetap satu kali di menu Settings." }
+        "acceptedAnswer": { "@type": "Answer", "text": "Tidak. Cukup 1 APK Simpun yang sama. Tiap cabang hanya memasukkan Store Key 8 karakter pada layar onboarding saat login pertama." }
       },
       {
         "@type": "Question",
@@ -200,27 +200,83 @@
     .features-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
     .feature-card {
       background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 20px;
+      transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
     }
+    .feature-card:hover { transform: translateY(-4px); box-shadow: 0 14px 32px rgba(15, 23, 42, 0.08); border-color: #BFDBFE; }
     .feature-icon {
       width: 42px; height: 42px; border-radius: 12px;
       background: var(--primary-surface); color: var(--primary);
       display: flex; align-items: center; justify-content: center; margin-bottom: 12px;
+      transition: transform 0.2s ease, background 0.2s ease, color 0.2s ease;
     }
+    .feature-card:hover .feature-icon { background: var(--primary); color: #fff; transform: scale(1.06); }
     .feature-card h3 { font-size: 15px; font-weight: 600; margin-bottom: 5px; }
     .feature-card p { font-size: 13px; color: var(--muted); }
+
+    /* Trust strip */
+    .trust-strip {
+      display: flex; flex-wrap: wrap; gap: 10px 18px; margin-top: 22px;
+      font-size: 12.5px; color: rgba(255, 255, 255, 0.92);
+    }
+    .trust-item { display: inline-flex; align-items: center; gap: 6px; }
+    .trust-item svg { width: 15px; height: 15px; flex-shrink: 0; color: #86EFAC; }
+
+    /* How it works */
+    .steps-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+    .step-card {
+      background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 22px;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .step-card:hover { transform: translateY(-3px); box-shadow: 0 12px 28px rgba(15, 23, 42, 0.06); }
+    .step-badge {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 34px; height: 34px; border-radius: 10px;
+      background: var(--primary); color: #fff; font-weight: 700; font-size: 14px; margin-bottom: 12px;
+    }
+    .step-card h3 { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+    .step-card p { font-size: 13px; color: var(--muted); }
 
     /* Pro advantages strip */
     .pro-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; max-width: 960px; margin: 0 auto; }
     .pro-item {
       background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px;
       display: flex; gap: 12px; align-items: flex-start;
+      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
     }
+    .pro-item:hover { transform: translateY(-2px); border-color: #BFDBFE; box-shadow: 0 10px 24px rgba(11, 99, 229, 0.07); }
     .pro-num {
-      width: 28px; height: 28px; border-radius: 8px; background: var(--primary-surface); color: var(--primary);
-      font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+      width: 36px; height: 36px; border-radius: 10px; background: var(--primary-surface); color: var(--primary);
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
     }
+    .pro-num svg { width: 18px; height: 18px; }
     .pro-item h3 { font-size: 14px; font-weight: 600; margin-bottom: 2px; }
     .pro-item p { font-size: 12px; color: var(--muted); }
+
+    /* Closing CTA */
+    .cta-banner {
+      background: linear-gradient(135deg, #0B63E5 0%, #0842A0 100%);
+      color: #fff; border-radius: 22px; padding: 40px 28px; text-align: center;
+      box-shadow: 0 20px 44px rgba(11, 99, 229, 0.22);
+    }
+    .cta-banner h2 { font-size: 26px; font-weight: 700; margin-bottom: 10px; }
+    .cta-banner p { font-size: 14.5px; opacity: 0.92; max-width: 560px; margin: 0 auto 22px; }
+    .cta-actions { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+    .cta-actions .btn-white { background: #fff; color: var(--primary); border-color: #fff; }
+    .cta-actions .btn-outline-white { background: transparent; color: #fff; border-color: rgba(255, 255, 255, 0.55); }
+
+    /* Subtle animations */
+    @keyframes floatSoft {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-6px); }
+    }
+    .hero-card { animation: floatSoft 5s ease-in-out infinite; }
+    .reveal { opacity: 0; transform: translateY(18px); transition: opacity 0.55s ease, transform 0.55s ease; }
+    .reveal.visible { opacity: 1; transform: translateY(0); }
+    @media (prefers-reduced-motion: reduce) {
+      .hero-card { animation: none; }
+      .reveal { opacity: 1; transform: none; transition: none; }
+      .feature-card, .step-card, .pro-item, .btn { transition: none; }
+    }
 
     /* Pricing */
     .pricing-bg { background: #fff; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
@@ -264,7 +320,7 @@
     }
 
     @media (max-width: 960px) {
-      .hero-grid, .features-grid, .pro-grid, .pricing-grid { grid-template-columns: 1fr; }
+      .hero-grid, .features-grid, .steps-grid, .pro-grid, .pricing-grid { grid-template-columns: 1fr; }
       .footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .nav-links, .nav-cta { display: none; }
       .burger { display: inline-flex; }
@@ -327,6 +383,11 @@
           <div class="hero-actions">
             <a class="btn btn-white" href="#harga">Pilih Paket Free / Pro</a>
             <a class="btn btn-outline-white" href="https://wa.me/6285248481527" target="_blank" rel="noopener">Konsultasi via WhatsApp</a>
+          </div>
+          <div class="trust-strip" aria-label="Keunggulan singkat">
+            <span class="trust-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>Tanpa komisi per transaksi</span>
+            <span class="trust-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>Mendukung WIB, WITA &amp; WIT</span>
+            <span class="trust-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>Gratis selamanya untuk mode offline</span>
           </div>
         </div>
 
@@ -413,14 +474,40 @@
           <h2>7 Keunggulan Paket Pro (Cloud &amp; Multi-Cabang)</h2>
           <p>Dirancang ringan dengan teknologi hybrid sehingga tetap hemat kuota dan aman untuk banyak cabang.</p>
         </div>
-        <div class="pro-grid">
-          <div class="pro-item"><span class="pro-num">1</span><div><h3>Cloud Restore (Pindah HP Aman)</h3><p>HP kasir rusak atau hilang? Install APK di HP baru, masukkan <code>store_key</code>, seluruh data kembali.</p></div></div>
-          <div class="pro-item"><span class="pro-num">2</span><div><h3>Anti-Fraud Real-Time</h3><p>Selisih kas minus saat tutup shift, hapus order, &amp; aktivitas sensitif langsung disorot di Dashboard Owner.</p></div></div>
-          <div class="pro-item"><span class="pro-num">3</span><div><h3>Deposit &amp; Kuota Lintas Cabang</h3><p>Member yang top-up di Cabang A dapat langsung memakai saldo atau kuota kg-nya di Cabang B.</p></div></div>
-          <div class="pro-item"><span class="pro-num">4</span><div><h3>Update Harga &amp; Layanan Terpusat</h3><p>Ubah harga 1 kali di Dashboard Web, otomatis tersinkron ke seluruh HP cabang.</p></div></div>
-          <div class="pro-item"><span class="pro-num">5</span><div><h3>Custom Branding &amp; Banner Promo</h3><p>Tampilkan logo usaha sendiri &amp; promo aktif di halaman Link Tracking pelanggan.</p></div></div>
-          <div class="pro-item"><span class="pro-num">6</span><div><h3>Export Excel Gabungan Web</h3><p>Unduh laporan gabungan lintas cabang kapan saja dari laptop/HP tanpa meminjam HP kasir.</p></div></div>
-          <div class="pro-item"><span class="pro-num">7</span><div><h3>Kode Promo / Voucher Lintas Cabang</h3><p>Buat kode diskon nominal/persen dengan batas kuota &amp; masa berlaku, otomatis aktif di semua cabang.</p></div></div>
+        <div class="pro-grid reveal">
+          <div class="pro-item"><span class="pro-num"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span><div><h3>Cloud Restore (Pindah HP Aman)</h3><p>HP kasir rusak atau hilang? Install APK di HP baru, masukkan <code>Store Key</code>, seluruh data kembali.</p></div></div>
+          <div class="pro-item"><span class="pro-num"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></span><div><h3>Anti-Fraud Real-Time</h3><p>Selisih kas minus saat tutup shift, hapus order, &amp; aktivitas sensitif langsung disorot di Dashboard Owner.</p></div></div>
+          <div class="pro-item"><span class="pro-num"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg></span><div><h3>Deposit &amp; Kuota Lintas Cabang</h3><p>Member yang top-up di Cabang A dapat langsung memakai saldo atau kuota kg-nya di Cabang B.</p></div></div>
+          <div class="pro-item"><span class="pro-num"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></span><div><h3>Update Harga &amp; Layanan Terpusat</h3><p>Ubah harga 1 kali di Dashboard Web, otomatis tersinkron ke seluruh HP cabang &amp; Form Jemput.</p></div></div>
+          <div class="pro-item"><span class="pro-num"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg></span><div><h3>Custom Branding &amp; Banner Promo</h3><p>Tampilkan logo usaha sendiri &amp; promo aktif di halaman Link Tracking pelanggan.</p></div></div>
+          <div class="pro-item"><span class="pro-num"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg></span><div><h3>Export Excel Gabungan Web</h3><p>Unduh laporan gabungan lintas cabang kapan saja dari laptop/HP tanpa meminjam HP kasir.</p></div></div>
+          <div class="pro-item"><span class="pro-num"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg></span><div><h3>Kode Promo / Voucher Lintas Cabang</h3><p>Buat kode diskon nominal/persen dengan batas kuota &amp; masa berlaku, otomatis aktif di semua cabang.</p></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="cara-mulai" style="padding-top:0;">
+      <div class="container">
+        <div class="section-head reveal">
+          <h2>3 Langkah Cepat Mulai Pakai Simpun</h2>
+          <p>Tidak butuh instalasi rumit atau perangkat mahal — langsung jalan di HP Android Anda.</p>
+        </div>
+        <div class="steps-grid reveal">
+          <div class="step-card">
+            <span class="step-badge">1</span>
+            <h3>Daftar di Web (2 Menit)</h3>
+            <p>Pilih paket Free atau Pro. Setelah selesai, email aktivasi, link APK, dan <strong>Store Key 8 karakter</strong> dikirim otomatis.</p>
+          </div>
+          <div class="step-card">
+            <span class="step-badge">2</span>
+            <h3>Install APK &amp; Input Store Key</h3>
+            <p>Login awal memakai akun pertama yang dikirimkan melalui email, lalu masukkan Store Key di layar onboarding. Profil usaha &amp; status paket langsung aktif.</p>
+          </div>
+          <div class="step-card">
+            <span class="step-badge">3</span>
+            <h3>Terima Order &amp; Pantau Cabang</h3>
+            <p>Kasir langsung jalan 100% offline dengan cetak struk thermal. Saat online, data paket Pro otomatis tersinkron ke Dashboard Owner.</p>
+          </div>
         </div>
       </div>
     </section>
@@ -476,7 +563,7 @@
           </details>
           <details>
             <summary>Jika saya punya 3 cabang, apakah harus install aplikasi berbeda?</summary>
-            <p>Tidak. Cukup 1 APK Simpun yang sama. Setiap cabang cukup memasukkan <code>store_key</code> tetap masing-masing satu kali pada menu Settings → Koneksi Cabang.</p>
+            <p>Tidak. Cukup 1 APK Simpun yang sama. Setiap cabang cukup memasukkan <strong>Store Key 8 karakter</strong> masing-masing satu kali pada layar onboarding saat login pertama.</p>
           </details>
           <details>
             <summary>Bagaimana cara upgrade dari Free ke Pro?</summary>
@@ -501,6 +588,19 @@
         </div>
       </div>
     </section>
+
+    <section class="section" style="padding-top:0;">
+      <div class="container">
+        <div class="cta-banner reveal">
+          <h2>Siap Merapikan Usaha Laundry Anda Hari Ini?</h2>
+          <p>Mulai gratis tanpa biaya per transaksi, atau aktifkan Pro kapan saja saat bisnis siap berkembang ke banyak cabang.</p>
+          <div class="cta-actions">
+            <a class="btn btn-white" href="../owner/login.html?tab=register&amp;plan=free">Coba Gratis Sekarang</a>
+            <a class="btn btn-outline-white" href="https://wa.me/6285248481527" target="_blank" rel="noopener">Tanya via WhatsApp</a>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <footer>
@@ -517,6 +617,7 @@
             <li><a href="#harga">Harga Paket</a></li>
             <li><a href="../track/index.html">Demo Tracking</a></li>
             <li><a href="../owner/index.html">Demo Owner</a></li>
+            <li><a href="../track/jemput/index.html">Demo Jemput</a></li>
           </ul>
         </div>
         <div>
@@ -569,6 +670,22 @@
       proPrice.textContent = 'Rp 979.000';
       proSub.textContent = 'per tahun • hingga 5 cabang';
     });
+
+    // Animasi muncul halus saat di-scroll (hormati prefers-reduced-motion)
+    const revealEls = document.querySelectorAll('.reveal');
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('visible');
+            io.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.12 });
+      revealEls.forEach((el) => io.observe(el));
+    } else {
+      revealEls.forEach((el) => el.classList.add('visible'));
+    }
   </script>
 </body>
 </html>

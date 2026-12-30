@@ -912,37 +912,50 @@ Tim Simpun</textarea>
     function downloadBypassTxt() {
       const r = STATE.lastBypassResult;
       if (!r) return;
+      const isPro = String(r.active_plan || '').toLowerCase() === 'pro';
       const lines = [
-        'DETAIL PENDAFTARAN & INVOICE - SIMPUN',
-        '=====================================',
-        `No. Invoice       : ${r.invoice_no}`,
-        `Status Pembayaran : ${String(r.invoice_status).toUpperCase()}`,
-        `Nominal           : Rp ${Number(r.amount || 0).toLocaleString('id-ID')}`,
-        `Bukti Bayar       : ${r.payment_proof_url || '-'}`,
+        `Halo ${r.owner_name},`,
         '',
-        `Nama Usaha        : ${r.business_name}`,
-        `Nama Owner        : ${r.owner_name}`,
-        `No. WA            : ${r.phone}`,
-        `Paket Aktif       : ${String(r.active_plan).toUpperCase()} (${r.billing_cycle})`,
-        `Masa Aktif Sampai : ${r.expires_at ? String(r.expires_at).slice(0, 10) : '-'}`,
+        isPro
+          ? 'Pembayaran Anda telah terverifikasi (Paket PRO — Cloud & Multi-Cabang).'
+          : 'Selamat datang di Simpun! Akun Anda berhasil dibuat (Paket FREE — 100% Offline).',
         '',
-        'KREDENSIAL LOGIN DASHBOARD OWNER',
-        `URL Login         : ${r.dashboard_url || window.location.origin}`,
-        `Email             : ${r.email}`,
-        `Password Awal     : ${r.password}`,
+        'Detail Pembelian:',
+        `- No. Invoice: ${r.invoice_no}`,
+        `- Status Pembayaran: ${String(r.invoice_status || '').toUpperCase()}`,
+        `- Paket: ${String(r.active_plan || '').toUpperCase()} (${r.billing_cycle || '-'})`,
+        `- Nominal: Rp ${Number(r.amount || 0).toLocaleString('id-ID')}`,
+        `- Berlaku sampai: ${r.expires_at ? String(r.expires_at).slice(0, 10) : '-'}`,
+        `- Bukti Bayar: ${r.payment_proof_url || '-'}`,
         '',
-        'AKTIVASI APLIKASI HP KASIR (Login Pertama -> Onboarding Store Key)',
-        'Username Awal APK : owner',
-        'Password Awal APK : admin123',
-        `Store Key         : ${r.store_key}`,
+        'Identitas & Aktivasi:',
+        `- Nama Usaha: ${r.business_name}`,
+        `- No. WA: ${r.phone}`,
+        `- Tenant ID: ${r.tenant_id || 1} | Outlet ID (Cabang Utama): ${r.outlet_id || 1}`,
+        `- Link Download APK: ${STATE.email.apkDownloadUrl || '-'}`,
+        `- Dashboard Owner: ${r.dashboard_url || 'https://cabang.simpun.biz.id/login.html'} (login memakai email ${r.email} & password awal: ${r.password})`,
+        '- Username Awal Aplikasi HP: owner',
+        '- Password Awal Aplikasi HP: admin123',
+        `- Store Key Cabang Utama: ${r.store_key}`,
         '',
-        'URL FORM JEMPUT PELANGGAN',
-        `Tenant ID         : ${r.tenant_id || 1} | Outlet ID: ${r.outlet_id || 1}`,
-        `Form Jemput Usaha : ${r.pickup_all_url || `https://track.simpun.biz.id/jemput/?tenant=${r.tenant_id || 1}`}`,
-        `Form Jemput Cabang: ${r.pickup_outlet_url || `https://track.simpun.biz.id/jemput/?tenant=${r.tenant_id || 1}&outlet=${r.outlet_id || 1}`}`,
+        isPro
+          ? 'Saat login pertama di aplikasi HP (pakai owner / admin123), masukkan Store Key di atas pada layar onboarding agar seluruh fitur Pro terbuka otomatis.'
+          : 'Saat login pertama di aplikasi HP (pakai owner / admin123), masukkan Store Key di atas pada layar onboarding agar Nama Usaha, No. HP, Nama Owner, dan status paket (Free) otomatis terhubung.',
         '',
+        ...(isPro ? [
+          'URL Form Jemput Pelanggan:',
+          `- Semua Cabang: ${r.pickup_all_url || `https://track.simpun.biz.id/jemput/?tenant=${r.tenant_id || 1}`}`,
+          `- Cabang Utama (Bio IG / WA): ${r.pickup_outlet_url || `https://track.simpun.biz.id/jemput/?tenant=${r.tenant_id || 1}&outlet=${r.outlet_id || 1}`}`,
+          ''
+        ] : [
+          'Catatan: Fitur cloud & multi-cabang (Tracking Publik, Form Jemput, Branding, Voucher Lintas Cabang, & Tambah Cabang) akan aktif otomatis setelah upgrade ke paket Pro di Dashboard Owner.',
+          ''
+        ]),
+        'Simpan file ini baik-baik. Segera ganti password lokal aplikasi HP & password Dashboard Owner setelah login pertama.',
         'Catatan: Akun didaftarkan manual oleh Super Admin (email tidak dikirim otomatis).',
-        'Segera ganti password setelah login pertama.'
+        '',
+        'Salam,',
+        'Tim Simpun'
       ].join('\n');
       const blob = new Blob([lines], { type: 'text/plain;charset=utf-8' });
       const a = document.createElement('a');

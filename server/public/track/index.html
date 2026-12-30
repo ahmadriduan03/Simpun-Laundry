@@ -388,6 +388,14 @@
 
         <h2 class="section-title">Ringkasan Pembayaran</h2>
         <div class="payment-card">
+          <div class="pay-row" id="deliveryFeeRow" style="display:none;">
+            <span>Ongkir Jemput</span>
+            <strong id="deliveryFeeAmount">Rp 0</strong>
+          </div>
+          <div class="pay-row" id="discountRow" style="display:none;">
+            <span>Diskon</span>
+            <strong id="discountAmount">-Rp 0</strong>
+          </div>
           <div class="pay-row">
             <span>Total Tagihan</span>
             <strong id="totalPrice">Rp 45.000</strong>
@@ -548,6 +556,26 @@
         `;
       }).join('');
 
+      const feeRow = document.getElementById('deliveryFeeRow');
+      const feeEl = document.getElementById('deliveryFeeAmount');
+      if (feeRow && feeEl) {
+        if ((data.delivery_fee || 0) > 0) {
+          feeRow.style.display = 'flex';
+          feeEl.textContent = rupiah(data.delivery_fee);
+        } else {
+          feeRow.style.display = 'none';
+        }
+      }
+      const discRow = document.getElementById('discountRow');
+      const discEl = document.getElementById('discountAmount');
+      if (discRow && discEl) {
+        if ((data.discount || 0) > 0) {
+          discRow.style.display = 'flex';
+          discEl.textContent = '-' + rupiah(data.discount);
+        } else {
+          discRow.style.display = 'none';
+        }
+      }
       document.getElementById('totalPrice').textContent = rupiah(data.total_price);
       document.getElementById('paidAmount').textContent = rupiah(data.paid);
       const remaining = Math.max((data.total_price || 0) - (data.paid || 0), 0);

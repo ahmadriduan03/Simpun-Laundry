@@ -107,6 +107,7 @@ class CustomerRepository {
         'address': customer.address?.trim(),
         'notes': customer.notes?.trim(),
         'updated_at': now,
+        'last_synced_at': null,
       },
       where: 'id = ?',
       whereArgs: [customer.id],
@@ -195,6 +196,7 @@ class CustomerRepository {
           {
             'name': name.trim(),
             'updated_at': DateTime.now().toIso8601String(),
+            'last_synced_at': null,
           },
           where: 'id = ?',
           whereArgs: [existing.id],
