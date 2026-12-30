@@ -765,6 +765,15 @@ Jika Anda tidak merasa meminta reset password, abaikan email ini.</textarea>
           </label>
           <button class="btn btn-primary" onclick="saveAppVersion()">Simpan Info Update Aplikasi</button>
         </div>
+        <div class="card" style="margin-top:14px;">
+          <div class="card-title"><span>Banner Update Terbaru Web (Dashboard Owner)</span></div>
+          <p style="font-size:12.5px;color:var(--muted);margin-bottom:12px;">
+            Gunakan bagian ini jika hanya ada pembaruan <strong>tampilan / fitur Web</strong> (tanpa perlu update APK mobile).
+          </p>
+          <div class="field"><label>Versi Web Terbaru (contoh: 1.1.0)</label><input id="webVer" value="${av.web_version || '1.0.0'}" /></div>
+          <div class="field"><label>Catatan Update Web</label><textarea id="webChangelog" style="min-height:95px;" placeholder="• Tampilan baru menu...&#10;• Perbaikan laporan...">${av.web_changelog || ''}</textarea></div>
+          <button class="btn btn-primary" onclick="saveAppVersion()">Simpan Banner Update Web</button>
+        </div>
       `;
     }
 
@@ -1086,14 +1095,16 @@ Jika Anda tidak merasa meminta reset password, abaikan email ini.</textarea>
         build_number: Number(document.getElementById('appBuildNum').value) || 1,
         download_url: document.getElementById('appDownloadUrl').value.trim(),
         changelog: document.getElementById('appChangelog').value.trim(),
-        force_update: document.getElementById('appForceUpdate').checked
+        force_update: document.getElementById('appForceUpdate').checked,
+        web_version: (document.getElementById('webVer') ? document.getElementById('webVer').value.trim() : '1.0.0'),
+        web_changelog: (document.getElementById('webChangelog') ? document.getElementById('webChangelog').value.trim() : '')
       };
       STATE.appVersion = payload;
       await window.simpunAdminApi.request('/api/v1/admin/settings/app-version', {
         method: 'PUT',
         body: JSON.stringify(payload)
       });
-      showToast(`Rilis v${payload.latest_version} (build ${payload.build_number}) disimpan`);
+      showToast(`Rilis APK v${payload.latest_version} & Web v${payload.web_version} disimpan`);
     }
 
     async function saveEmail() {

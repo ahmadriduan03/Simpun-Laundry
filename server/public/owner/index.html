@@ -1173,8 +1173,38 @@
       window.location.href = 'login.html';
     });
 
+    async function checkWebUpdateBanner() {
+      try {
+        const res = await fetch('/api/v1/app/version');
+        if (!res.ok) return;
+        const data = await res.json();
+        const ver = String(data.web_version || '').trim();
+        const note = String(data.web_changelog || '').trim();
+        if (!ver || !note) return;
+        if (localStorage.getItem('simpun_seen_web_version') === ver) return;
+        if (document.getElementById('webUpdateBanner')) return;
+
+        const banner = document.createElement('div');
+        banner.id = 'webUpdateBanner';
+        banner.style.cssText = 'margin:12px 16px 0;padding:12px 14px;border-radius:12px;background:#E8F3FF;border:1px solid #93C5FD;color:#0842A0;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;font-size:12.5px;line-height:1.5;';
+        banner.innerHTML = `<div><strong>Update Web v${ver}:</strong> ${note.replace(/[<>]/g, '').replace(/\n/g, ' • ')}</div><button type="button" style="border:0;background:#0B63E5;color:#fff;padding:6px 12px;border-radius:8px;font:inherit;font-size:11.5px;font-weight:600;cursor:pointer;white-space:nowrap;">Mengerti</button>`;
+        banner.querySelector('button').addEventListener('click', () => {
+          localStorage.setItem('simpun_seen_web_version', ver);
+          banner.remove();
+        });
+        const main = document.querySelector('.main') || document.body;
+        const topbar = main.querySelector('.topbar');
+        if (topbar && topbar.nextSibling) {
+          main.insertBefore(banner, topbar.nextSibling);
+        } else {
+          main.prepend(banner);
+        }
+      } catch (_) { /* Abaikan saat mode offline/demo */ }
+    }
+
     render();
     loadLiveOwnerData().catch(() => {});
+    checkWebUpdateBanner();
   </script>
 </body>
 </html>

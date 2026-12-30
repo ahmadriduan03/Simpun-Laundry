@@ -545,6 +545,8 @@ func (s *Server) HandleAdminSettingsAppVersion(w http.ResponseWriter, r *http.Re
 			"download_url":   s.GetSetting(ctx, "apk_download_url", s.Cfg.APKDownloadURL),
 			"changelog":      s.GetSetting(ctx, "app_changelog", ""),
 			"force_update":   s.GetSetting(ctx, "app_force_update", "false") == "true",
+			"web_version":    s.GetSetting(ctx, "web_version", "1.0.0"),
+			"web_changelog":  s.GetSetting(ctx, "web_changelog", ""),
 		})
 	case http.MethodPut:
 		var req struct {
@@ -553,9 +555,15 @@ func (s *Server) HandleAdminSettingsAppVersion(w http.ResponseWriter, r *http.Re
 			DownloadURL   string `json:"download_url"`
 			Changelog     string `json:"changelog"`
 			ForceUpdate   bool   `json:"force_update"`
+			WebVersion    string `json:"web_version"`
+			WebChangelog  string `json:"web_changelog"`
 		}
-		if err := ReadJSON(r, &req, 1<<20); err != nil || strings.TrimSpace(req.LatestVersion) == "" {
-			WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "latest_version wajib diisi"})
+		if err := ReadJSON(r, &req, 1<<20); err != nil {
+			WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "json tidak valid"})
+			return
+		}
+		if strings.TrimSpace(req.LatestVersion) == "" && strings.TrimSpace(req.WebVersion) == "" {
+			WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "latest_version atau web_version wajib diisi"})
 			return
 		}
 		if req.BuildNumber < 1 {
@@ -566,10 +574,16 @@ func (s *Server) HandleAdminSettingsAppVersion(w http.ResponseWriter, r *http.Re
 			forceStr = "true"
 		}
 		pairs := map[string]string{
-			"app_latest_version": strings.TrimSpace(req.LatestVersion),
-			"app_build_number":   strconv.Itoa(req.BuildNumber),
-			"app_changelog":      strings.TrimSpace(req.Changelog),
-			"app_force_update":   forceStr,
+			"app_changelog":    strings.TrimSpace(req.Changelog),
+			"app_force_update": forceStr,
+		}
+		if v := strings.TrimSpace(req.LatestVersion); v != "" {
+			pairs["app_latest_version"] = v
+			pairs["app_build_number"] = strconv.Itoa(req.BuildNumber)
+		}
+		if wv := strings.TrimSpace(req.WebVersion); wv != "" {
+			pairs["web_version"] = wv
+			pairs["web_changelog"] = strings.TrimSpace(req.WebChangelog)
 		}
 		if u := strings.TrimSpace(req.DownloadURL); u != "" {
 			pairs["apk_download_url"] = u

@@ -74,6 +74,8 @@ func (s *Server) HandleAppVersion(w http.ResponseWriter, r *http.Request) {
 		"download_url":   s.GetSetting(ctx, "apk_download_url", s.Cfg.APKDownloadURL),
 		"changelog":      s.GetSetting(ctx, "app_changelog", ""),
 		"force_update":   force,
+		"web_version":    s.GetSetting(ctx, "web_version", "1.0.0"),
+		"web_changelog":  s.GetSetting(ctx, "web_changelog", ""),
 	})
 }
 

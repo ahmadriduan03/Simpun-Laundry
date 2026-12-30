@@ -11,6 +11,8 @@ simpunlaundry.id {
         reverse_proxy localhost:8080
     }
     root * /opt/simpun/public/landing
+    @html path *.html /
+    header @html Cache-Control "no-cache"
     file_server
 }
 
@@ -37,9 +39,14 @@ track.simpunlaundry.id {
 
 cabang.simpunlaundry.id {
     root * /opt/simpun/public/owner
+    @html path *.html /
+    header @html Cache-Control "no-cache"
     handle_path /uploads/* {
         root * /opt/simpun/uploads
         file_server
+    }
+    handle /api/v1/app/version {
+        reverse_proxy localhost:8080
     }
     handle /api/v1/owner/* {
         reverse_proxy localhost:8080
@@ -49,6 +56,8 @@ cabang.simpunlaundry.id {
 
 admin.simpunlaundry.id {
     root * /opt/simpun/public/admin
+    @html path *.html /
+    header @html Cache-Control "no-cache"
     handle_path /uploads/* {
         root * /opt/simpun/uploads
         file_server
