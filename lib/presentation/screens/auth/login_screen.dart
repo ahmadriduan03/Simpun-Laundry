@@ -3,7 +3,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_laundry_offline_app/core/constants/app_constants.dart';
 import 'package:flutter_laundry_offline_app/core/theme/app_theme.dart';
 import 'package:flutter_laundry_offline_app/data/database/demo_data.dart';
-import 'package:flutter_laundry_offline_app/data/repositories/auth_repository.dart';
 import 'package:flutter_laundry_offline_app/logic/cubits/auth/auth_cubit.dart';
 import 'package:flutter_laundry_offline_app/logic/cubits/auth/auth_state.dart';
 import 'package:flutter_laundry_offline_app/presentation/widgets/custom_text_field.dart';
@@ -22,9 +21,6 @@ class _LoginScreenState extends State<LoginScreen>
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _isLoading = false;
-
-  /// Petunjuk password bawaan hanya tampil selama owner belum menggantinya.
-  bool _showDefaultHint = false;
 
   late AnimationController _animationController;
   late Animation<double> _fadeAnimation;
@@ -54,10 +50,6 @@ class _LoginScreenState extends State<LoginScreen>
         );
 
     _animationController.forward();
-
-    AuthRepository().isDefaultOwnerPasswordActive().then((active) {
-      if (mounted && active) setState(() => _showDefaultHint = true);
-    }).catchError((_) {});
   }
 
   @override
@@ -261,69 +253,6 @@ class _LoginScreenState extends State<LoginScreen>
 
                       // Akun demo (hanya build DEMO_DATA=true)
                       if (DemoData.enabled) _buildDemoAccounts(),
-
-                      // Info Card
-                      if (_showDefaultHint && !DemoData.enabled)
-                      SlideTransition(
-                        position: _slideAnimation,
-                        child: FadeTransition(
-                          opacity: _fadeAnimation,
-                          child: Container(
-                            padding: const EdgeInsets.all(AppSpacing.lg),
-                            decoration: BoxDecoration(
-                              color: AppThemeColors.primarySurface,
-                              borderRadius: AppRadius.mdRadius,
-                              border: Border.all(
-                                color: AppThemeColors.primary.withValues(
-                                  alpha: 0.2,
-                                ),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 40,
-                                  height: 40,
-                                  decoration: BoxDecoration(
-                                    color: AppThemeColors.primary.withValues(
-                                      alpha: 0.1,
-                                    ),
-                                    borderRadius: AppRadius.smRadius,
-                                  ),
-                                  child: const Icon(
-                                    Icons.info_outline,
-                                    size: 20,
-                                    color: AppThemeColors.primary,
-                                  ),
-                                ),
-                                const SizedBox(width: AppSpacing.md),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'Login Pertama',
-                                        style: AppTypography.titleSmall
-                                            .copyWith(
-                                              color: AppThemeColors.primary,
-                                            ),
-                                      ),
-                                      const SizedBox(height: AppSpacing.xs),
-                                      Text(
-                                        'Username: ${AppConstants.defaultOwnerUsername} | Password: ${AppConstants.defaultOwnerPassword}\nSegera ganti password di Settings.',
-                                        style: AppTypography.labelSmall,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-
-                      const SizedBox(height: AppSpacing.xxl),
 
                       // Version
                       FadeTransition(
