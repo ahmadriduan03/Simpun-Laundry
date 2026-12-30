@@ -707,6 +707,8 @@
 
     async function loadLiveAdminData() {
       if (!window.simpunAdminApi.token()) return;
+      const chip = document.querySelector('.topbar .chip');
+      if (chip) chip.textContent = 'Live Connected';
       const [tenantsRes, purchasesRes, plansRes, gwRes, emailRes] = await Promise.all([
         window.simpunAdminApi.request('/api/v1/admin/tenants'),
         window.simpunAdminApi.request('/api/v1/admin/purchases'),
@@ -897,8 +899,9 @@
     document.getElementById('modalCancel').addEventListener('click', () => document.getElementById('modalBackdrop').classList.remove('show'));
     document.getElementById('modalConfirm').addEventListener('click', () => {
       localStorage.removeItem('simpun_admin_token');
+      sessionStorage.removeItem('simpun_admin_demo');
       document.getElementById('modalBackdrop').classList.remove('show');
-      showToast('Sesi Super Admin dibersihkan');
+      window.location.href = 'login.html';
     });
 
     updateBadges();
