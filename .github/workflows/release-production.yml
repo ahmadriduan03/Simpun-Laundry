@@ -24,6 +24,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 10
 
       - name: Verify signing secrets
         env:
@@ -113,6 +115,38 @@ jobs:
             build/app/outputs/bundle/release/*.aab
             build/app/outputs/flutter-apk/*.apk
           generate_release_notes: true
+
+      - name: Ringkasan Rilis untuk Panel Super Admin (Siap Copy-Paste)
+        if: success()
+        run: |
+          PUBSPEC_FULL="$(grep -E '^version:' pubspec.yaml | head -n1 | awk '{print $2}' | tr -d '\r')"
+          PUBSPEC_VER="${PUBSPEC_FULL%%+*}"
+          CONST_VER="$(grep -E "static const String appVersion =" lib/core/constants/app_constants.dart | head -n1 | sed -E "s/.*'([^']+)'.*/\1/" | tr -d '\r')"
+          STATUS="COCOK"
+          if [ "$PUBSPEC_VER" != "$CONST_VER" ]; then
+            STATUS="TIDAK COCOK! Samakan pubspec.yaml ($PUBSPEC_VER) dan AppConstants.appVersion ($CONST_VER)"
+          fi
+          CHANGELOG="$(git log -n 10 --pretty=format:'- %s' || echo '- Pembaruan aplikasi Simpun')"
+          {
+            echo "## Ringkasan Rilis APK Produksi — Siap Copy-Paste ke Panel Super Admin"
+            echo ""
+            echo "| Field | Nilai |"
+            echo "|---|---|"
+            echo "| \`pubspec.yaml\` | \`$PUBSPEC_FULL\` |"
+            echo "| \`AppConstants.appVersion\` | \`$CONST_VER\` |"
+            echo "| Status Sinkron Versi | **$STATUS** |"
+            echo ""
+            echo "### Copy-Paste ke Menu \`Update Aplikasi\`"
+            echo "**latest_version:**"
+            echo '```text'
+            echo "$PUBSPEC_VER"
+            echo '```'
+            echo "**changelog (draft dari commit terbaru):**"
+            echo '```text'
+            echo "$CHANGELOG"
+            echo '```'
+            echo "*(Isi \`download_url\` dengan link tempat Anda mengunggah file APK produksi hasil build.)*"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Clean up signing files
         if: always()
