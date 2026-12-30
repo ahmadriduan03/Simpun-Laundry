@@ -251,7 +251,7 @@ class Order extends Equatable {
 
   // Aliases for printer service
   String get invoiceNumber => invoiceNo;
-  int get subtotal => totalPrice + discount;
+  int get subtotal => totalPrice + discount - deliveryFee;
   int get totalAmount => totalPrice;
   int get paidAmount => paid;
 

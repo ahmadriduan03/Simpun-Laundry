@@ -109,6 +109,7 @@ class OrderCubit extends Cubit<OrderState> {
     int? createdBy,
     int initialPayment = 0,
     int discount = 0,
+    int deliveryFee = 0,
     PaymentMethod paymentMethod = PaymentMethod.cash,
   }) async {
     emit(const OrderLoading());
@@ -174,7 +175,7 @@ class OrderCubit extends Cubit<OrderState> {
         emit(const OrderError('Diskon tidak boleh lebih dari subtotal'));
         return;
       }
-      totalPrice -= discount;
+      totalPrice = totalPrice - discount + (deliveryFee > 0 ? deliveryFee : 0);
 
       // Hitung kembalian (jika bayar lebih dari total)
       final change = initialPayment > totalPrice ? initialPayment - totalPrice : 0;
@@ -194,6 +195,7 @@ class OrderCubit extends Cubit<OrderState> {
         totalWeight: totalWeight,
         totalPrice: totalPrice,
         discount: discount,
+        deliveryFee: deliveryFee > 0 ? deliveryFee : 0,
         paid: paidAmount,
         notes: notes?.trim(),
         pickupAddress: pickupAddress?.trim(),

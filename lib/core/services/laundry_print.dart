@@ -232,8 +232,8 @@ class LaundryPrint {
       styles: const PosStyles(bold: false, align: PosAlign.center),
     );
 
-    // ========== SUBTOTAL & DISKON ==========
-    if (order.discount > 0) {
+    // ========== SUBTOTAL, ONGKIR & DISKON ==========
+    if (order.discount > 0 || order.deliveryFee > 0) {
       bytes += generator.row([
         PosColumn(
           text: 'Subtotal',
@@ -246,18 +246,34 @@ class LaundryPrint {
           styles: const PosStyles(align: PosAlign.right),
         ),
       ]);
-      bytes += generator.row([
-        PosColumn(
-          text: 'Diskon',
-          width: 6,
-          styles: const PosStyles(align: PosAlign.left),
-        ),
-        PosColumn(
-          text: '-${CurrencyFormatter.format(order.discount)}',
-          width: 6,
-          styles: const PosStyles(align: PosAlign.right),
-        ),
-      ]);
+      if (order.deliveryFee > 0) {
+        bytes += generator.row([
+          PosColumn(
+            text: 'Ongkir Jemput',
+            width: 6,
+            styles: const PosStyles(align: PosAlign.left),
+          ),
+          PosColumn(
+            text: CurrencyFormatter.format(order.deliveryFee),
+            width: 6,
+            styles: const PosStyles(align: PosAlign.right),
+          ),
+        ]);
+      }
+      if (order.discount > 0) {
+        bytes += generator.row([
+          PosColumn(
+            text: 'Diskon',
+            width: 6,
+            styles: const PosStyles(align: PosAlign.left),
+          ),
+          PosColumn(
+            text: '-${CurrencyFormatter.format(order.discount)}',
+            width: 6,
+            styles: const PosStyles(align: PosAlign.right),
+          ),
+        ]);
+      }
     }
 
     // ========== TOTAL ==========

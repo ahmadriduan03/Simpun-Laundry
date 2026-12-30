@@ -114,9 +114,14 @@ class WhatsAppService {
     buffer.writeln();
 
     // Total
-    if (order.discount > 0) {
+    if (order.discount > 0 || order.deliveryFee > 0) {
       buffer.writeln('Subtotal: ${CurrencyFormatter.format(order.subtotal)}');
-      buffer.writeln('Diskon: -${CurrencyFormatter.format(order.discount)}');
+      if (order.deliveryFee > 0) {
+        buffer.writeln('Ongkir Jemput: ${CurrencyFormatter.format(order.deliveryFee)}');
+      }
+      if (order.discount > 0) {
+        buffer.writeln('Diskon: -${CurrencyFormatter.format(order.discount)}');
+      }
     }
     buffer.writeln('*TOTAL: ${CurrencyFormatter.format(order.totalAmount)}*');
 

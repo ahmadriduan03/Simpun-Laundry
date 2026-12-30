@@ -25,6 +25,7 @@ class OrderFormScreen extends StatefulWidget {
   final String? initialCustomerPhone;
   final String? initialNotes;
   final String? initialPickupAddress;
+  final int? initialDeliveryFee;
   final int? pickupRequestId;
 
   const OrderFormScreen({
@@ -33,6 +34,7 @@ class OrderFormScreen extends StatefulWidget {
     this.initialCustomerPhone,
     this.initialNotes,
     this.initialPickupAddress,
+    this.initialDeliveryFee,
     this.pickupRequestId,
   });
 
@@ -47,6 +49,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   final _notesController = TextEditingController();
   final _paymentController = TextEditingController();
   final _discountController = TextEditingController();
+  final _deliveryFeeController = TextEditingController();
 
   DateTime _dueDate = DateTime.now().add(const Duration(days: 3));
   PaymentMethod _paymentMethod = PaymentMethod.cash;
@@ -65,9 +68,13 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
 
   int get _discount => ThousandSeparatorFormatter.parseToInt(_discountController.text);
 
-  /// Total yang harus dibayar (subtotal - diskon).
+  int get _deliveryFee => widget.pickupRequestId != null
+      ? ThousandSeparatorFormatter.parseToInt(_deliveryFeeController.text)
+      : 0;
+
+  /// Total yang harus dibayar (subtotal + ongkir jemput - diskon).
   int get _totalPrice {
-    final total = _subtotal - _discount;
+    final total = _subtotal + _deliveryFee - _discount;
     return total < 0 ? 0 : total;
   }
 
@@ -83,6 +90,12 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     if (widget.initialNotes != null && widget.initialNotes!.isNotEmpty) {
       _notesController.text = widget.initialNotes!;
     }
+    if (widget.pickupRequestId != null &&
+        widget.initialDeliveryFee != null &&
+        widget.initialDeliveryFee! > 0) {
+      _deliveryFeeController.text =
+          ThousandSeparatorFormatter.format(widget.initialDeliveryFee!);
+    }
   }
 
   @override
@@ -92,6 +105,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     _notesController.dispose();
     _paymentController.dispose();
     _discountController.dispose();
+    _deliveryFeeController.dispose();
     super.dispose();
   }
 
@@ -455,6 +469,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
           createdBy: userId,
           initialPayment: payment,
           discount: _discount,
+          deliveryFee: _deliveryFee,
           paymentMethod: _paymentMethod,
         );
   }
@@ -690,6 +705,23 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                 onChanged: (_) => setState(() {}),
               ),
 
+              if (widget.pickupRequestId != null) ...[
+                const SizedBox(height: 24),
+                _buildSectionTitle('Ongkir Antar-Jemput'),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _deliveryFeeController,
+                  decoration: const InputDecoration(
+                    labelText: 'Biaya ongkir (isi 0 jika gratis)',
+                    prefixText: 'Rp ',
+                    prefixIcon: Icon(Icons.local_shipping_outlined),
+                  ),
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [ThousandSeparatorFormatter()],
+                  onChanged: (_) => setState(() {}),
+                ),
+              ],
+
               const SizedBox(height: 24),
 
               // Payment Section
@@ -745,14 +777,23 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                 ),
                 child: Column(
                   children: [
-                    if (_discount > 0) ...[
+                    if (_discount > 0 || _deliveryFee > 0) ...[
                       _buildPaymentRow('Subtotal', CurrencyFormatter.format(_subtotal)),
-                      const SizedBox(height: 4),
-                      _buildPaymentRow(
-                        'Diskon',
-                        '- ${CurrencyFormatter.format(_discount)}',
-                        valueColor: AppColors.error,
-                      ),
+                      if (_deliveryFee > 0) ...[
+                        const SizedBox(height: 4),
+                        _buildPaymentRow(
+                          'Ongkir Antar-Jemput',
+                          '+ ${CurrencyFormatter.format(_deliveryFee)}',
+                        ),
+                      ],
+                      if (_discount > 0) ...[
+                        const SizedBox(height: 4),
+                        _buildPaymentRow(
+                          'Diskon',
+                          '- ${CurrencyFormatter.format(_discount)}',
+                          valueColor: AppColors.error,
+                        ),
+                      ],
                       const SizedBox(height: 8),
                     ],
                     Row(
@@ -1215,20 +1256,6 @@ class _CustomerSearchSheet extends StatefulWidget {
 
 class _CustomerSearchSheetState extends State<_CustomerSearchSheet> {
   final TextEditingController _searchController = TextEditingController();
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.initialCustomerName != null && widget.initialCustomerName!.isNotEmpty) {
-      _customerNameController.text = widget.initialCustomerName!;
-    }
-    if (widget.initialCustomerPhone != null && widget.initialCustomerPhone!.isNotEmpty) {
-      _customerPhoneController.text = widget.initialCustomerPhone!;
-    }
-    if (widget.initialNotes != null && widget.initialNotes!.isNotEmpty) {
-      _notesController.text = widget.initialNotes!;
-    }
-  }
 
   @override
   void dispose() {

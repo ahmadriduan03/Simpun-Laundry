@@ -118,6 +118,7 @@ class _PickupQueueScreenState extends State<PickupQueueScreen> {
             initialCustomerName: name,
             initialCustomerPhone: phone,
             initialPickupAddress: address,
+            initialDeliveryFee: estShip,
             initialNotes: noteParts.join(' | '),
             pickupRequestId: id > 0 ? id : null,
           ),
