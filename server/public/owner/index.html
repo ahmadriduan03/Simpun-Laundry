@@ -858,11 +858,26 @@
         <div class="card" style="margin-top:16px;">
           <div class="card-title">
             <span>Custom Branding &amp; Banner Promo (Halaman Tracking)</span>
-            <button class="btn btn-sm" onclick="openModal('Simpan Branding Tracking?', 'Logo usaha dan teks promo ini akan tampil di track.domainmu.id/?t=... setiap kali pelanggan mengecek status cucian.')">Simpan Promo</button>
+            <button class="btn btn-primary btn-sm" type="button" onclick="saveOwnerBranding()">Simpan Branding &amp; Promo</button>
           </div>
-          <div style="font-size:13px;color:var(--muted);">
-            Teks banner aktif: <strong style="color:var(--text)">Diskon 20% cuci karpet &amp; bed cover minggu ini!</strong>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;align-items:start;">
+            <div>
+              <label style="display:block;font-size:12px;font-weight:600;margin-bottom:6px;">Logo Usaha (PNG/JPG/WebP, maks. 2 MB)</label>
+              <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+                <img id="brandingLogoPreview" src="logo.png" alt="Preview Logo" width="56" height="56" style="border-radius:14px;object-fit:cover;border:1px solid var(--border);background:#fff;" />
+                <input id="brandingLogoInput" type="file" accept="image/png,image/jpeg,image/webp" onchange="previewBrandingLogo(event)" style="font-size:12px;max-width:240px;" />
+              </div>
+              <div style="font-size:11px;color:var(--muted);margin-top:6px;">Tampil di header halaman <code>track.domainmu.id</code> untuk semua cabang Anda.</div>
+            </div>
+            <div>
+              <label for="brandingPromoInput" style="display:block;font-size:12px;font-weight:600;margin-bottom:6px;">Teks Banner Promo</label>
+              <input id="brandingPromoInput" type="text" value="Diskon 20% cuci karpet &amp; bed cover minggu ini!" oninput="updateBrandingPreview()" placeholder="Kosongkan jika tidak menampilkan banner" style="width:100%;padding:9px 11px;border:1px solid var(--border);border-radius:10px;font:inherit;font-size:13px;" />
+              <div id="brandingBannerPreview" style="margin-top:8px;padding:10px 12px;border-radius:12px;background:#E8F3FF;border:1px dashed rgba(11,99,229,0.35);font-size:12px;color:#0842A0;">
+                <strong>Promo:</strong> Diskon 20% cuci karpet &amp; bed cover minggu ini!
+              </div>
+            </div>
           </div>
+          <div id="brandingStatus" style="margin-top:10px;font-size:12px;color:var(--muted);"></div>
         </div>
 
         <div class="card" style="margin-top:16px;">
@@ -1041,6 +1056,69 @@
         URL.revokeObjectURL(a.href);
       }
     };
+
+    function previewBrandingLogo(e) {
+      const file = e.target.files && e.target.files[0];
+      const status = document.getElementById('brandingStatus');
+      if (!file) return;
+      if (file.size > 2 * 1024 * 1024) {
+        status.style.color = '#DC2626';
+        status.textContent = 'Ukuran file terlalu besar (maksimal 2 MB).';
+        e.target.value = '';
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = document.getElementById('brandingLogoPreview');
+        if (img) img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+      status.style.color = 'var(--muted)';
+      status.textContent = `File dipilih: ${file.name}. Klik "Simpan Branding & Promo" untuk menerapkan.`;
+    }
+
+    function updateBrandingPreview() {
+      const input = document.getElementById('brandingPromoInput');
+      const box = document.getElementById('brandingBannerPreview');
+      if (!input || !box) return;
+      const val = input.value.trim();
+      if (!val) {
+        box.style.display = 'none';
+      } else {
+        box.style.display = 'block';
+        box.innerHTML = '<strong>Promo:</strong> ' + val.replace(/[<>]/g, '');
+      }
+    }
+
+    async function saveOwnerBranding() {
+      const fileInput = document.getElementById('brandingLogoInput');
+      const promoInput = document.getElementById('brandingPromoInput');
+      const status = document.getElementById('brandingStatus');
+      const file = fileInput && fileInput.files ? fileInput.files[0] : null;
+      const promoText = promoInput ? promoInput.value.trim() : '';
+
+      if (!window.simpunOwnerApi.token()) {
+        status.style.color = '#166534';
+        status.textContent = 'Preview tersimpan (mode demo). Saat login live di VPS, logo & promo otomatis dikirim ke PUT /api/v1/owner/branding.';
+        return;
+      }
+
+      status.style.color = 'var(--muted)';
+      status.textContent = 'Menyimpan logo & banner promo...';
+      try {
+        const res = await window.simpunOwnerApi.uploadBranding(file, promoText);
+        if (res && res.ok) {
+          status.style.color = '#166534';
+          status.textContent = 'Logo & banner promo berhasil disimpan dan aktif di halaman Tracking!';
+        } else {
+          status.style.color = '#DC2626';
+          status.textContent = 'Gagal menyimpan branding. Pastikan format PNG/JPG/WebP dan ukuran maksimal 2 MB.';
+        }
+      } catch (_) {
+        status.style.color = '#DC2626';
+        status.textContent = 'Tidak dapat terhubung ke server API.';
+      }
+    }
 
     async function loadLiveOwnerData() {
       if (!window.simpunOwnerApi.token()) return;
