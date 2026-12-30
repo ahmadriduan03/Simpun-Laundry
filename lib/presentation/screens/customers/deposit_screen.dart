@@ -366,8 +366,44 @@ class _DepositScreenState extends State<DepositScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _customers.isEmpty
-              ? const Center(
-                  child: Text('Belum ada data pelanggan.'),
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.xl),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 72,
+                          height: 72,
+                          decoration: const BoxDecoration(
+                            color: AppThemeColors.primarySurface,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.account_balance_wallet_outlined,
+                            size: 36,
+                            color: AppThemeColors.primary,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        Text(
+                          'Belum ada data pelanggan',
+                          textAlign: TextAlign.center,
+                          style: AppTypography.titleMedium.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          'Tambahkan pelanggan di menu Pelanggan atau buat Order Baru untuk mulai mengelola saldo & kuota.',
+                          textAlign: TextAlign.center,
+                          style: AppTypography.bodySmall.copyWith(
+                            color: AppThemeColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 )
               : RefreshIndicator(
                   onRefresh: _loadCustomers,

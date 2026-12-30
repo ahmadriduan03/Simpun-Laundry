@@ -546,6 +546,36 @@ class TrackingSyncService {
       });
     }
 
+    // 3b. Customers (kirim SEBELUM deposit_transactions agar rekalkulasi saldo di server selalu ketemu)
+    final custSyncRows = await db.query(
+      'customers',
+      where: 'last_synced_at IS NULL',
+      limit: 100,
+    );
+    final custPayload = <Map<String, dynamic>>[];
+    final custIds = <int>[];
+    for (final c in custSyncRows) {
+      final uuid = (c['entity_uuid'] as String?)?.isNotEmpty == true
+          ? c['entity_uuid'] as String
+          : UuidHelper.generateUuid();
+      if ((c['entity_uuid'] as String?)?.isNotEmpty != true) {
+        await db.update('customers', {'entity_uuid': uuid}, where: 'id = ?', whereArgs: [c['id']]);
+      }
+      custIds.add(c['id'] as int);
+      custPayload.add({
+        'entity_uuid': uuid,
+        'name': (c['name'] ?? '').toString(),
+        'phone': (c['phone'] ?? '').toString(),
+        'address': (c['address'] ?? '').toString(),
+        'loyalty_points': (c['loyalty_points'] as num?)?.toInt() ?? 0,
+        'preferences': (c['preferences'] ?? '').toString(),
+        'total_orders': (c['total_orders'] as num?)?.toInt() ?? 0,
+        'total_spent': (c['total_spent'] as num?)?.toInt() ?? 0,
+        'last_order_date': c['last_order_date']?.toString(),
+        'updated_at': (c['updated_at'] ?? DateTime.now().toUtc().toIso8601String()).toString(),
+      });
+    }
+
     // 4. Deposit Transactions (Lintas Cabang)
     final depRows = await db.query(
       'deposit_transactions',
@@ -583,12 +613,13 @@ class TrackingSyncService {
       });
     }
 
-    if (servicePayload.isEmpty && shiftPayload.isEmpty && auditPayload.isEmpty && depPayload.isEmpty) {
+    if (servicePayload.isEmpty && custPayload.isEmpty && shiftPayload.isEmpty && auditPayload.isEmpty && depPayload.isEmpty) {
       return pushed;
     }
 
     final ok = await _postJson('$apiBase/api/v1/sync/push', storeKey, {
       if (servicePayload.isNotEmpty) 'services': servicePayload,
+      if (custPayload.isNotEmpty) 'customers': custPayload,
       if (shiftPayload.isNotEmpty) 'cashier_shifts': shiftPayload,
       if (auditPayload.isNotEmpty) 'audit_logs': auditPayload,
       if (depPayload.isNotEmpty) 'deposit_transactions': depPayload,
@@ -599,6 +630,9 @@ class TrackingSyncService {
     for (final id in serviceIds) {
       await db.update('services', {'last_synced_at': now}, where: 'id = ?', whereArgs: [id]);
     }
+    for (final id in custIds) {
+      await db.update('customers', {'last_synced_at': now}, where: 'id = ?', whereArgs: [id]);
+    }
     for (final id in shiftIds) {
       await db.update('cashier_shifts', {'last_synced_at': now}, where: 'id = ?', whereArgs: [id]);
     }
@@ -608,7 +642,7 @@ class TrackingSyncService {
     for (final id in depIds) {
       await db.update('deposit_transactions', {'last_synced_at': now}, where: 'id = ?', whereArgs: [id]);
     }
-    return pushed + serviceIds.length + shiftIds.length + auditIds.length + depIds.length;
+    return pushed + serviceIds.length + custIds.length + shiftIds.length + auditIds.length + depIds.length;
   }
 
   /// Pull pembaruan Server -> HP (Update Harga & Layanan Terpusat, Voucher, Deposit & Saldo Lintas Cabang).

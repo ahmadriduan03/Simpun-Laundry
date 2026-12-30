@@ -309,6 +309,28 @@ class OrderCubit extends Cubit<OrderState> {
 
       // Hitung kembalian jika bayar lebih dari sisa
       final change = amount > remaining ? amount - remaining : 0;
+      final effectiveAmount = amount > remaining ? remaining : amount;
+
+      // Validasi saldo Deposit sebelum pembayaran dicatat
+      if (method == PaymentMethod.deposit && effectiveAmount > 0) {
+        if (order.customerId == null) {
+          emit(const OrderError(
+            'Order ini belum terhubung ke pelanggan terdaftar untuk pembayaran Deposit',
+          ));
+          return;
+        }
+        final customer = await _customerRepository.getCustomerById(order.customerId!);
+        if (customer == null) {
+          emit(const OrderError('Pelanggan tidak ditemukan'));
+          return;
+        }
+        if (customer.depositBalance < effectiveAmount) {
+          emit(OrderError(
+            'Saldo deposit tidak mencukupi (tersedia ${CurrencyFormatter.format(customer.depositBalance)})',
+          ));
+          return;
+        }
+      }
 
       final payment = Payment(
         orderId: orderId,
@@ -321,6 +343,20 @@ class OrderCubit extends Cubit<OrderState> {
       );
 
       final saved = await _paymentRepository.addPayment(payment);
+
+      // Potong saldo deposit otomatis & catat di deposit_transactions
+      if (method == PaymentMethod.deposit &&
+          effectiveAmount > 0 &&
+          order.customerId != null) {
+        await _depositRepository.adjustBalance(
+          customerId: order.customerId!,
+          amount: effectiveAmount,
+          isTopUp: false,
+          orderId: orderId,
+          notes: 'Pelunasan ${order.invoiceNo}',
+        );
+      }
+
       emit(OrderOperationSuccess(saved.change > 0
           ? 'Pembayaran berhasil. Kembalian ${CurrencyFormatter.format(saved.change)}'
           : 'Pembayaran berhasil ditambahkan'));

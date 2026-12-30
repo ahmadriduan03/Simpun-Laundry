@@ -286,8 +286,26 @@ func (s *Server) HandleSyncPush(w http.ResponseWriter, r *http.Request) {
 	for customerUUID := range touchedCustomers {
 		if _, err = tx.Exec(ctx, `
 			UPDATE customers c SET
-				deposit_balance = COALESCE((SELECT SUM(dt.amount) FROM deposit_transactions dt WHERE dt.tenant_id = $1 AND dt.customer_uuid = $2), 0),
-				quota_kg = COALESCE((SELECT SUM(dt.quota_kg) FROM deposit_transactions dt WHERE dt.tenant_id = $1 AND dt.customer_uuid = $2), 0),
+				deposit_balance = COALESCE((
+					SELECT SUM(
+						CASE
+							WHEN dt.tx_type IN ('usage','quota_usage','quota_use','deduct') THEN -ABS(dt.amount)
+							ELSE ABS(dt.amount)
+						END
+					)
+					FROM deposit_transactions dt
+					WHERE dt.tenant_id = $1 AND dt.customer_uuid = $2
+				), 0),
+				quota_kg = COALESCE((
+					SELECT SUM(
+						CASE
+							WHEN dt.tx_type IN ('usage','quota_usage','quota_use','deduct') THEN -ABS(dt.quota_kg)
+							ELSE ABS(dt.quota_kg)
+						END
+					)
+					FROM deposit_transactions dt
+					WHERE dt.tenant_id = $1 AND dt.customer_uuid = $2
+				), 0),
 				updated_at = NOW()
 			WHERE c.tenant_id = $1 AND c.entity_uuid = $2
 		`, oc.TenantID, customerUUID); err != nil {

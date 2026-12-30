@@ -298,7 +298,48 @@ class _InventoryScreenState extends State<InventoryScreen> {
                       ),
                     ),
                   if (_items.isEmpty)
-                    const Center(child: Text('Belum ada data bahan baku.'))
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpacing.xl * 2,
+                        horizontal: AppSpacing.xl,
+                      ),
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 72,
+                              height: 72,
+                              decoration: const BoxDecoration(
+                                color: AppThemeColors.primarySurface,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.inventory_2_outlined,
+                                size: 36,
+                                color: AppThemeColors.primary,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            Text(
+                              'Belum ada data bahan baku',
+                              textAlign: TextAlign.center,
+                              style: AppTypography.titleMedium.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            Text(
+                              'Tap tombol tambah untuk mencatat stok deterjen, pewangi, atau plastik.',
+                              textAlign: TextAlign.center,
+                              style: AppTypography.bodySmall.copyWith(
+                                color: AppThemeColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
                   else
                     ..._items.map(_buildItemCard),
                   const SizedBox(height: 80),

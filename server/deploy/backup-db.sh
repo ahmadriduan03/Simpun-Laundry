@@ -7,7 +7,7 @@ set -euo pipefail
 
 ENV_FILE="${ENV_FILE:-/opt/simpun/.env}"
 BACKUP_DIR="${BACKUP_DIR:-/opt/simpun/backups}"
-RETENTION_DAYS="${RETENTION_DAYS:-14}"
+RETENTION_DAYS="${RETENTION_DAYS:-7}"
 
 if [ -f "$ENV_FILE" ]; then
   # Muat DATABASE_URL tanpa mengeksekusi karakter berbahaya di baris komentar
@@ -42,4 +42,6 @@ echo "[$(date -Is)] Cleanup selesai: ${DELETED} file lama dihapus (retensi ${RET
 
 # Opsional (sangat disarankan untuk produksi):
 # Salin ke storage luar VPS (mis. rclone ke Backblaze B2 / Cloudflare R2 / Google Drive):
-# rclone copy "$OUT_FILE" remote:simpun-backups/
+# rclone copy "$OUT_FILE" gdrive:simpun-backups/
+# Opsional: hapus juga backup di luar VPS yang lebih dari 7 hari:
+# rclone delete --min-age 7d gdrive:simpun-backups/
