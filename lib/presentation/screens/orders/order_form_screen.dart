@@ -739,6 +739,11 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                       ),
                       keyboardType: TextInputType.number,
                       inputFormatters: [ThousandSeparatorFormatter()],
+                      onChanged: (_) {
+                        if (_paymentMethod == PaymentMethod.deposit) {
+                          setState(() {});
+                        }
+                      },
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -765,6 +770,35 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                   ),
                 ],
               ),
+              if (_paymentMethod == PaymentMethod.deposit) ...[
+                const SizedBox(height: 8),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: _selectedCustomer == null
+                        ? AppThemeColors.warning.withValues(alpha: 0.12)
+                        : AppThemeColors.primarySurface,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: _selectedCustomer == null
+                          ? AppThemeColors.warning
+                          : AppThemeColors.primary,
+                    ),
+                  ),
+                  child: Text(
+                    _selectedCustomer == null
+                        ? 'Pilih pelanggan terdaftar di atas untuk memakai saldo Deposit.'
+                        : 'Saldo Deposit tersedia: ${CurrencyFormatter.format(_selectedCustomer!.depositBalance)} • Kuota: ${_selectedCustomer!.quotaKg.toStringAsFixed(1)} kg (saldo akan terpotong otomatis saat order disimpan)',
+                    style: GoogleFonts.poppins(
+                      fontSize: 12,
+                      color: _selectedCustomer == null
+                          ? AppThemeColors.warning
+                          : AppThemeColors.primary,
+                    ),
+                  ),
+                ),
+              ],
 
               const SizedBox(height: 32),
 

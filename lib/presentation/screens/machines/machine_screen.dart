@@ -221,7 +221,45 @@ class _MachineScreenState extends State<MachineScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _machines.isEmpty
-              ? const Center(child: Text('Belum ada data mesin. Tap + Mesin untuk menambahkan.'))
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.xl),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 72,
+                          height: 72,
+                          decoration: const BoxDecoration(
+                            color: AppThemeColors.primarySurface,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.local_laundry_service_outlined,
+                            size: 36,
+                            color: AppThemeColors.primary,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        Text(
+                          'Belum ada data mesin',
+                          textAlign: TextAlign.center,
+                          style: AppTypography.titleMedium.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          'Tap tombol + Mesin untuk menambahkan aset & jadwal servis.',
+                          textAlign: TextAlign.center,
+                          style: AppTypography.bodySmall.copyWith(
+                            color: AppThemeColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
               : ListView.builder(
                   padding: const EdgeInsets.all(AppSpacing.lg),
                   itemCount: _machines.length,

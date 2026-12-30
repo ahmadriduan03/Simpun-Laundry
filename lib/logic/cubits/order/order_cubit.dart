@@ -4,6 +4,7 @@ import 'package:flutter_laundry_offline_app/data/models/order.dart';
 import 'package:flutter_laundry_offline_app/data/models/order_item.dart';
 import 'package:flutter_laundry_offline_app/data/models/payment.dart';
 import 'package:flutter_laundry_offline_app/data/repositories/customer_repository.dart';
+import 'package:flutter_laundry_offline_app/data/repositories/deposit_repository.dart';
 import 'package:flutter_laundry_offline_app/data/repositories/order_repository.dart';
 import 'package:flutter_laundry_offline_app/data/repositories/payment_repository.dart';
 import 'package:flutter_laundry_offline_app/logic/cubits/order/order_state.dart';
@@ -12,6 +13,7 @@ class OrderCubit extends Cubit<OrderState> {
   final OrderRepository _orderRepository;
   final PaymentRepository _paymentRepository;
   final CustomerRepository _customerRepository;
+  final DepositRepository _depositRepository;
   List<Order> _orders = [];
   OrderStatus? _currentFilter;
   static const int _pageSize = 20;
@@ -21,9 +23,11 @@ class OrderCubit extends Cubit<OrderState> {
     OrderRepository? orderRepository,
     PaymentRepository? paymentRepository,
     CustomerRepository? customerRepository,
+    DepositRepository? depositRepository,
   })  : _orderRepository = orderRepository ?? OrderRepository(),
         _paymentRepository = paymentRepository ?? PaymentRepository(),
         _customerRepository = customerRepository ?? CustomerRepository(),
+        _depositRepository = depositRepository ?? DepositRepository(),
         super(const OrderInitial());
 
   List<Order> get orders => _orders;
@@ -182,6 +186,25 @@ class OrderCubit extends Cubit<OrderState> {
       // Yang dicatat sebagai "paid" di order adalah maksimal = totalPrice
       final paidAmount = initialPayment > totalPrice ? totalPrice : initialPayment;
 
+      // Validasi saldo Deposit sebelum order dibuat
+      if (paymentMethod == PaymentMethod.deposit && paidAmount > 0) {
+        if (finalCustomerId == null) {
+          emit(const OrderError('Pilih pelanggan terdaftar untuk pembayaran Deposit'));
+          return;
+        }
+        final customer = await _customerRepository.getCustomerById(finalCustomerId);
+        if (customer == null) {
+          emit(const OrderError('Pelanggan tidak ditemukan'));
+          return;
+        }
+        if (customer.depositBalance < paidAmount) {
+          emit(OrderError(
+            'Saldo deposit tidak mencukupi (tersedia ${CurrencyFormatter.format(customer.depositBalance)})',
+          ));
+          return;
+        }
+      }
+
       // Create order
       final order = Order(
         invoiceNo: '', // dibuat di dalam transaksi penyimpanan
@@ -221,6 +244,19 @@ class OrderCubit extends Cubit<OrderState> {
         items: pricedItems,
         initialPayment: payment,
       );
+
+      // Potong saldo deposit otomatis & catat di deposit_transactions
+      if (paymentMethod == PaymentMethod.deposit &&
+          paidAmount > 0 &&
+          finalCustomerId != null) {
+        await _depositRepository.adjustBalance(
+          customerId: finalCustomerId,
+          amount: paidAmount,
+          isTopUp: false,
+          orderId: createdOrder.id,
+          notes: 'Bayar ${createdOrder.invoiceNo}',
+        );
+      }
 
       emit(OrderCreated(createdOrder));
 

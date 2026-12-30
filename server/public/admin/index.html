@@ -439,8 +439,8 @@
         senderEmail: 'noreply@simpun.biz.id',
         senderName: 'Simpun',
         apkDownloadUrl: 'https://drive.google.com/... (ganti ke Play Store setelah rilis)',
-        template: 'Halo {nama_owner},\n\nPembayaran Anda telah terverifikasi LUNAS (paid).\n\nDetail Pembelian:\n- No. Invoice: {invoice_no}\n- Paket: {paket}\n- Nominal: {nominal}\n- Berlaku sampai: {expired_date}\n\nIdentitas & Aktivasi:\n- Tenant ID: {tenant_id} | Outlet ID (Cabang Utama): {outlet_id}\n- Link Download APK: {link_download_apk}\n- Dashboard Owner: {link_dashboard}\n- Username Awal: {username_awal}\n- Password Awal: {password_awal}\n- Store Key Cabang Utama: {store_key}\n\nURL Form Jemput Pelanggan:\n- Semua Cabang: {link_jemput_usaha}\n- Cabang Utama (Bio IG / WA): {link_jemput_cabang}\n\nSimpan email ini baik-baik. Segera ganti password setelah login pertama.\n\nSalam,\nTim Simpun',
-        freeTemplate: 'Halo {nama_owner},\n\nSelamat datang di Simpun! Akun Anda berhasil dibuat (Paket FREE — 100% Offline).\n\nIdentitas & Aktivasi:\n- Tenant ID: {tenant_id} | Outlet ID (Cabang Utama): {outlet_id}\n- Link Download APK: {link_download_apk}\n- Dashboard Owner: {link_dashboard}\n- Store Key Cabang Utama: {store_key}\n\nCatatan: Fitur cloud & multi-cabang (Tracking Publik, Form Jemput, Branding, Voucher Lintas Cabang, & Tambah Cabang) akan aktif otomatis setelah upgrade ke paket Pro di Dashboard Owner.\n\nSalam,\nTim Simpun'
+        template: 'Halo {nama_owner},\n\nPembayaran Anda telah terverifikasi LUNAS (paid).\n\nDetail Pembelian:\n- No. Invoice: {invoice_no}\n- Paket: {paket}\n- Nominal: {nominal}\n- Berlaku sampai: {expired_date}\n\nIdentitas & Aktivasi:\n- Tenant ID: {tenant_id} | Outlet ID (Cabang Utama): {outlet_id}\n- Link Download APK: {link_download_apk}\n- Dashboard Owner: {link_dashboard} (login memakai email {email_owner} & password yang Anda buat saat mendaftar)\n- Username Awal Aplikasi HP: owner\n- Password Awal Aplikasi HP: admin123\n- Store Key Cabang Utama: {store_key} (ambil di Dashboard Owner -> Kelola Cabang)\n\nSaat login pertama di aplikasi HP (pakai owner / admin123), masukkan Store Key di atas pada layar onboarding agar seluruh fitur Pro terbuka otomatis.\n\nURL Form Jemput Pelanggan:\n- Semua Cabang: {link_jemput_usaha}\n- Cabang Utama (Bio IG / WA): {link_jemput_cabang}\n\nSimpan email ini baik-baik. Segera ganti password lokal aplikasi HP setelah login pertama.\n\nSalam,\nTim Simpun',
+        freeTemplate: 'Halo {nama_owner},\n\nSelamat datang di Simpun! Akun Anda berhasil dibuat (Paket FREE — 100% Offline).\n\nIdentitas & Aktivasi:\n- Tenant ID: {tenant_id} | Outlet ID (Cabang Utama): {outlet_id}\n- Link Download APK: {link_download_apk}\n- Dashboard Owner: {link_dashboard} (login memakai email {email_owner} & password yang Anda buat saat mendaftar)\n- Username Awal Aplikasi HP: owner\n- Password Awal Aplikasi HP: admin123\n- Store Key Cabang Utama: {store_key}\n\nSaat login pertama di aplikasi HP (pakai owner / admin123), masukkan Store Key di atas pada layar onboarding agar Nama Usaha, No. HP, Nama Owner, dan status paket (Free) otomatis terhubung.\n\nCatatan: Fitur cloud & multi-cabang (Tracking Publik, Form Jemput, Branding, Voucher Lintas Cabang, & Tambah Cabang) akan aktif otomatis setelah upgrade ke paket Pro di Dashboard Owner.\n\nSalam,\nTim Simpun'
       }
     };
 
@@ -931,7 +931,9 @@ Tim Simpun</textarea>
         `Email             : ${r.email}`,
         `Password Awal     : ${r.password}`,
         '',
-        'AKTIVASI APLIKASI HP KASIR (Settings -> Koneksi Cabang)',
+        'AKTIVASI APLIKASI HP KASIR (Login Pertama -> Onboarding Store Key)',
+        'Username Awal APK : owner',
+        'Password Awal APK : admin123',
         `Store Key         : ${r.store_key}`,
         '',
         'URL FORM JEMPUT PELANGGAN',

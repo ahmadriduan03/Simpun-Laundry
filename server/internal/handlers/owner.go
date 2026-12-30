@@ -108,7 +108,7 @@ func (s *Server) HandleOwnerRegister(w http.ResponseWriter, r *http.Request) {
 				<p>Halo <b>%s</b>, akun Simpun untuk <b>%s</b> berhasil dibuat (Paket <b>Free — 100%% Offline</b>).</p>
 				<ul>
 					<li>Tenant ID: <b>%d</b> | Outlet ID (Cabang Utama): <b>%d</b></li>
-					<li>Dashboard Owner: <a href="https://cabang.%s/login.html">https://cabang.%s/login.html</a></li>
+					<li>Dashboard Owner: <a href="https://cabang.%s/login.html">https://cabang.%s/login.html</a> (login memakai email <b>%s</b> &amp; password yang Anda buat saat mendaftar)</li>
 					<li>Store Key Cabang Utama: <code>%s</code></li>
 					<li>Username Awal Aplikasi HP: <code>owner</code></li>
 					<li>Password Awal Aplikasi HP: <code>admin123</code></li>
@@ -116,7 +116,7 @@ func (s *Server) HandleOwnerRegister(w http.ResponseWriter, r *http.Request) {
 				</ul>
 				<p>Saat login pertama di aplikasi HP (pakai <code>owner</code> / <code>admin123</code>), masukkan <b>Store Key</b> di atas agar Nama Usaha, No. HP, Nama Owner, dan status paket (Free) otomatis terhubung.</p>
 				<p>Seluruh fitur kasir offline dapat langsung digunakan gratis selamanya. Fitur cloud &amp; multi-cabang (Link Tracking, Form Jemput, Branding, Voucher Lintas Cabang, dan Tambah Cabang) akan aktif otomatis setelah Anda upgrade ke paket <b>Pro</b> melalui Dashboard Owner.</p>
-			`, toName, biz, tid, oid, domain, domain, sk, apkURL, apkURL)
+			`, toName, biz, tid, oid, domain, domain, toEmail, sk, apkURL, apkURL)
 			_ = s.SendBrevoEmail(context.Background(), toEmail, toName, "Selamat Datang di Simpun — Aktivasi Paket Free", html)
 		}(req.Email, req.OwnerName, req.BusinessName, storeKey, tenantID, outletID)
 	}
