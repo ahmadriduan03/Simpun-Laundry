@@ -1090,26 +1090,56 @@
       }
     }
 
+    async function compressImageFile(file, maxDim = 512, quality = 0.8) {
+      if (!file || !file.type.startsWith('image/')) return file;
+      return new Promise((resolve) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            const ratio = Math.min(maxDim / width, maxDim / height);
+            width = Math.round(width * ratio);
+            height = Math.round(height * ratio);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+          canvas.toBlob((blob) => {
+            if (!blob || blob.size >= file.size) return resolve(file);
+            resolve(new File([blob], file.name.replace(/\.[^.]+$/, '') + '.webp', { type: 'image/webp' }));
+          }, 'image/webp', quality);
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+        img.src = url;
+      });
+    }
+
     async function saveOwnerBranding() {
       const fileInput = document.getElementById('brandingLogoInput');
       const promoInput = document.getElementById('brandingPromoInput');
       const status = document.getElementById('brandingStatus');
-      const file = fileInput && fileInput.files ? fileInput.files[0] : null;
+      const rawFile = fileInput && fileInput.files ? fileInput.files[0] : null;
+      const file = rawFile ? await compressImageFile(rawFile, 512, 0.82) : null;
       const promoText = promoInput ? promoInput.value.trim() : '';
 
       if (!window.simpunOwnerApi.token()) {
+        const sizeNote = rawFile && file ? ` (${Math.round(rawFile.size/1024)} KB → ${Math.round(file.size/1024)} KB)` : '';
         status.style.color = '#166534';
-        status.textContent = 'Preview tersimpan (mode demo). Saat login live di VPS, logo & promo otomatis dikirim ke PUT /api/v1/owner/branding.';
+        status.textContent = `Preview tersimpan${sizeNote} (mode demo). Saat login live di VPS, logo terkompresi & promo otomatis dikirim ke server.`;
         return;
       }
 
       status.style.color = 'var(--muted)';
-      status.textContent = 'Menyimpan logo & banner promo...';
+      status.textContent = 'Mengompresi & menyimpan logo...';
       try {
         const res = await window.simpunOwnerApi.uploadBranding(file, promoText);
         if (res && res.ok) {
+          const sizeNote = rawFile && file ? ` (${Math.round(rawFile.size/1024)} KB → ${Math.round(file.size/1024)} KB)` : '';
           status.style.color = '#166534';
-          status.textContent = 'Logo & banner promo berhasil disimpan dan aktif di halaman Tracking!';
+          status.textContent = `Logo${sizeNote} & banner promo berhasil disimpan dan aktif di halaman Tracking!`;
         } else {
           status.style.color = '#DC2626';
           status.textContent = 'Gagal menyimpan branding. Pastikan format PNG/JPG/WebP dan ukuran maksimal 2 MB.';

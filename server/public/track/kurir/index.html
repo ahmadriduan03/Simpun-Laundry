@@ -416,13 +416,43 @@
       document.getElementById('proofModal').classList.remove('open');
     }
 
+    async function compressProofImage(file, maxDim = 1024, quality = 0.72) {
+      if (!file || !file.type.startsWith('image/')) return file;
+      return new Promise((resolve) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            const ratio = Math.min(maxDim / width, maxDim / height);
+            width = Math.round(width * ratio);
+            height = Math.round(height * ratio);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+          canvas.toBlob((blob) => {
+            if (!blob || blob.size >= file.size) return resolve(file);
+            resolve(new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' }));
+          }, 'image/jpeg', quality);
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+        img.src = url;
+      });
+    }
+
     async function confirmDelivered() {
       const t = tasks.find(x => String(x.id) === String(selectedTaskId));
-      const file = document.getElementById('proofFile').files[0];
+      const rawFile = document.getElementById('proofFile').files[0];
+      const file = rawFile ? await compressProofImage(rawFile, 1024, 0.72) : null;
       if (t) {
         t.status = 'delivered';
         t.schedule = 'Selesai diantar baru saja';
-        t.proof = file ? `Foto bukti siap upload (${file.name})` : 'Dikonfirmasi terkirim (tanpa foto)';
+        t.proof = rawFile && file
+          ? `Foto bukti terkompresi (${Math.round(rawFile.size/1024)} KB → ${Math.round(file.size/1024)} KB)`
+          : 'Dikonfirmasi terkirim (tanpa foto)';
         await pushTaskStatus(selectedTaskId, 'delivered', file);
       }
       closeModal();
