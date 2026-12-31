@@ -200,13 +200,34 @@ cp /opt/simpun/.env.example /opt/simpun/.env
 chmod 600 /opt/simpun/.env
 nano /opt/simpun/.env
 ```
-Isi nilai produksi:
-- `APP_DOMAIN=simpun.biz.id` *(tanpa `https://`)*
+
+### 1. Wajib Diisi via Terminal (`/opt/simpun/.env`)
+Variabel inti ini **tidak bisa diatur dari Panel Super Admin** dan wajib ada agar backend Go bisa berjalan:
+- `APP_DOMAIN=simpun.biz.id` *(tanpa `https://` dan tanpa `/` di akhir)*
 - `DATABASE_URL=postgres://simpun:PASSWORD_DB@127.0.0.1:5432/simpun?sslmode=disable`
-- `JWT_SECRET=` *(buat acak: `openssl rand -hex 32`)*
-- `DOIT_API_KEY`, `DOIT_WEBHOOK_SECRET` *(dari dashboard `doit.id`)*
-- `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME` *(dari dashboard Brevo — dipakai untuk email pendaftaran Free, aktivasi invoice Pro, & lupa password)*
-- `APK_DOWNLOAD_URL=` *(link eksternal download APK; bisa diubah kapan saja lewat menu **Update Aplikasi** di Panel Super Admin)*
+- `JWT_SECRET=` *(wajib minimal 32 karakter acak; buat via perintah `openssl rand -hex 32`)*
+
+### 2. Opsional di Terminal (Sudah Punya Default Aman)
+Hanya perlu diubah di `/opt/simpun/.env` bila Anda memakai port/path berbeda *(tidak ada di Panel Super Admin)*:
+- `BIND_ADDR=127.0.0.1` *(default — hanya menerima koneksi lokal dari Caddy)*
+- `PORT=8080` *(default — sesuaikan `Caddyfile` jika diubah)*
+- `UPLOAD_DIR=/opt/simpun/uploads` *(default — sesuaikan `simpun-api.service` & `Caddyfile` jika diubah)*
+
+### 3. Bisa Diatur di Panel Super Admin *(Tidak Wajib di `.env`)*
+Variabel berikut cukup dikosongkan di `/opt/simpun/.env` lalu diisi/diubah kapan saja lewat `https://admin.simpun.biz.id`. Nilai yang disimpan di Panel Super Admin otomatis tersimpan di tabel `platform_settings` PostgreSQL dan **memprioritaskan nilai panel dibanding `.env`**:
+
+| Variabel `.env` | Menu Panel Super Admin | Fungsi |
+|---|---|---|
+| `DOIT_BASE_URL` | **Payment Gateway** | URL dasar API `doit.id` (default `https://pay.doit.id`) |
+| `DOIT_API_KEY` | **Payment Gateway** | API Key `doit.id` untuk pembayaran otomatis |
+| `DOIT_WEBHOOK_SECRET` | **Payment Gateway** | Secret verifikasi webhook `PayBridge-Signature` |
+| `BREVO_BASE_URL` | **Email Notifikasi** | URL dasar Brevo API (default `https://api.brevo.com/v3`) |
+| `BREVO_API_KEY` | **Email Notifikasi** | API Key Brevo untuk email aktivasi Free, invoice Pro & reset password |
+| `BREVO_SENDER_EMAIL` | **Email Notifikasi** | Alamat email pengirim terverifikasi di Brevo |
+| `BREVO_SENDER_NAME` | **Email Notifikasi** | Nama pengirim email (default `Simpun`) |
+| `APK_DOWNLOAD_URL` | **Email Notifikasi** / **Update Aplikasi** | Link eksternal download APK (Google Drive / Play Store / GitHub Release) |
+
+> **Catatan:** Data rilis tambahan (`latest_version`, `build_number`, `changelog`, `force_update`, `web_version`, `web_changelog`) juga dikelola sepenuhnya lewat menu **Update Aplikasi** di Panel Super Admin (tidak menggunakan `.env`).
 
 *(Opsional: jika suatu saat ingin mengganti domain utama selain `simpun.biz.id`, jalankan `/opt/simpun/deploy/set-domain.sh domainbaru.id`.)*
 
