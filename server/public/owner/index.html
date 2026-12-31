@@ -495,6 +495,11 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v4l3 3"/><circle cx="12" cy="12" r="9"/></svg>
           Log Audit
         </button>
+        <button class="nav-btn" data-page="invoices">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+          Tagihan &amp; Invoice
+          <span class="nav-badge" id="pendingInvBadge" style="display:none;">0</span>
+        </button>
 
         <div class="nav-group">Cabang &amp; Pengaturan Pro</div>
         <button class="nav-btn" data-page="outlets">
@@ -641,6 +646,7 @@
       customers: 'Pelanggan & Deposit',
       inventory: 'Stok Bahan Baku',
       audit: 'Log Audit',
+      invoices: 'Tagihan & Invoice',
       outlets: 'Kelola Cabang',
       shipping: 'Ongkir Antar-Jemput',
       branding: 'Promo & Branding',
@@ -648,7 +654,7 @@
       cashiers: 'Kelola Kasir (Lintas Cabang)'
     };
 
-    const state = { page: 'summary', outlet: 'all', period: 'month', search: '', lastOutletKeyMsg: '', shipOutletId: 0 };
+    const state = { page: 'summary', outlet: 'all', period: 'month', search: '', lastOutletKeyMsg: '', shipOutletId: 0, invoiceCheckMsg: '', invoiceCheckType: 'info', checkingInvoiceNo: '' };
     const isLiveOwner = () => Boolean(window.simpunOwnerApi && window.simpunOwnerApi.token() && window.SIMPUN_OWNER_LIVE);
     const rupiah = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
     const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -736,6 +742,9 @@
       const pendingManual = (!isBypass && Array.isArray(sub.invoices))
         ? sub.invoices.find((inv) => inv.status === 'pending' && inv.method === 'manual')
         : null;
+      const pendingDoit = (!isBypass && Array.isArray(sub.invoices))
+        ? sub.invoices.find((inv) => inv.status === 'pending' && inv.method === 'doit')
+        : null;
 
       return `
         <div class="card" style="margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border-color:${isExpired ? '#FECACA' : (isPro ? '#BFDBFE' : '#E5E7EB')};background:${isExpired ? '#FEF2F2' : (isPro ? '#EFF5FF' : '#FFFFFF')};">
@@ -751,12 +760,16 @@
                 ? '<br/>Akun Anda terdaftar melalui Admin Simpun. Untuk perpanjangan atau perubahan paket, silakan hubungi Admin.'
                 : (isPro ? '<br/>Perpanjang sebelum habis — sisa hari otomatis ditambahkan.' : '<br/>Upgrade ke Pro untuk mengaktifkan multi-cabang, tracking publik, form jemput &amp; cloud restore.')}
               ${pendingManual ? `<br/><span style="color:#B45309;font-weight:600;">Tagihan manual menunggu konfirmasi: ${escHtml(pendingManual.invoice_no)} (${rupiah(pendingManual.amount)})</span>` : ''}
+              ${pendingDoit ? `<br/><span style="color:#1D4ED8;font-weight:600;">Tagihan doit.id menunggu pembayaran: ${escHtml(pendingDoit.invoice_no)} (${rupiah(pendingDoit.amount)})</span>` : ''}
             </div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             ${isBypass
-              ? `<a class="btn btn-primary btn-sm" href="https://wa.me/${encodeURIComponent(getOwnerAdminWa())}?text=${encodeURIComponent(buildManualConfirmWaText(null))}" target="_blank" rel="noopener">Hubungi Admin (WA)</a>`
+              ? `<button class="btn btn-sm" type="button" onclick="openOwnerPage('invoices')">Lihat Invoice</button>
+                 <a class="btn btn-primary btn-sm" href="https://wa.me/${encodeURIComponent(getOwnerAdminWa())}?text=${encodeURIComponent(buildManualConfirmWaText(null))}" target="_blank" rel="noopener">Hubungi Admin (WA)</a>`
               : `${pendingManual ? `<a class="btn btn-sm" style="background:#16A34A;color:#fff;border-color:#16A34A;" href="https://wa.me/${encodeURIComponent(getOwnerAdminWa())}?text=${encodeURIComponent(buildManualConfirmWaText(pendingManual))}" target="_blank" rel="noopener">Konfirmasi WA</a>` : ''}
+                 ${pendingDoit ? `<button class="btn btn-sm" type="button" data-invoice="${escHtml(pendingDoit.invoice_no)}" onclick="openOwnerPage('invoices');checkOwnerInvoice(this.dataset.invoice, this)" ${state.checkingInvoiceNo === pendingDoit.invoice_no ? 'disabled' : ''}>${state.checkingInvoiceNo === pendingDoit.invoice_no ? 'Mengecek...' : 'Cek Pembayaran'}</button>` : ''}
+                 <button class="btn btn-sm" type="button" onclick="openOwnerPage('invoices')">Lihat Invoice</button>
                  <button class="btn btn-sm" type="button" onclick="openOwnerPayModal('monthly')">${isPro ? `Perpanjang 1 Bulan (${rupiah(proMonthly)})` : `Upgrade Pro Bulanan (${rupiah(proMonthly)})`}</button>
                  <button class="btn btn-primary btn-sm" type="button" onclick="openOwnerPayModal('yearly')">${isPro ? `Perpanjang 1 Tahun (${rupiah(proYearly)}${proSaveLabel ? ' • ' + proSaveLabel : ''})` : `Upgrade Pro Tahunan (${rupiah(proYearly)}${proSaveLabel ? ' • ' + proSaveLabel : ''})`}</button>`}
           </div>
@@ -1552,6 +1565,169 @@
       `;
     }
 
+    function formatInvDateTime(raw) {
+      if (!raw) return '-';
+      const d = new Date(raw);
+      if (isNaN(d.getTime())) return String(raw).slice(0, 16).replace('T', ' ');
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function getOwnerInvoicesList() {
+      if (isLiveOwner()) {
+        const sub = window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.sub;
+        return (sub && Array.isArray(sub.invoices)) ? sub.invoices : [];
+      }
+      return [
+        { invoice_no: 'INV-DEMO-002', plan_code: 'pro', billing_cycle: 'monthly', amount: 89000, method: 'doit', status: 'pending', created_at: new Date().toISOString(), paid_at: null },
+        { invoice_no: 'INV-DEMO-001', plan_code: 'pro', billing_cycle: 'yearly', amount: 979000, method: 'manual', status: 'paid', created_at: '2026-12-01T08:30:00Z', paid_at: '2026-12-01T09:05:00Z' }
+      ];
+    }
+
+    function openOwnerPage(pageKey) {
+      const btn = document.querySelector(`.nav-btn[data-page="${pageKey}"]`);
+      if (btn) {
+        btn.click();
+      } else {
+        state.page = pageKey;
+        render();
+      }
+    }
+
+    function renderInvoices() {
+      const live = isLiveOwner();
+      const sub = (window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.sub) || { plan: 'pro', subscription_status: 'active', registration_source: 'self', expires_at: null };
+      const isPro = sub.plan === 'pro';
+      const isBypass = sub.registration_source === 'admin_bypass';
+      const expText = sub.expires_at ? String(sub.expires_at).slice(0, 10) : (isPro ? '-' : 'Selamanya (Offline)');
+      const expDate = sub.expires_at ? new Date(sub.expires_at) : null;
+      const daysLeft = expDate ? Math.ceil((expDate.getTime() - Date.now()) / 86400000) : null;
+      const isExpired = isPro && daysLeft !== null && daysLeft < 0;
+      const badgeCls = isExpired ? 'chip-danger' : (isPro ? 'chip-ready' : 'chip-pending');
+      const badgeText = isExpired ? 'EXPIRED' : (isPro ? 'PRO AKTIF' : 'FREE (OFFLINE)');
+
+      const invoices = getOwnerInvoicesList();
+      const paidCount = invoices.filter((i) => i.status === 'paid').length;
+      const pendingCount = invoices.filter((i) => i.status === 'pending').length;
+
+      const statusChip = (st) => {
+        if (st === 'paid') return '<span class="chip chip-ready">Lunas</span>';
+        if (st === 'expired') return '<span class="chip chip-danger">Kedaluwarsa</span>';
+        return '<span class="chip chip-pending">Menunggu</span>';
+      };
+      const methodLabel = (m) => {
+        if (m === 'manual') return 'Transfer Manual';
+        if (m === 'doit') return 'doit.id (Otomatis)';
+        return escHtml(m || '-');
+      };
+      const planLabel = (inv) => {
+        if (String(inv.plan_code || '').toLowerCase() === 'free') return 'Free (Offline)';
+        return inv.billing_cycle === 'yearly' ? 'Pro Tahunan' : 'Pro Bulanan';
+      };
+      const bannerColors = {
+        success: 'background:var(--success-bg);border:1px solid #86EFAC;color:var(--success);',
+        warning: 'background:var(--warning-bg);border:1px solid #FCD34D;color:var(--warning);',
+        danger: 'background:var(--danger-bg);border:1px solid #FECACA;color:var(--danger);',
+        info: 'background:var(--primary-surface);border:1px solid #BFDBFE;color:var(--primary-dark);'
+      };
+
+      const proPlanLive = (window.SIMPUN_PUBLIC_PLANS || []).find((p) => String(p.code || '').toLowerCase() === 'pro') || { monthly_price: 89000, yearly_price: 979000 };
+      const proMonthly = Number(proPlanLive.monthly_price || 0);
+      const proYearly = Number(proPlanLive.yearly_price || 0);
+
+      return `
+        <div class="card" style="margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">
+          <div style="min-width:220px;">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;flex-wrap:wrap;">
+              <strong style="font-size:14px;">Status Langganan Saat Ini</strong>
+              <span class="chip ${badgeCls}">${badgeText}</span>
+              <span class="chip" style="background:#F3F4F6;color:#374151;">${isBypass ? 'Bypass Admin' : 'Daftar Mandiri'}</span>
+            </div>
+            <div style="font-size:12.5px;color:var(--text-secondary);line-height:1.5;">
+              Masa aktif sampai: <strong>${escHtml(expText)}</strong>${daysLeft !== null ? (daysLeft < 0 ? ` (lewat ${Math.abs(daysLeft)} hari)` : ` (sisa ${daysLeft} hari)`) : ''}
+              &nbsp;•&nbsp; Total: <strong>${invoices.length}</strong> invoice (${paidCount} lunas, ${pendingCount} menunggu)
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-sm" type="button" onclick="refreshOwnerInvoices()">Segarkan</button>
+            ${isBypass
+              ? `<a class="btn btn-primary btn-sm" style="text-decoration:none;" href="https://wa.me/${encodeURIComponent(getOwnerAdminWa())}?text=${encodeURIComponent(buildManualConfirmWaText(null))}" target="_blank" rel="noopener">Hubungi Admin (WA)</a>`
+              : `<button class="btn btn-sm" type="button" onclick="openOwnerPayModal('monthly')">${isPro ? 'Perpanjang Bulanan' : 'Upgrade Bulanan'} (${rupiah(proMonthly)})</button>
+                 <button class="btn btn-primary btn-sm" type="button" onclick="openOwnerPayModal('yearly')">${isPro ? 'Perpanjang Tahunan' : 'Upgrade Tahunan'} (${rupiah(proYearly)})</button>`}
+          </div>
+        </div>
+
+        ${state.invoiceCheckMsg ? `
+          <div style="margin-bottom:16px;padding:12px 14px;border-radius:10px;font-size:12.5px;display:flex;align-items:center;justify-content:space-between;gap:12px;${bannerColors[state.invoiceCheckType] || bannerColors.info}">
+            <span>${escHtml(state.invoiceCheckMsg)}</span>
+            <button type="button" onclick="state.invoiceCheckMsg='';render();" style="border:0;background:transparent;color:inherit;font-weight:700;cursor:pointer;font-size:14px;" aria-label="Tutup">&times;</button>
+          </div>
+        ` : ''}
+
+        <div class="card">
+          <div class="card-title">
+            <span>Riwayat Tagihan &amp; Invoice (Pembelian &amp; Perpanjangan)</span>
+            ${live ? '' : '<span class="chip chip-done">Mode Demo</span>'}
+          </div>
+          <p style="font-size:12px;color:var(--muted);margin:-8px 0 14px;line-height:1.5;">
+            Untuk pembayaran <strong>Transfer Manual</strong>, klik <strong>Konfirmasi WA</strong> lalu kirim bukti transfer ke Admin. Untuk pembayaran otomatis <strong>doit.id</strong>, klik <strong>Cek Pembayaran</strong> jika status masih Menunggu agar sistem langsung memverifikasi ke doit.id.
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>No. Invoice</th>
+                  <th>Paket</th>
+                  <th>Nominal</th>
+                  <th>Metode</th>
+                  <th>Status</th>
+                  <th>Dibuat</th>
+                  <th>Tanggal Lunas</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${invoices.length === 0
+                  ? '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:20px;">Belum ada tagihan atau invoice untuk akun ini.</td></tr>'
+                  : invoices.map((inv) => {
+                      const invNo = String(inv.invoice_no || '-');
+                      const isPending = inv.status === 'pending';
+                      const isManual = inv.method === 'manual';
+                      const isDoit = inv.method === 'doit';
+                      const isChecking = state.checkingInvoiceNo === invNo;
+                      let actionsHtml = '<span style="color:var(--muted);font-size:12px;">-</span>';
+                      if (inv.status === 'paid') {
+                        actionsHtml = '<span style="color:var(--success);font-size:12px;font-weight:500;">Terverifikasi</span>';
+                      } else if (isPending && isManual) {
+                        actionsHtml = isBypass
+                          ? `<a class="btn btn-sm" style="background:#16A34A;color:#fff;border-color:#16A34A;text-decoration:none;" href="https://wa.me/${encodeURIComponent(getOwnerAdminWa())}?text=${encodeURIComponent(buildManualConfirmWaText(inv))}" target="_blank" rel="noopener">Hubungi Admin</a>`
+                          : `<div style="display:flex;gap:6px;flex-wrap:wrap;">
+                               <button class="btn btn-sm" type="button" data-invoice="${escHtml(invNo)}" onclick="showManualInvoiceModal(this.dataset.invoice)">Detail</button>
+                               <a class="btn btn-sm" style="background:#16A34A;color:#fff;border-color:#16A34A;text-decoration:none;" href="https://wa.me/${encodeURIComponent(getOwnerAdminWa())}?text=${encodeURIComponent(buildManualConfirmWaText(inv))}" target="_blank" rel="noopener">Konfirmasi WA</a>
+                             </div>`;
+                      } else if (isPending && isDoit) {
+                        actionsHtml = `<button class="btn btn-primary btn-sm" type="button" data-invoice="${escHtml(invNo)}" onclick="checkOwnerInvoice(this.dataset.invoice, this)" ${isChecking ? 'disabled' : ''}>${isChecking ? 'Mengecek...' : 'Cek Pembayaran'}</button>`;
+                      }
+                      return `
+                        <tr>
+                          <td><span class="key-box">${escHtml(invNo)}</span></td>
+                          <td><strong>${escHtml(planLabel(inv))}</strong></td>
+                          <td>${rupiah(inv.amount)}</td>
+                          <td>${methodLabel(inv.method)}</td>
+                          <td>${statusChip(inv.status)}</td>
+                          <td>${escHtml(formatInvDateTime(inv.created_at))}</td>
+                          <td>${escHtml(formatInvDateTime(inv.paid_at))}</td>
+                          <td>${actionsHtml}</td>
+                        </tr>
+                      `;
+                    }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
     function render() {
       document.getElementById('pageTitle').textContent = TITLES[state.page];
       const map = {
@@ -1561,6 +1737,7 @@
         customers: renderCustomers,
         inventory: renderInventory,
         audit: renderAudit,
+        invoices: renderInvoices,
         outlets: renderOutlets,
         shipping: renderShipping,
         branding: renderBranding,
@@ -1721,6 +1898,11 @@
         window.simpunOwnerApi.request('/api/v1/owner/subscribe', {
           method: 'POST',
           body: JSON.stringify({ plan_code: 'pro', billing_cycle: billingCycle, method, rail })
+        }),
+      checkPayment: (invoiceNo) =>
+        window.simpunOwnerApi.request('/api/v1/owner/subscription/check', {
+          method: 'POST',
+          body: JSON.stringify({ invoice_no: invoiceNo })
         }),
       createOutlet: (code, name, address, phone) =>
         window.simpunOwnerApi.request('/api/v1/owner/outlets', {
@@ -2281,11 +2463,21 @@
         window.simpunOwnerApi.subscription().then((freshSub) => {
           if (freshSub && window.SIMPUN_OWNER_LIVE) {
             window.SIMPUN_OWNER_LIVE.sub = freshSub;
+            updateLiveSidebarChrome();
             render();
           }
         });
         return;
       }
+
+      // Segarkan daftar invoice agar tagihan doit.id baru langsung tampil di menu Tagihan & Invoice
+      window.simpunOwnerApi.subscription().then((freshSub) => {
+        if (freshSub && window.SIMPUN_OWNER_LIVE) {
+          window.SIMPUN_OWNER_LIVE.sub = freshSub;
+          updateLiveSidebarChrome();
+          if (state.page === 'invoices' || state.page === 'summary') render();
+        }
+      });
 
       const payObj = (res.payment && typeof res.payment === 'object') ? res.payment : {};
       const nestedPay = (payObj.data && typeof payObj.data === 'object') ? payObj.data : {};
@@ -2318,7 +2510,10 @@
           </p>
           <div class="modal-actions" style="justify-content:space-between;flex-wrap:wrap;">
             <button class="btn" type="button" onclick="closeOwnerPayModal()">Tutup</button>
-            ${safePayUrl ? `<a class="btn btn-primary" style="text-decoration:none;" href="${escHtml(safePayUrl)}" target="_blank" rel="noopener">Buka Halaman Bayar doit.id</a>` : ''}
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn" type="button" data-invoice="${escHtml(res.invoice_no || '')}" onclick="closeOwnerPayModal();openOwnerPage('invoices');checkOwnerInvoice(this.dataset.invoice);">Cek Pembayaran</button>
+              ${safePayUrl ? `<a class="btn btn-primary" style="text-decoration:none;" href="${escHtml(safePayUrl)}" target="_blank" rel="noopener">Buka Halaman Bayar doit.id</a>` : ''}
+            </div>
           </div>
         `;
       } else {
@@ -2357,6 +2552,73 @@
 
     async function startOwnerRenewal(cycle) {
       openOwnerPayModal(cycle);
+    }
+
+    function showManualInvoiceModal(invoiceNo) {
+      const inv = getOwnerInvoicesList().find((x) => String(x.invoice_no) === String(invoiceNo));
+      if (!inv) return;
+      showManualTransferResult(inv);
+    }
+
+    async function refreshOwnerInvoices() {
+      if (!window.simpunOwnerApi.token()) {
+        state.invoiceCheckType = 'info';
+        state.invoiceCheckMsg = 'Mode demo: saat login live, tombol ini memuat ulang riwayat invoice terbaru dari server.';
+        render();
+        return;
+      }
+      const freshSub = await window.simpunOwnerApi.subscription();
+      if (freshSub && window.SIMPUN_OWNER_LIVE) {
+        window.SIMPUN_OWNER_LIVE.sub = freshSub;
+        updateLiveSidebarChrome();
+        state.invoiceCheckType = 'info';
+        state.invoiceCheckMsg = 'Data tagihan & status langganan berhasil disegarkan.';
+      } else {
+        state.invoiceCheckType = 'danger';
+        state.invoiceCheckMsg = window.simpunOwnerApi.lastError || 'Gagal menyegarkan data tagihan.';
+      }
+      render();
+    }
+
+    async function checkOwnerInvoice(invoiceNo, btnEl) {
+      if (!invoiceNo) return;
+      if (!window.simpunOwnerApi.token()) {
+        state.invoiceCheckType = 'info';
+        state.invoiceCheckMsg = `Mode demo: pada akun live, tombol ini mengecek status invoice ${invoiceNo} langsung ke doit.id.`;
+        render();
+        return;
+      }
+      state.checkingInvoiceNo = invoiceNo;
+      state.invoiceCheckMsg = '';
+      render();
+      const res = await window.simpunOwnerApi.checkPayment(invoiceNo);
+      state.checkingInvoiceNo = '';
+      if (!res) {
+        state.invoiceCheckType = 'danger';
+        state.invoiceCheckMsg = window.simpunOwnerApi.lastError || `Gagal mengecek status pembayaran ${invoiceNo} ke doit.id.`;
+        render();
+        return;
+      }
+      if (res.status === 'paid') {
+        state.invoiceCheckType = 'success';
+        state.invoiceCheckMsg = res.message || `Invoice ${invoiceNo} LUNAS! Paket Pro sudah aktif.`;
+        await loadLiveOwnerData();
+        return;
+      }
+      if (res.status === 'expired') {
+        state.invoiceCheckType = 'danger';
+        state.invoiceCheckMsg = res.message || `Invoice ${invoiceNo} sudah kedaluwarsa di doit.id.`;
+        const freshSub = await window.simpunOwnerApi.subscription();
+        if (freshSub && window.SIMPUN_OWNER_LIVE) {
+          window.SIMPUN_OWNER_LIVE.sub = freshSub;
+          updateLiveSidebarChrome();
+        }
+        render();
+        return;
+      }
+      state.invoiceCheckType = 'warning';
+      state.invoiceCheckMsg = res.message || `Invoice ${invoiceNo} masih menunggu pembayaran di doit.id.`;
+      render();
     }
 
     async function saveOwnerCashier() {
@@ -2428,6 +2690,13 @@
       if (lsBadge) {
         lsBadge.textContent = String(lsCount);
         lsBadge.style.display = lsCount > 0 ? '' : 'none';
+      }
+      const invBadge = document.getElementById('pendingInvBadge');
+      if (invBadge) {
+        const invList = (live.sub && Array.isArray(live.sub.invoices)) ? live.sub.invoices : [];
+        const pendingInvCount = invList.filter((i) => i.status === 'pending').length;
+        invBadge.textContent = String(pendingInvCount);
+        invBadge.style.display = pendingInvCount > 0 ? '' : 'none';
       }
       const ownerNameEl = document.querySelector('.sidebar-footer .owner-name');
       if (ownerNameEl && live.sub && (live.sub.owner_name || live.sub.business_name)) {

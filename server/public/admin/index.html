@@ -675,11 +675,22 @@
                     <td>${escHtml(p.plan)}</td>
                     <td>${escHtml(p.method)}</td>
                     <td>${rupiah(p.amount)}</td>
-                    <td><span class="chip chip-${escHtml(p.status)}">${p.status === 'paid' ? 'Lunas' : p.status === 'pending' ? 'Pending' : 'Expired'}</span></td>
                     <td>
-                      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                      <span class="chip chip-${escHtml(p.status)}">${p.status === 'paid' ? 'Lunas' : p.status === 'pending' ? 'Pending' : 'Expired'}</span>
+                      ${p.status === 'paid' ? `<div style="font-size:10.5px;color:${p.emailSentAt ? '#166534' : '#B45309'};margin-top:3px;">${p.emailSentAt ? 'Email terkirim' : 'Email belum terkirim'}</div>` : ''}
+                    </td>
+                    <td>
+                      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
                         ${p.proofUrl ? `<button class="btn" type="button" onclick="viewPaymentProof('${escHtml(p.proofUrl)}')">Lihat Bukti</button>` : ''}
-                        ${p.status === 'pending' ? `<button class="btn btn-success" type="button" onclick="confirmPurchase('${escHtml(p.id)}')">Konfirmasi Lunas</button>` : (!p.proofUrl ? '-' : '')}
+                        ${p.status === 'pending' ? `
+                          <button class="btn btn-success" type="button" onclick="confirmPurchase('${escHtml(p.id)}')">Konfirmasi Lunas</button>
+                          <button class="btn" type="button" style="color:#B45309;border-color:#FCD34D;" onclick="cancelPurchase('${escHtml(p.id)}')">Batalkan</button>
+                          <button class="btn" type="button" style="color:#B91C1C;border-color:#FCA5A5;" onclick="deletePurchase('${escHtml(p.id)}')">Hapus</button>
+                        ` : (p.status === 'expired' ? `
+                          <button class="btn" type="button" style="color:#B91C1C;border-color:#FCA5A5;" onclick="deletePurchase('${escHtml(p.id)}')">Hapus</button>
+                        ` : `
+                          <button class="btn" type="button" onclick="resendPurchaseEmail('${escHtml(p.id)}')">Kirim Ulang Email</button>
+                        `)}
                       </div>
                     </td>
                   </tr>
@@ -936,6 +947,7 @@ Tim Simpun</textarea>
           id: p.invoice_no, tenant: p.tenant_name, plan: p.plan_code,
           cycle: p.billing_cycle, amount: p.amount, method: p.method,
           status: p.status, proofUrl: p.payment_proof_url || '',
+          emailSentAt: p.email_sent_at || '',
           date: p.created_at ? String(p.created_at).slice(0, 10) : '-'
         }));
       }
@@ -1199,6 +1211,80 @@ Tim Simpun</textarea>
       render();
     }
 
+    function cancelPurchase(id) {
+      const p = STATE.purchases.find((x) => String(x.id) === String(id));
+      if (!p || p.status !== 'pending') return;
+      openConfirmModal(
+        `Batalkan Invoice ${id}?`,
+        `Tagihan ${p.tenant} (${rupiah(p.amount)}) akan ditandai sebagai Expired. Riwayat tetap tersimpan dan dapat dihapus kapan saja.`,
+        'Ya, Batalkan',
+        async () => {
+          if (window.simpunAdminApi.token()) {
+            const res = await window.simpunAdminApi.request(`/api/v1/admin/purchases/${encodeURIComponent(id)}/cancel`, { method: 'POST' });
+            if (!res || !res.ok) {
+              showToast(window.simpunAdminApi.lastError || 'Gagal membatalkan invoice');
+              return;
+            }
+            await loadLiveAdminData();
+            showToast(`Invoice ${id} dibatalkan (Expired)`);
+            return;
+          }
+          p.status = 'expired';
+          updateBadges();
+          render();
+          showToast(`Invoice ${id} dibatalkan (Expired)`);
+        }
+      );
+    }
+
+    function deletePurchase(id) {
+      const p = STATE.purchases.find((x) => String(x.id) === String(id));
+      if (!p || p.status === 'paid') {
+        showToast('Invoice yang sudah lunas tidak boleh dihapus');
+        return;
+      }
+      openConfirmModal(
+        `Hapus Permanen ${id}?`,
+        `Tagihan non-lunas milik ${p.tenant} (${rupiah(p.amount)}) beserta file bukti bayarnya akan dihapus permanen. Tindakan ini tidak bisa dibatalkan.`,
+        'Ya, Hapus',
+        async () => {
+          if (window.simpunAdminApi.token()) {
+            const res = await window.simpunAdminApi.request(`/api/v1/admin/purchases/${encodeURIComponent(id)}`, { method: 'DELETE' });
+            if (!res || !res.ok) {
+              showToast(window.simpunAdminApi.lastError || 'Gagal menghapus invoice');
+              return;
+            }
+            await loadLiveAdminData();
+            showToast(`Invoice ${id} berhasil dihapus`);
+            return;
+          }
+          STATE.purchases = STATE.purchases.filter((x) => String(x.id) !== String(id));
+          updateBadges();
+          render();
+          showToast(`Invoice ${id} berhasil dihapus`);
+        }
+      );
+    }
+
+    async function resendPurchaseEmail(id) {
+      const p = STATE.purchases.find((x) => String(x.id) === String(id));
+      if (!p || p.status !== 'paid') {
+        showToast('Email aktivasi hanya dapat dikirim untuk invoice lunas');
+        return;
+      }
+      if (!window.simpunAdminApi.token()) {
+        showToast(`Mode preview lokal — email aktivasi ${id} akan dikirim via Brevo`);
+        return;
+      }
+      const res = await window.simpunAdminApi.request(`/api/v1/admin/purchases/${encodeURIComponent(id)}/resend-email`, { method: 'POST' });
+      if (!res || !res.ok) {
+        showToast(window.simpunAdminApi.lastError || 'Gagal mengirim ulang email aktivasi');
+        return;
+      }
+      await loadLiveAdminData();
+      showToast(`Email aktivasi ${id} dikirim ulang ke ${res.to_email || 'email owner'}`);
+    }
+
     function autoCalcYearly(idx) {
       const mEl = document.getElementById(`pm_${idx}`);
       const yEl = document.getElementById(`py_${idx}`);
@@ -1454,17 +1540,36 @@ Tim Simpun</textarea>
       document.getElementById('sidebar').classList.remove('open');
       document.getElementById('overlay').classList.remove('show');
     });
-    document.getElementById('logoutBtn').addEventListener('click', () => {
-      document.getElementById('modalTitle').textContent = 'Keluar dari Panel Admin?';
-      document.getElementById('modalDesc').textContent = 'Anda akan logout dari Panel Super Admin Simpun.';
+    let _modalOnConfirm = null;
+    function openConfirmModal(title, desc, confirmLabel, onConfirm) {
+      document.getElementById('modalTitle').textContent = title;
+      document.getElementById('modalDesc').textContent = desc;
+      document.getElementById('modalConfirm').textContent = confirmLabel || 'Ya, Lanjutkan';
+      _modalOnConfirm = onConfirm;
       document.getElementById('modalBackdrop').classList.add('show');
+    }
+
+    document.getElementById('logoutBtn').addEventListener('click', () => {
+      openConfirmModal(
+        'Keluar dari Panel Admin?',
+        'Anda akan logout dari Panel Super Admin Simpun.',
+        'Ya, Keluar',
+        () => {
+          localStorage.removeItem('simpun_admin_token');
+          sessionStorage.removeItem('simpun_admin_demo');
+          window.location.href = 'login.html';
+        }
+      );
     });
-    document.getElementById('modalCancel').addEventListener('click', () => document.getElementById('modalBackdrop').classList.remove('show'));
-    document.getElementById('modalConfirm').addEventListener('click', () => {
-      localStorage.removeItem('simpun_admin_token');
-      sessionStorage.removeItem('simpun_admin_demo');
+    document.getElementById('modalCancel').addEventListener('click', () => {
+      _modalOnConfirm = null;
       document.getElementById('modalBackdrop').classList.remove('show');
-      window.location.href = 'login.html';
+    });
+    document.getElementById('modalConfirm').addEventListener('click', async () => {
+      const fn = _modalOnConfirm;
+      _modalOnConfirm = null;
+      document.getElementById('modalBackdrop').classList.remove('show');
+      if (typeof fn === 'function') await fn();
     });
 
     if (window.simpunAdminApi.token()) {

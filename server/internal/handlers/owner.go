@@ -476,6 +476,127 @@ func (s *Server) HandleOwnerSubscription(w http.ResponseWriter, r *http.Request)
 	})
 }
 
+// HandleOwnerCheckPayment checks a pending doit.id invoice directly against doit.id
+// and automatically activates Pro if paid or marks expired if kedaluwarsa.
+func (s *Server) HandleOwnerCheckPayment(w http.ResponseWriter, r *http.Request) {
+	claims := s.RequireRole(w, r, "owner", "super_admin")
+	if claims == nil {
+		return
+	}
+	if r.Method != http.MethodPost {
+		WriteJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method tidak diizinkan"})
+		return
+	}
+	var req struct {
+		InvoiceNo string `json:"invoice_no"`
+	}
+	if err := ReadJSON(r, &req, 1<<16); err != nil {
+		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "json tidak valid"})
+		return
+	}
+	invoiceNo := strings.TrimSpace(req.InvoiceNo)
+	if invoiceNo == "" {
+		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "invoice_no wajib diisi"})
+		return
+	}
+
+	ctx := r.Context()
+	var method, status, externalID string
+	var amount int
+	err := s.DB.QueryRow(ctx, `
+		SELECT method, status, amount, COALESCE(external_id, '')
+		FROM subscription_orders
+		WHERE invoice_no = $1 AND tenant_id = $2
+	`, invoiceNo, claims.TenantID).Scan(&method, &status, &amount, &externalID)
+	if err != nil {
+		WriteJSON(w, http.StatusNotFound, map[string]string{"error": "invoice tidak ditemukan"})
+		return
+	}
+	if status == "paid" {
+		WriteJSON(w, http.StatusOK, map[string]any{
+			"ok":           true,
+			"invoice_no":   invoiceNo,
+			"status":       "paid",
+			"already_paid": true,
+			"message":      "Invoice ini sudah berstatus Lunas dan paket Pro telah aktif.",
+		})
+		return
+	}
+	if method != "doit" {
+		WriteJSON(w, http.StatusBadRequest, map[string]string{
+			"error": "Hanya tagihan pembayaran otomatis (doit.id) yang bisa dicek otomatis. Untuk Transfer Manual, silakan konfirmasi ke Admin via WhatsApp.",
+		})
+		return
+	}
+	if status == "expired" {
+		WriteJSON(w, http.StatusOK, map[string]any{
+			"ok":         true,
+			"invoice_no": invoiceNo,
+			"status":     "expired",
+			"message":    "Invoice ini sudah kedaluwarsa atau dibatalkan.",
+		})
+		return
+	}
+
+	pay, err := s.CheckDoitPayment(ctx, externalID, invoiceNo)
+	if err != nil {
+		WriteJSON(w, http.StatusBadGateway, map[string]string{"error": "gagal mengecek status ke doit.id: " + err.Error()})
+		return
+	}
+	if foundID := extractDoitField(pay, "id"); externalID == "" && foundID != "" {
+		_, _ = s.DB.Exec(ctx, `UPDATE subscription_orders SET external_id = $1 WHERE invoice_no = $2 AND tenant_id = $3 AND (external_id IS NULL OR external_id = '')`, foundID, invoiceNo, claims.TenantID)
+	}
+	if ref := extractDoitField(pay, "reference"); ref != "" && ref != invoiceNo {
+		WriteJSON(w, http.StatusConflict, map[string]string{"error": "referensi pembayaran dari doit.id tidak cocok dengan invoice ini"})
+		return
+	}
+	if remoteAmt := extractDoitAmount(pay); remoteAmt > 0 && amount > 0 && remoteAmt != amount {
+		WriteJSON(w, http.StatusConflict, map[string]string{"error": "nominal pembayaran dari doit.id tidak sesuai dengan tagihan"})
+		return
+	}
+
+	remoteStatus := strings.ToLower(extractDoitField(pay, "status"))
+	switch remoteStatus {
+	case "paid":
+		if err := s.ActivateSubscriptionPaid(ctx, invoiceNo); err != nil {
+			WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "pembayaran terdeteksi lunas, tetapi gagal mengaktifkan paket: " + err.Error()})
+			return
+		}
+		WriteJSON(w, http.StatusOK, map[string]any{
+			"ok":         true,
+			"invoice_no": invoiceNo,
+			"status":     "paid",
+			"message":    "Pembayaran LUNAS terverifikasi! Paket Pro sudah aktif otomatis.",
+		})
+	case "expired":
+		_, _ = s.DB.Exec(ctx, `
+			UPDATE subscription_orders SET status = 'expired'
+			WHERE invoice_no = $1 AND tenant_id = $2 AND status = 'pending'
+		`, invoiceNo, claims.TenantID)
+		_, _ = s.DB.Exec(ctx, `
+			UPDATE tenants SET subscription_status = 'active', updated_at = NOW()
+			WHERE id = $1 AND plan = 'free' AND subscription_status = 'pending_payment'
+			  AND NOT EXISTS (SELECT 1 FROM subscription_orders WHERE tenant_id = $1 AND status = 'pending')
+		`, claims.TenantID)
+		WriteJSON(w, http.StatusOK, map[string]any{
+			"ok":         true,
+			"invoice_no": invoiceNo,
+			"status":     "expired",
+			"message":    "Tagihan ini sudah kedaluwarsa di doit.id. Silakan buat tagihan baru jika ingin melanjutkan.",
+		})
+	default:
+		if remoteStatus == "" {
+			remoteStatus = "pending"
+		}
+		WriteJSON(w, http.StatusOK, map[string]any{
+			"ok":         true,
+			"invoice_no": invoiceNo,
+			"status":     remoteStatus,
+			"message":    "Pembayaran belum diterima di doit.id (masih menunggu). Jika Anda baru saja membayar, tunggu sebentar lalu cek kembali.",
+		})
+	}
+}
+
 func (s *Server) isTenantProActive(ctx context.Context, tenantID int64) bool {
 	if s.DB == nil || tenantID <= 0 {
 		return false

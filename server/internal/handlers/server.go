@@ -305,3 +305,152 @@ func (s *Server) CreateDoitPayment(ctx context.Context, invoiceNo string, amount
 	}
 	return out, nil
 }
+
+func extractDoitField(pay map[string]any, keys ...string) string {
+	for _, k := range keys {
+		if v, ok := pay[k].(string); ok && strings.TrimSpace(v) != "" {
+			return strings.TrimSpace(v)
+		}
+	}
+	if nested, ok := pay["data"].(map[string]any); ok {
+		for _, k := range keys {
+			if v, ok := nested[k].(string); ok && strings.TrimSpace(v) != "" {
+				return strings.TrimSpace(v)
+			}
+		}
+	}
+	return ""
+}
+
+func extractDoitAmount(pay map[string]any) int {
+	readNum := func(m map[string]any) int {
+		if v, ok := m["amount"].(float64); ok && v > 0 {
+			return int(v)
+		}
+		return 0
+	}
+	if amt := readNum(pay); amt > 0 {
+		return amt
+	}
+	if nested, ok := pay["data"].(map[string]any); ok {
+		return readNum(nested)
+	}
+	return 0
+}
+
+func (s *Server) doitJSONRequest(ctx context.Context, method, fullURL, apiKey string) (int, []byte, error) {
+	req, err := http.NewRequestWithContext(ctx, method, fullURL, nil)
+	if err != nil {
+		return 0, nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+apiKey)
+	req.Header.Set("Accept", "application/json")
+	if method == http.MethodPost {
+		req.Header.Set("Content-Type", "application/json")
+	}
+
+	client := &http.Client{Timeout: 15 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return resp.StatusCode, nil, err
+	}
+	return resp.StatusCode, body, nil
+}
+
+// CheckDoitPayment checks payment status on doit.id using POST /v1/payments/{id}/recheck
+// (falling back to GET /v1/payments/{id} or GET /v1/payments?reference=...).
+func (s *Server) CheckDoitPayment(ctx context.Context, externalID, invoiceNo string) (map[string]any, error) {
+	apiKey := s.GetSetting(ctx, "doit_api_key", s.Cfg.DoitAPIKey)
+	baseURL := strings.TrimRight(s.GetSetting(ctx, "doit_base_url", s.Cfg.DoitBaseURL), "/")
+	if apiKey == "" {
+		return nil, errors.New("DOIT_API_KEY belum dikonfigurasi")
+	}
+	if !isSafeExternalHTTPSURL(baseURL) {
+		return nil, errors.New("DOIT_BASE_URL tidak valid")
+	}
+
+	externalID = strings.TrimSpace(externalID)
+	invoiceNo = strings.TrimSpace(invoiceNo)
+	if externalID != "" {
+		escapedID := url.PathEscape(externalID)
+		// Coba recheck aktif terlebih dahulu; jika tidak mengembalikan status atau ditolak sementara,
+		// lanjut baca status terbaru lewat GET /v1/payments/{id}.
+		if code, body, err := s.doitJSONRequest(ctx, http.MethodPost, baseURL+"/v1/payments/"+escapedID+"/recheck", apiKey); err == nil && code >= 200 && code < 300 {
+			var out map[string]any
+			if json.Unmarshal(body, &out) == nil && extractDoitField(out, "status") != "" {
+				return out, nil
+			}
+		}
+
+		code, body, err := s.doitJSONRequest(ctx, http.MethodGet, baseURL+"/v1/payments/"+escapedID, apiKey)
+		if err != nil {
+			return nil, err
+		}
+		var out map[string]any
+		if err := json.Unmarshal(body, &out); err != nil {
+			return nil, fmt.Errorf("respons doit.id tidak valid (HTTP %d)", code)
+		}
+		if code < 200 || code >= 300 {
+			return nil, fmt.Errorf("doit.id status %d: %v", code, out)
+		}
+		return out, nil
+	}
+
+	if invoiceNo == "" {
+		return nil, errors.New("id maupun nomor invoice kosong")
+	}
+	// Fallback pencarian berdasarkan reference jika external_id belum tersimpan di DB.
+	lookupURL := baseURL + "/v1/payments?reference=" + url.QueryEscape(invoiceNo)
+	code, body, err := s.doitJSONRequest(ctx, http.MethodGet, lookupURL, apiKey)
+	if err != nil {
+		return nil, err
+	}
+	if code < 200 || code >= 300 {
+		return nil, fmt.Errorf("doit.id status %d", code)
+	}
+
+	matchItem := func(items []any) map[string]any {
+		for _, raw := range items {
+			m, ok := raw.(map[string]any)
+			if !ok {
+				continue
+			}
+			ref := extractDoitField(m, "reference")
+			if ref == invoiceNo {
+				return m
+			}
+		}
+		return nil
+	}
+
+	var list []any
+	if json.Unmarshal(body, &list) == nil {
+		if found := matchItem(list); found != nil {
+			return found, nil
+		}
+		return nil, errors.New("pembayaran tidak ditemukan di doit.id")
+	}
+	var obj map[string]any
+	if err := json.Unmarshal(body, &obj); err != nil {
+		return nil, fmt.Errorf("respons doit.id tidak valid (HTTP %d)", code)
+	}
+	for _, k := range []string{"data", "payments", "items"} {
+		if arr, ok := obj[k].([]any); ok {
+			if found := matchItem(arr); found != nil {
+				return found, nil
+			}
+		}
+	}
+	if extractDoitField(obj, "status") != "" {
+		ref := extractDoitField(obj, "reference")
+		if ref == "" || ref == invoiceNo {
+			return obj, nil
+		}
+	}
+	return nil, errors.New("pembayaran tidak ditemukan di doit.id")
+}

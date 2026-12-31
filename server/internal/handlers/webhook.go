@@ -81,24 +81,52 @@ func (s *Server) ActivateSubscriptionPaid(ctx context.Context, invoiceNo string)
 
 	// Kirim email Brevo HANYA saat email_sent_at masih NULL (idempotent).
 	if emailSentAt == nil && ownerEmail != "" {
-		apkURL := s.GetSetting(ctx, "apk_download_url", s.Cfg.APKDownloadURL)
-		domain := s.Cfg.AppDomain
-		if domain == "" {
-			domain = "simpun.biz.id"
+		if err := s.sendSubscriptionEmail(ctx, orderID, tenantID, invoiceNo, planCode, amount, tenantName, ownerName, ownerEmail, expiresAt); err != nil {
+			log.Printf("gagal kirim email Brevo untuk %s: %v", invoiceNo, err)
+			return nil // pembayaran tetap sah meskipun email gagal sementara
 		}
-		var mainOutletID int64
-		_ = s.DB.QueryRow(ctx, `SELECT id FROM outlets WHERE tenant_id = $1 ORDER BY id ASC LIMIT 1`, tenantID).Scan(&mainOutletID)
-		if mainOutletID < 1 {
-			mainOutletID = 1
-		}
+	}
+	return nil
+}
+
+// sendSubscriptionEmail mengirim email aktivasi/sambutan sesuai paket invoice dan mencatat email_sent_at.
+func (s *Server) sendSubscriptionEmail(ctx context.Context, orderID, tenantID int64, invoiceNo, planCode string, amount int, tenantName, ownerName, ownerEmail string, expiresAt *time.Time) error {
+	if ownerEmail == "" {
+		return fmt.Errorf("email owner kosong")
+	}
+	apkURL := s.GetSetting(ctx, "apk_download_url", s.Cfg.APKDownloadURL)
+	domain := s.Cfg.AppDomain
+	if domain == "" {
+		domain = "simpun.biz.id"
+	}
+	var mainOutletID int64
+	_ = s.DB.QueryRow(ctx, `SELECT id FROM outlets WHERE tenant_id = $1 ORDER BY id ASC LIMIT 1`, tenantID).Scan(&mainOutletID)
+	if mainOutletID < 1 {
+		mainOutletID = 1
+	}
+	var subject, htmlBody string
+	if planCode == "free" {
+		subject = "Selamat Datang di Simpun — Aktivasi Paket Free (" + invoiceNo + ")"
+		htmlBody = fmt.Sprintf(`
+			<h2>Selamat Datang di Simpun (Paket Free)</h2>
+			<p>Halo <b>%s</b>, akun Simpun untuk <b>%s</b> aktif (Paket <b>Free — 100%% Offline</b>).</p>
+			<ul>
+				<li>Invoice: <b>%s</b></li>
+				<li>Tenant ID: <b>%d</b> | Outlet ID (Cabang Utama): <b>%d</b></li>
+				<li>Dashboard Owner: <a href="https://cabang.%s/login.html">https://cabang.%s/login.html</a> (login memakai email <b>%s</b> &amp; password Anda)</li>
+				<li>Link Download APK: <a href="%s">%s</a></li>
+			</ul>
+			<p>Ambil <b>Store Key</b> Cabang Utama Anda di Dashboard Owner &rarr; Kelola Cabang. Saat pertama kali membuka aplikasi HP, masukkan <b>Store Key</b> tersebut lalu buat sendiri Username &amp; Password Owner untuk HP Anda (tanpa password default).</p>
+		`, html.EscapeString(ownerName), html.EscapeString(tenantName), html.EscapeString(invoiceNo), tenantID, mainOutletID, domain, domain, html.EscapeString(ownerEmail), html.EscapeString(apkURL), html.EscapeString(apkURL))
+	} else {
 		pickupAllURL := fmt.Sprintf("https://track.%s/jemput/?tenant=%d", domain, tenantID)
 		pickupMainURL := fmt.Sprintf("https://track.%s/jemput/?tenant=%d&outlet=%d", domain, tenantID, mainOutletID)
-
 		expText := "-"
 		if expiresAt != nil {
 			expText = expiresAt.Format("02 Jan 2006")
 		}
-		htmlBody := fmt.Sprintf(`
+		subject = "Aktivasi Simpun Pro - " + invoiceNo
+		htmlBody = fmt.Sprintf(`
 			<h2>Pembayaran Simpun Terverifikasi</h2>
 			<p>Halo <b>%s</b>, paket <b>%s</b> untuk <b>%s</b> telah aktif.</p>
 			<ul>
@@ -116,13 +144,11 @@ func (s *Server) ActivateSubscriptionPaid(ctx context.Context, invoiceNo string)
 			</ul>
 			<p>Ambil <b>Store Key</b> Cabang Utama Anda di Dashboard Owner &rarr; Kelola Cabang. Saat pertama kali membuka aplikasi HP, masukkan <b>Store Key</b> tersebut pada layar onboarding lalu <b>buat sendiri Username &amp; Password Owner</b> untuk HP itu (tanpa password default). Semua fitur <b>Pro</b> otomatis terbuka di cabang utama maupun cabang tambahan.</p>
 		`, html.EscapeString(ownerName), html.EscapeString(planCode), html.EscapeString(tenantName), html.EscapeString(invoiceNo), amount, expText, tenantID, mainOutletID, domain, domain, html.EscapeString(ownerEmail), html.EscapeString(apkURL), html.EscapeString(apkURL), pickupAllURL, pickupAllURL, pickupMainURL, pickupMainURL)
-
-		if err := s.SendBrevoEmail(ctx, ownerEmail, ownerName, "Aktivasi Simpun Pro - "+invoiceNo, htmlBody); err != nil {
-			log.Printf("gagal kirim email Brevo untuk %s: %v", invoiceNo, err)
-			return nil // pembayaran tetap sah meskipun email gagal sementara
-		}
-		_, _ = s.DB.Exec(ctx, `UPDATE subscription_orders SET email_sent_at = NOW() WHERE id = $1`, orderID)
 	}
+	if err := s.SendBrevoEmail(ctx, ownerEmail, ownerName, subject, htmlBody); err != nil {
+		return err
+	}
+	_, _ = s.DB.Exec(ctx, `UPDATE subscription_orders SET email_sent_at = NOW() WHERE id = $1`, orderID)
 	return nil
 }
 

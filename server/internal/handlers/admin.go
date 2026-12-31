@@ -495,6 +495,157 @@ func (s *Server) HandleAdminConfirmPurchase(w http.ResponseWriter, r *http.Reque
 	WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "invoice_no": inv})
 }
 
+// HandleAdminCancelPurchase menandai invoice 'pending' menjadi 'expired' tanpa menghapus riwayat.
+// Invoice yang sudah 'paid' tidak boleh dibatalkan.
+func (s *Server) HandleAdminCancelPurchase(w http.ResponseWriter, r *http.Request) {
+	if s.RequireRole(w, r, "super_admin") == nil {
+		return
+	}
+	if r.Method != http.MethodPost {
+		WriteJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method tidak diizinkan"})
+		return
+	}
+	inv := strings.TrimPrefix(r.URL.Path, "/api/v1/admin/purchases/")
+	inv = strings.TrimSuffix(inv, "/cancel")
+	inv = strings.TrimSpace(inv)
+	if inv == "" || strings.Contains(inv, "/") {
+		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "invoice_no tidak valid"})
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal memulai transaksi"})
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var status string
+	var tenantID int64
+	if err := tx.QueryRow(ctx, `SELECT status, tenant_id FROM subscription_orders WHERE invoice_no = $1 FOR UPDATE`, inv).Scan(&status, &tenantID); err != nil {
+		WriteJSON(w, http.StatusNotFound, map[string]string{"error": "invoice tidak ditemukan"})
+		return
+	}
+	if status != "pending" {
+		WriteJSON(w, http.StatusConflict, map[string]string{"error": "hanya invoice berstatus pending yang dapat dibatalkan"})
+		return
+	}
+	if _, err := tx.Exec(ctx, `UPDATE subscription_orders SET status = 'expired' WHERE invoice_no = $1 AND status = 'pending'`, inv); err != nil {
+		WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal membatalkan invoice"})
+		return
+	}
+	// Jika tenant masih 'free' & pending_payment tanpa tagihan pending lain, kembalikan ke 'active'.
+	_, _ = tx.Exec(ctx, `
+		UPDATE tenants SET subscription_status = 'active', updated_at = NOW()
+		WHERE id = $1 AND plan = 'free' AND subscription_status = 'pending_payment'
+		  AND NOT EXISTS (SELECT 1 FROM subscription_orders WHERE tenant_id = $1 AND status = 'pending')
+	`, tenantID)
+	if err := tx.Commit(ctx); err != nil {
+		WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal menyimpan pembatalan"})
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "invoice_no": inv, "status": "expired"})
+}
+
+// HandleAdminDeletePurchase menghapus invoice non-lunas (pending/expired) beserta file bukti bayarnya.
+// Invoice berstatus 'paid' selalu ditolak agar histori pendapatan tetap akurat.
+func (s *Server) HandleAdminDeletePurchase(w http.ResponseWriter, r *http.Request) {
+	if s.RequireRole(w, r, "super_admin") == nil {
+		return
+	}
+	if r.Method != http.MethodDelete {
+		WriteJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method tidak diizinkan"})
+		return
+	}
+	inv := strings.TrimSpace(strings.TrimPrefix(r.URL.Path, "/api/v1/admin/purchases/"))
+	if inv == "" || strings.Contains(inv, "/") {
+		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "invoice_no tidak valid"})
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal memulai transaksi"})
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var status, proofURL string
+	var tenantID int64
+	if err := tx.QueryRow(ctx, `SELECT status, COALESCE(payment_proof_url,''), tenant_id FROM subscription_orders WHERE invoice_no = $1 FOR UPDATE`, inv).Scan(&status, &proofURL, &tenantID); err != nil {
+		WriteJSON(w, http.StatusNotFound, map[string]string{"error": "invoice tidak ditemukan"})
+		return
+	}
+	if status == "paid" {
+		WriteJSON(w, http.StatusConflict, map[string]string{"error": "invoice yang sudah lunas tidak boleh dihapus"})
+		return
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM subscription_orders WHERE invoice_no = $1 AND status <> 'paid'`, inv); err != nil {
+		WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal menghapus invoice"})
+		return
+	}
+	_, _ = tx.Exec(ctx, `
+		UPDATE tenants SET subscription_status = 'active', updated_at = NOW()
+		WHERE id = $1 AND plan = 'free' AND subscription_status = 'pending_payment'
+		  AND NOT EXISTS (SELECT 1 FROM subscription_orders WHERE tenant_id = $1 AND status = 'pending')
+	`, tenantID)
+	if err := tx.Commit(ctx); err != nil {
+		WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal menyelesaikan penghapusan"})
+		return
+	}
+	// Hapus file bukti bayar privat jika valid & tidak dipakai lagi oleh invoice lain.
+	if strings.HasPrefix(proofURL, "/api/v1/admin/uploads/") {
+		fname := strings.TrimPrefix(proofURL, "/api/v1/admin/uploads/")
+		if safePaymentProofRe.MatchString(fname) {
+			_ = os.Remove(filepath.Join(s.Cfg.UploadDir, "private", fname))
+		}
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "invoice_no": inv})
+}
+
+// HandleAdminResendPurchaseEmail mengirim ulang email aktivasi untuk invoice berstatus 'paid'.
+func (s *Server) HandleAdminResendPurchaseEmail(w http.ResponseWriter, r *http.Request) {
+	if s.RequireRole(w, r, "super_admin") == nil {
+		return
+	}
+	if r.Method != http.MethodPost {
+		WriteJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method tidak diizinkan"})
+		return
+	}
+	inv := strings.TrimPrefix(r.URL.Path, "/api/v1/admin/purchases/")
+	inv = strings.TrimSuffix(inv, "/resend-email")
+	inv = strings.TrimSpace(inv)
+	if inv == "" || strings.Contains(inv, "/") {
+		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "invoice_no tidak valid"})
+		return
+	}
+	ctx := r.Context()
+	var orderID, tenantID int64
+	var planCode, status, tenantName, ownerName, ownerEmail string
+	var amount int
+	var expiresAt *time.Time
+	err := s.DB.QueryRow(ctx, `
+		SELECT so.id, so.tenant_id, so.plan_code, so.amount, so.status,
+		       t.name, t.owner_name, t.owner_email, t.expires_at
+		FROM subscription_orders so
+		JOIN tenants t ON t.id = so.tenant_id
+		WHERE so.invoice_no = $1
+	`, inv).Scan(&orderID, &tenantID, &planCode, &amount, &status, &tenantName, &ownerName, &ownerEmail, &expiresAt)
+	if err != nil {
+		WriteJSON(w, http.StatusNotFound, map[string]string{"error": "invoice tidak ditemukan"})
+		return
+	}
+	if status != "paid" {
+		WriteJSON(w, http.StatusConflict, map[string]string{"error": "email aktivasi hanya dapat dikirim untuk invoice berstatus lunas"})
+		return
+	}
+	if err := s.sendSubscriptionEmail(ctx, orderID, tenantID, inv, planCode, amount, tenantName, ownerName, ownerEmail, expiresAt); err != nil {
+		WriteJSON(w, http.StatusBadGateway, map[string]string{"error": "gagal mengirim email via Brevo: " + err.Error()})
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "invoice_no": inv, "to_email": ownerEmail})
+}
+
 func (s *Server) HandleAdminPlans(w http.ResponseWriter, r *http.Request) {
 	if s.RequireRole(w, r, "super_admin") == nil {
 		return

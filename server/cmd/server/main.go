@@ -67,6 +67,7 @@ func main() {
 	mux.HandleFunc("/api/v1/owner/reset-password", authLimiter.Wrap(srv.HandleOwnerResetPassword))
 	mux.HandleFunc("/api/v1/owner/subscribe", authLimiter.Wrap(srv.HandleOwnerSubscribe))
 	mux.HandleFunc("/api/v1/owner/subscription", srv.HandleOwnerSubscription)
+	mux.HandleFunc("/api/v1/owner/subscription/check", authLimiter.Wrap(srv.HandleOwnerCheckPayment))
 	mux.HandleFunc("/api/v1/owner/outlets", srv.HandleOwnerOutlets)
 	mux.HandleFunc("/api/v1/owner/outlets/shipping", srv.HandleOwnerOutletShipping)
 	mux.HandleFunc("/api/v1/owner/outlets/", func(w http.ResponseWriter, r *http.Request) {
@@ -94,11 +95,18 @@ func main() {
 	mux.HandleFunc("/api/v1/admin/tenants/create", srv.HandleAdminCreateTenant)
 	mux.HandleFunc("/api/v1/admin/purchases", srv.HandleAdminPurchases)
 	mux.HandleFunc("/api/v1/admin/purchases/", func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasSuffix(r.URL.Path, "/confirm") {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/confirm"):
 			srv.HandleAdminConfirmPurchase(w, r)
-			return
+		case strings.HasSuffix(r.URL.Path, "/cancel"):
+			srv.HandleAdminCancelPurchase(w, r)
+		case strings.HasSuffix(r.URL.Path, "/resend-email"):
+			srv.HandleAdminResendPurchaseEmail(w, r)
+		case r.Method == http.MethodDelete:
+			srv.HandleAdminDeletePurchase(w, r)
+		default:
+			handlers.WriteJSON(w, http.StatusNotFound, map[string]string{"error": "endpoint tidak ditemukan"})
 		}
-		handlers.WriteJSON(w, http.StatusNotFound, map[string]string{"error": "endpoint tidak ditemukan"})
 	})
 	mux.HandleFunc("/api/v1/admin/plans", srv.HandleAdminPlans)
 	mux.HandleFunc("/api/v1/admin/settings/gateway", srv.HandleAdminSettingsGateway)
