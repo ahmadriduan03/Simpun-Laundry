@@ -92,6 +92,9 @@ func (s *Server) HandlePublicPlans(w http.ResponseWriter, r *http.Request) {
 				{"code": "free", "name": "Free (Offline)", "monthly_price": 0, "yearly_price": 0, "max_outlets": 1},
 				{"code": "pro", "name": "Pro (Cloud & Multi-Cabang)", "monthly_price": 89000, "yearly_price": 979000, "max_outlets": 5},
 			},
+			"doit_enabled":     false,
+			"manual_bank_info": "",
+			"admin_whatsapp":   "6285248481527",
 		})
 		return
 	}
@@ -120,7 +123,12 @@ func (s *Server) HandlePublicPlans(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"plans": plans})
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"plans":            plans,
+		"doit_enabled":     s.GetSetting(r.Context(), "doit_api_key", s.Cfg.DoitAPIKey) != "",
+		"manual_bank_info": s.GetSetting(r.Context(), "manual_bank_info", ""),
+		"admin_whatsapp":   s.GetSetting(r.Context(), "admin_whatsapp", "6285248481527"),
+	})
 }
 
 // HandleTracking mengembalikan 1 status order publik berdasarkan tracking_token acak.

@@ -136,12 +136,22 @@ func (s *Server) HandleOwnerRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	domain := s.ActiveDomain(r)
+	apkURL := s.GetSetting(ctx, "apk_download_url", s.Cfg.APKDownloadURL)
 	WriteJSON(w, http.StatusCreated, map[string]any{
-		"token":     token,
-		"tenant_id": tenantID,
-		"outlet_id": outletID,
-		"store_key": storeKey,
-		"plan":      "free",
+		"token":             token,
+		"tenant_id":         tenantID,
+		"outlet_id":         outletID,
+		"store_key":         storeKey,
+		"plan":              "free",
+		"business_name":     req.BusinessName,
+		"owner_name":        req.OwnerName,
+		"owner_email":       req.Email,
+		"owner_phone":       req.Phone,
+		"apk_download_url":  apkURL,
+		"dashboard_url":     fmt.Sprintf("https://cabang.%s/login.html", domain),
+		"pickup_all_url":    fmt.Sprintf("https://track.%s/jemput/?tenant=%d", domain, tenantID),
+		"pickup_outlet_url": fmt.Sprintf("https://track.%s/jemput/?tenant=%d&outlet=%d", domain, tenantID, outletID),
 	})
 }
 

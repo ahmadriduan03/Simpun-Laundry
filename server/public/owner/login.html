@@ -169,13 +169,41 @@
               <option value="pro">Pro (Cloud, Tracking &amp; Multi-Cabang)</option>
             </select>
           </div>
+          <div id="proPayWrap" style="display:none;margin-bottom:12px;padding:12px;border:1.5px solid #BFDBFE;background:#EFF5FF;border-radius:12px;">
+            <div class="field" style="margin-bottom:10px;">
+              <label for="regCycle">Siklus Langganan Pro</label>
+              <select id="regCycle">
+                <option value="monthly">Bulanan — Rp 89.000</option>
+                <option value="yearly">Tahunan — Rp 979.000</option>
+              </select>
+            </div>
+            <div class="field" style="margin-bottom:0;">
+              <label>Metode Pembayaran</label>
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                <label style="display:flex;align-items:flex-start;gap:8px;font-weight:500;font-size:12.5px;background:#fff;border:1px solid #CBD5E1;border-radius:10px;padding:9px 10px;cursor:pointer;margin:0;">
+                  <input type="radio" name="regPayMethod" value="manual" checked style="width:auto;margin-top:2px;" />
+                  <span><strong>Transfer Manual (Konfirmasi via WA)</strong><br /><span id="regBankPreview" style="color:#64748B;font-size:11.5px;">Nomor rekening muncul setelah daftar &amp; kirim bukti via WA.</span></span>
+                </label>
+                <label style="display:flex;align-items:flex-start;gap:8px;font-weight:500;font-size:12.5px;background:#fff;border:1px solid #CBD5E1;border-radius:10px;padding:9px 10px;cursor:pointer;margin:0;">
+                  <input type="radio" name="regPayMethod" value="doit" style="width:auto;margin-top:2px;" />
+                  <span><strong>Pembayaran Otomatis (doit.id / QRIS)</strong> <span id="regDoitBadge" style="display:none;font-size:10px;background:#FEF3C7;color:#92400E;padding:1px 6px;border-radius:99px;font-weight:700;">Belum aktif</span><br /><span style="color:#64748B;font-size:11.5px;">Cek status lunas otomatis, langsung masuk dashboard.</span></span>
+                </label>
+              </div>
+            </div>
+          </div>
           <button type="submit" class="btn-primary" id="regBtn">Daftar Sekarang</button>
         </form>
 
         <div class="key-box" id="keyBox">
-          <strong>Akun berhasil dibuat!</strong> Simpan <code>Store Key</code> Cabang Utama ini untuk dimasukkan pada layar onboarding saat pertama kali membuka aplikasi HP (lalu buat Username &amp; Password Owner Anda sendiri):
-          <code id="storeKeyValue"></code>
-          <a href="index.html" class="btn-primary" style="display:block;text-align:center;text-decoration:none;margin-top:8px;">Masuk ke Dashboard Owner</a>
+          <strong id="keyBoxTitle">Akun berhasil dibuat!</strong>
+          <div id="payStatusBox" style="display:none;margin:8px 0;padding:10px;border-radius:10px;background:#fff;border:1px solid #CBD5E1;font-size:12px;line-height:1.55;"></div>
+          <div id="payActionBtns" style="display:flex;flex-direction:column;gap:8px;margin-bottom:10px;"></div>
+          <div style="font-size:12px;color:#334155;margin-bottom:6px;">
+            Simpan detail akun di bawah ini sebagai cadangan apabila email aktivasi belum masuk ke kotak masuk/spam Anda:
+          </div>
+          <pre id="accountDetailText" style="margin:0 0 8px;padding:10px;border-radius:10px;background:#fff;border:1px solid #CBD5E1;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;color:#0F172A;"></pre>
+          <button type="button" class="btn-demo" id="copyDetailBtn" style="margin-top:0;margin-bottom:8px;">Salin Detail Akun</button>
+          <a href="index.html" class="btn-primary" id="enterDashBtn" style="display:block;text-align:center;text-decoration:none;margin-top:0;">Masuk ke Dashboard Owner</a>
         </div>
       </div>
 
@@ -232,6 +260,57 @@
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
 
+    const rupiahReg = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+    const regMeta = {
+      monthly: 89000,
+      yearly: 979000,
+      doitEnabled: false,
+      bankInfo: '',
+      adminWa: '6285248481527'
+    };
+    let lastRegAccount = null;
+    let pollTimer = null;
+
+    function updateRegPlanUi() {
+      const isPro = document.getElementById('regPlan').value === 'pro';
+      document.getElementById('proPayWrap').style.display = isPro ? 'block' : 'none';
+      const cycleSel = document.getElementById('regCycle');
+      const save = (regMeta.monthly * 12) - regMeta.yearly;
+      const saveMonths = regMeta.monthly > 0 ? Math.round(save / regMeta.monthly) : 0;
+      const saveText = (save > 0 && saveMonths >= 1 && Math.abs(save - saveMonths * regMeta.monthly) < Math.max(1000, regMeta.monthly * 0.05))
+        ? ` (Hemat ${saveMonths} Bln)`
+        : (save > 0 ? ` (Hemat ${rupiahReg(save)})` : '');
+      cycleSel.options[0].textContent = `Bulanan — ${rupiahReg(regMeta.monthly)}`;
+      cycleSel.options[1].textContent = `Tahunan — ${rupiahReg(regMeta.yearly)}${saveText}`;
+      const bankEl = document.getElementById('regBankPreview');
+      if (bankEl && regMeta.bankInfo) bankEl.textContent = regMeta.bankInfo;
+      const doitBadge = document.getElementById('regDoitBadge');
+      if (doitBadge) doitBadge.style.display = regMeta.doitEnabled ? 'none' : 'inline-block';
+      document.getElementById('regBtn').textContent = isPro ? 'Daftar & Lanjut Pembayaran' : 'Daftar Sekarang';
+    }
+
+    document.getElementById('regPlan').addEventListener('change', updateRegPlanUi);
+
+    if (location.protocol !== 'file:') {
+      fetch('/api/v1/public/plans', { cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!data) return;
+          const pro = (data.plans || []).find((p) => String(p.code || '').toLowerCase() === 'pro');
+          if (pro) {
+            regMeta.monthly = Number(pro.monthly_price || regMeta.monthly);
+            regMeta.yearly = Number(pro.yearly_price || regMeta.yearly);
+          }
+          regMeta.doitEnabled = !!data.doit_enabled;
+          if (typeof data.manual_bank_info === 'string') regMeta.bankInfo = data.manual_bank_info.trim();
+          if (data.admin_whatsapp) regMeta.adminWa = String(data.admin_whatsapp).replace(/[^0-9]/g, '').replace(/^0/, '62') || regMeta.adminWa;
+          const targetRadio = document.querySelector(`input[name="regPayMethod"][value="${regMeta.doitEnabled ? 'doit' : 'manual'}"]`);
+          if (targetRadio) targetRadio.checked = true;
+          updateRegPlanUi();
+        })
+        .catch(() => {});
+    }
+
     // Baca query param dari landing page (?tab=register&plan=pro|free) atau email reset (?reset_token=...)
     const params = new URLSearchParams(window.location.search);
     const resetToken = params.get('reset_token') || '';
@@ -247,6 +326,7 @@
     if (params.get('plan') === 'pro' || params.get('plan') === 'free') {
       document.getElementById('regPlan').value = params.get('plan');
     }
+    updateRegPlanUi();
 
     document.getElementById('demoBtn').addEventListener('click', () => {
       localStorage.removeItem('simpun_owner_token');
@@ -289,12 +369,214 @@
       }
     });
 
+    function buildAccountDetailSummary(acc, invInfo) {
+      const lines = [
+        `DETAIL AKUN SIMPUN (${invInfo && invInfo.paid ? 'PRO AKTIF' : (invInfo ? 'PRO - MENUNGGU PEMBAYARAN' : 'FREE - OFFLINE')})`,
+        `Nama Usaha: ${acc.business_name || '-'}`,
+        `Nama Owner: ${acc.owner_name || '-'}`,
+        `Email Login: ${acc.owner_email || '-'}`,
+        `No. HP/WA: ${acc.owner_phone || '-'}`,
+        `Tenant ID: ${acc.tenant_id || '-'} | Outlet ID: ${acc.outlet_id || '-'}`,
+        `Store Key (Cabang Utama): ${acc.store_key || '-'}`,
+        `Dashboard Owner: ${acc.dashboard_url || (location.origin + '/login.html')}`
+      ];
+      if (acc.apk_download_url) lines.push(`Download APK: ${acc.apk_download_url}`);
+      if (invInfo) {
+        lines.push(`No. Invoice: ${invInfo.invoice_no || '-'}`);
+        lines.push(`Paket: ${invInfo.billing_cycle === 'yearly' ? 'Pro Tahunan' : 'Pro Bulanan'} (${rupiahReg(invInfo.amount || 0)})`);
+        lines.push(`Metode: ${invInfo.method === 'doit' ? 'doit.id / QRIS' : 'Transfer Manual'}`);
+        if (invInfo.paid && acc.pickup_all_url) lines.push(`Form Jemput Usaha: ${acc.pickup_all_url}`);
+        if (invInfo.paid && acc.pickup_outlet_url) lines.push(`Form Jemput Cabang Utama: ${acc.pickup_outlet_url}`);
+      }
+      lines.push('');
+      lines.push('Catatan: Saat pertama kali membuka aplikasi HP, masukkan Store Key di atas lalu buat sendiri Username & Password Owner Anda.');
+      return lines.join('\n');
+    }
+
+    function buildManualWaUrl(acc, inv) {
+      const waNum = String(inv.admin_whatsapp || regMeta.adminWa || '6285248481527').replace(/[^0-9]/g, '').replace(/^0/, '62') || '6285248481527';
+      const msg = [
+        'Halo Admin Simpun, saya baru mendaftar paket Pro dan sudah melakukan *Transfer Manual*.',
+        '',
+        'Detail Akun:',
+        `- Nama Usaha: ${acc.business_name || '-'}`,
+        `- Tenant ID: ${acc.tenant_id || '-'}`,
+        `- Nama Owner: ${acc.owner_name || '-'}`,
+        `- Email: ${acc.owner_email || '-'}`,
+        `- No. HP/WA: ${acc.owner_phone || '-'}`,
+        '',
+        'Detail Tagihan:',
+        `- No. Invoice: ${inv.invoice_no || '-'}`,
+        `- Paket: ${inv.billing_cycle === 'yearly' ? 'Pro Tahunan' : 'Pro Bulanan'}`,
+        `- Nominal: ${rupiahReg(inv.amount || 0)}`,
+        '- Metode: Transfer Manual',
+        '',
+        'Mohon diverifikasi. Bukti transfer saya lampirkan di chat ini. Terima kasih!'
+      ].join('\n');
+      return `https://wa.me/${waNum}?text=${encodeURIComponent(msg)}`;
+    }
+
+    function renderSafeButtonLink(href, text, bg) {
+      const a = document.createElement('a');
+      a.href = href;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.className = 'btn-primary';
+      a.style.cssText = `display:block;text-align:center;text-decoration:none;margin:0;background:${bg};`;
+      a.textContent = text;
+      return a;
+    }
+
+    document.getElementById('copyDetailBtn').addEventListener('click', async () => {
+      const txt = document.getElementById('accountDetailText').textContent || '';
+      const btn = document.getElementById('copyDetailBtn');
+      try {
+        await navigator.clipboard.writeText(txt);
+        btn.textContent = 'Detail Akun Tersalin!';
+      } catch (_) {
+        const ta = document.createElement('textarea');
+        ta.value = txt;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        btn.textContent = 'Detail Akun Tersalin!';
+      }
+      setTimeout(() => { btn.textContent = 'Salin Detail Akun'; }, 2000);
+    });
+
+    function showManualRegPayment(acc, inv) {
+      const statusBox = document.getElementById('payStatusBox');
+      const actions = document.getElementById('payActionBtns');
+      const title = document.getElementById('keyBoxTitle');
+      const bank = String(inv.manual_bank_info || regMeta.bankInfo || '').trim();
+      title.textContent = 'Pendaftaran Berhasil — Selesaikan Transfer Manual';
+      statusBox.style.display = 'block';
+      statusBox.textContent = '';
+      const lines = [
+        `No. Invoice: ${inv.invoice_no || '-'}`,
+        `Nominal: ${rupiahReg(inv.amount || 0)} (${inv.billing_cycle === 'yearly' ? 'Pro Tahunan' : 'Pro Bulanan'})`,
+        `Rekening Tujuan: ${bank || 'Hubungi Admin via WhatsApp untuk detail rekening.'}`
+      ];
+      lines.forEach((line, idx) => {
+        const div = document.createElement('div');
+        div.textContent = line;
+        if (idx === 1) div.style.fontWeight = '700';
+        statusBox.appendChild(div);
+      });
+      actions.innerHTML = '';
+      actions.appendChild(renderSafeButtonLink(buildManualWaUrl(acc, inv), 'Konfirmasi via WhatsApp', '#16A34A'));
+      document.getElementById('accountDetailText').textContent = buildAccountDetailSummary(acc, { ...inv, paid: false });
+      showOk('Akun berhasil dibuat! Lakukan transfer sesuai nominal, klik Konfirmasi via WhatsApp, dan simpan detail akun di bawah.');
+    }
+
+    async function checkDoitPaymentStatus(acc, inv, isManualClick) {
+      const token = localStorage.getItem('simpun_owner_token') || '';
+      if (!token) return false;
+      try {
+        const res = await fetch('/api/v1/owner/subscription', {
+          headers: { 'Authorization': 'Bearer ' + token }
+        });
+        if (!res.ok) return false;
+        const data = await res.json();
+        const found = (data.invoices || []).find((x) => x.invoice_no === inv.invoice_no);
+        const isPaid = (found && found.status === 'paid') || (data.plan === 'pro' && data.subscription_status === 'active');
+        if (isPaid) {
+          if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+          document.getElementById('keyBoxTitle').textContent = 'Pembayaran LUNAS — Paket Pro Aktif!';
+          const statusBox = document.getElementById('payStatusBox');
+          statusBox.style.display = 'block';
+          statusBox.style.background = '#DCFCE7';
+          statusBox.style.borderColor = '#86EFAC';
+          statusBox.textContent = `Invoice ${inv.invoice_no} sudah terverifikasi LUNAS. Email pembelian sedang dikirim via Brevo — mengarahkan ke Dashboard Owner...`;
+          document.getElementById('payActionBtns').innerHTML = '';
+          document.getElementById('accountDetailText').textContent = buildAccountDetailSummary(acc, { ...inv, paid: true });
+          showOk('Pembayaran berhasil diverifikasi! Paket Pro aktif.');
+          setTimeout(() => { window.location.href = 'index.html'; }, 2500);
+          return true;
+        }
+        if (isManualClick) {
+          showOk('Pembayaran belum masuk. Silakan selesaikan pembayaran di halaman doit.id, lalu tunggu beberapa detik.');
+        }
+      } catch (_) {}
+      return false;
+    }
+
+    async function startProSubscribeAfterRegister(acc, cycle, method) {
+      const token = localStorage.getItem('simpun_owner_token') || '';
+      const statusBox = document.getElementById('payStatusBox');
+      const actions = document.getElementById('payActionBtns');
+      actions.innerHTML = '';
+      try {
+        const subRes = await fetch('/api/v1/owner/subscribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+          body: JSON.stringify({ plan_code: 'pro', billing_cycle: cycle, method, rail: 'qris' })
+        });
+        const subData = await subRes.json().catch(() => ({}));
+        if (!subRes.ok) {
+          statusBox.style.display = 'block';
+          statusBox.textContent = `Gagal membuat tagihan ${method}: ${subData.error || ('HTTP ' + subRes.status)}. Anda tetap bisa beralih ke Transfer Manual di bawah.`;
+          const fallbackBtn = document.createElement('button');
+          fallbackBtn.type = 'button';
+          fallbackBtn.className = 'btn-demo';
+          fallbackBtn.textContent = 'Gunakan Transfer Manual (Konfirmasi WA)';
+          fallbackBtn.addEventListener('click', () => startProSubscribeAfterRegister(acc, cycle, 'manual'));
+          actions.appendChild(fallbackBtn);
+          document.getElementById('accountDetailText').textContent = buildAccountDetailSummary(acc, null);
+          return;
+        }
+
+        if (method === 'manual') {
+          showManualRegPayment(acc, subData);
+          return;
+        }
+
+        // Metode doit.id: tampilkan tautan checkout + polling status paid otomatis
+        const payObj = (subData.payment && typeof subData.payment === 'object') ? subData.payment : {};
+        const nested = (payObj.data && typeof payObj.data === 'object') ? payObj.data : {};
+        const payUrl = subData.checkout_url || payObj.checkout_url || payObj.payment_url || payObj.url || nested.checkout_url || nested.payment_url || nested.url || '';
+        document.getElementById('keyBoxTitle').textContent = 'Menunggu Pembayaran (doit.id)';
+        statusBox.style.display = 'block';
+        statusBox.style.background = '#FEF3C7';
+        statusBox.style.borderColor = '#FCD34D';
+        statusBox.textContent = `Invoice ${subData.invoice_no || '-'} (${rupiahReg(subData.amount || 0)}) dibuat. Sistem sedang mengecek status lunas secara otomatis setiap 4 detik...`;
+        if (payUrl) {
+          try {
+            const u = new URL(payUrl);
+            if (u.protocol === 'https:') {
+              actions.appendChild(renderSafeButtonLink(u.toString(), 'Buka Halaman Bayar doit.id', '#0B63E5'));
+              window.open(u.toString(), '_blank', 'noopener');
+            }
+          } catch (_) {}
+        }
+        const checkBtn = document.createElement('button');
+        checkBtn.type = 'button';
+        checkBtn.className = 'btn-demo';
+        checkBtn.style.marginTop = '0';
+        checkBtn.textContent = 'Cek Status Pembayaran Sekarang';
+        checkBtn.addEventListener('click', () => checkDoitPaymentStatus(acc, subData, true));
+        actions.appendChild(checkBtn);
+        document.getElementById('accountDetailText').textContent = buildAccountDetailSummary(acc, { ...subData, paid: false });
+        if (pollTimer) clearInterval(pollTimer);
+        pollTimer = setInterval(() => checkDoitPaymentStatus(acc, subData, false), 4000);
+        showOk('Silakan selesaikan pembayaran doit.id. Begitu lunas, halaman otomatis masuk Dashboard Owner.');
+      } catch (_) {
+        statusBox.style.display = 'block';
+        statusBox.textContent = 'Gagal menghubungi server tagihan. Anda tetap bisa menyimpan detail akun dan masuk Dashboard untuk bayar.';
+      }
+    }
+
     document.getElementById('regForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       clearAlerts();
       const btn = document.getElementById('regBtn');
+      const chosenPlan = document.getElementById('regPlan').value;
+      const chosenCycle = document.getElementById('regCycle').value;
+      const chosenMethodEl = document.querySelector('input[name="regPayMethod"]:checked');
+      const chosenMethod = chosenMethodEl ? chosenMethodEl.value : 'manual';
       btn.disabled = true;
-      btn.textContent = 'Mendaftarkan...';
+      btn.textContent = chosenPlan === 'pro' ? 'Mendaftarkan & Menyiapkan Tagihan...' : 'Mendaftarkan...';
       try {
         const res = await fetch('/api/v1/owner/register', {
           method: 'POST',
@@ -305,7 +587,7 @@
             email: document.getElementById('regEmail').value.trim(),
             phone: document.getElementById('regPhone').value.trim(),
             password: document.getElementById('regPass').value,
-            plan: document.getElementById('regPlan').value
+            plan: chosenPlan
           })
         });
         const data = await res.json().catch(() => ({}));
@@ -317,19 +599,24 @@
           localStorage.setItem('simpun_owner_token', data.token);
           sessionStorage.removeItem('simpun_owner_demo');
         }
-        const chosenPlan = document.getElementById('regPlan').value;
-        document.getElementById('storeKeyValue').textContent = data.store_key || '-';
+        lastRegAccount = data;
+        document.getElementById('regForm').style.display = 'none';
         document.getElementById('keyBox').classList.add('show');
         if (chosenPlan === 'pro') {
-          showOk('Pendaftaran berhasil! Simpan Store Key di bawah, lalu masuk Dashboard Owner dan klik tombol "Upgrade Pro" untuk menyelesaikan pembayaran agar fitur Pro langsung aktif.');
+          document.getElementById('accountDetailText').textContent = buildAccountDetailSummary(data, null);
+          await startProSubscribeAfterRegister(data, chosenCycle, chosenMethod);
         } else {
-          showOk('Pendaftaran berhasil! Simpan Store Key di bawah (juga terkirim ke email Anda) sebelum masuk dashboard.');
+          document.getElementById('keyBoxTitle').textContent = 'Akun Free Berhasil Dibuat!';
+          document.getElementById('payStatusBox').style.display = 'none';
+          document.getElementById('payActionBtns').innerHTML = '';
+          document.getElementById('accountDetailText').textContent = buildAccountDetailSummary(data, null);
+          showOk('Pendaftaran berhasil! Email aktivasi dikirim ke email Anda. Simpan/salin juga detail akun di bawah sebagai cadangan.');
         }
       } catch (_) {
         showErr('Server pendaftaran belum aktif. Saat deploy VPS nanti, form ini otomatis menyimpan ke PostgreSQL.');
       } finally {
         btn.disabled = false;
-        btn.textContent = 'Daftar Sekarang';
+        updateRegPlanUi();
       }
     });
 

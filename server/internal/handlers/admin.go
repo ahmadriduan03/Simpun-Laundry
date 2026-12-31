@@ -44,10 +44,49 @@ func (s *Server) HandleAdminRevenue(w http.ResponseWriter, r *http.Request) {
 	_ = s.DB.QueryRow(ctx, `SELECT COALESCE(SUM(amount),0) FROM subscription_orders WHERE status = 'paid'`).Scan(&totalPaid)
 	_ = s.DB.QueryRow(ctx, `SELECT COALESCE(SUM(amount),0) FROM subscription_orders WHERE status = 'paid' AND paid_at >= DATE_TRUNC('month', NOW())`).Scan(&thisMonth)
 	_ = s.DB.QueryRow(ctx, `SELECT COUNT(*) FROM subscription_orders WHERE status = 'pending'`).Scan(&pendingCount)
+
+	// Tren pendapatan real per bulan (maksimal 6 bulan terakhir yang memiliki transaksi lunas).
+	monthNames := map[string]string{
+		"01": "Jan", "02": "Feb", "03": "Mar", "04": "Apr",
+		"05": "Mei", "06": "Jun", "07": "Jul", "08": "Agu",
+		"09": "Sep", "10": "Okt", "11": "Nov", "12": "Des",
+	}
+	rows, err := s.DB.Query(ctx, `
+		SELECT TO_CHAR(DATE_TRUNC('month', COALESCE(paid_at, created_at)), 'YYYY-MM') AS ym,
+		       COALESCE(SUM(amount), 0) AS total
+		FROM subscription_orders
+		WHERE status = 'paid'
+		  AND COALESCE(paid_at, created_at) >= DATE_TRUNC('month', NOW()) - INTERVAL '5 months'
+		GROUP BY ym
+		ORDER BY ym ASC
+	`)
+	monthly := make([]map[string]any, 0)
+	if err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var ym string
+			var total int
+			if rows.Scan(&ym, &total) == nil {
+				label := ym
+				if parts := strings.Split(ym, "-"); len(parts) == 2 {
+					if m, ok := monthNames[parts[1]]; ok {
+						label = m + " " + parts[0]
+					}
+				}
+				monthly = append(monthly, map[string]any{
+					"month":  ym,
+					"label":  label,
+					"amount": total,
+				})
+			}
+		}
+	}
+
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"total_revenue":      totalPaid,
 		"this_month_revenue": thisMonth,
 		"pending_invoices":   pendingCount,
+		"monthly_revenue":    monthly,
 	})
 }
 

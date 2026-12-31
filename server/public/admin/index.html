@@ -536,14 +536,16 @@
         <div class="grid-2">
           <div class="card">
             <div class="card-title">Tren Pendapatan Langganan</div>
-            <div class="bar-list">
-              ${STATE.monthlyRevenue.map((m) => `
-                <div>
-                  <div class="bar-row-top"><span><strong>${escHtml(m.label)}</strong></span><span>${rupiah(m.amount)}</span></div>
-                  <div class="bar-track"><div class="bar-fill" style="width:${Math.round((m.amount / maxRev) * 100)}%"></div></div>
-                </div>
-              `).join('')}
-            </div>
+            ${STATE.monthlyRevenue.length === 0
+              ? '<div style="font-size:13px;color:var(--muted);padding:12px 0;">Belum ada pendapatan langganan terkonfirmasi.</div>'
+              : `<div class="bar-list">
+                  ${STATE.monthlyRevenue.map((m) => `
+                    <div>
+                      <div class="bar-row-top"><span><strong>${escHtml(m.label)}</strong></span><span>${rupiah(m.amount)}</span></div>
+                      <div class="bar-track"><div class="bar-fill" style="width:${Math.round((m.amount / maxRev) * 100)}%"></div></div>
+                    </div>
+                  `).join('')}
+                </div>`}
           </div>
 
           <div class="card">
@@ -913,7 +915,12 @@ Tim Simpun</textarea>
         window.simpunAdminApi.request('/api/v1/admin/settings/app-version')
       ]);
       if (overviewRes) STATE.liveOverview = overviewRes;
-      if (revRes) STATE.liveRevenue = revRes;
+      if (revRes) {
+        STATE.liveRevenue = revRes;
+        if (Array.isArray(revRes.monthly_revenue)) {
+          STATE.monthlyRevenue = revRes.monthly_revenue;
+        }
+      }
       if (appVerRes) STATE.appVersion = appVerRes;
       if (tenantsRes && Array.isArray(tenantsRes.tenants)) {
         STATE.tenants = tenantsRes.tenants.map((t) => ({
@@ -1460,6 +1467,12 @@ Tim Simpun</textarea>
       window.location.href = 'login.html';
     });
 
+    if (window.simpunAdminApi.token()) {
+      // Kosongkan data preview saat mode live agar tidak pernah menampilkan angka dummy.
+      STATE.tenants = [];
+      STATE.purchases = [];
+      STATE.monthlyRevenue = [];
+    }
     updateBadges();
     render();
     loadLiveAdminData();
