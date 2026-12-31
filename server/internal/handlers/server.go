@@ -254,6 +254,21 @@ func (s *Server) SendBrevoEmail(ctx context.Context, toEmail, toName, subject, h
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		var parsed struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		}
+		if json.Unmarshal(errBody, &parsed) == nil && (parsed.Message != "" || parsed.Code != "") {
+			if parsed.Code != "" {
+				return fmt.Errorf("brevo API status %d (%s): %s", resp.StatusCode, parsed.Code, parsed.Message)
+			}
+			return fmt.Errorf("brevo API status %d: %s", resp.StatusCode, parsed.Message)
+		}
+		msg := strings.TrimSpace(string(errBody))
+		if msg != "" {
+			return fmt.Errorf("brevo API status %d: %s", resp.StatusCode, msg)
+		}
 		return fmt.Errorf("brevo API status %d", resp.StatusCode)
 	}
 	return nil
