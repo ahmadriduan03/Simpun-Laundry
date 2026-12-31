@@ -2206,14 +2206,22 @@
               </div>
             </div>
           </label>
-          <label style="display:flex;gap:10px;align-items:flex-start;padding:12px;border:1.5px solid var(--border);border-radius:10px;cursor:pointer;background:#fff;opacity:${doitEnabled ? '1' : '0.68'};">
-            <input type="radio" name="ownerPayMethod" value="doit" ${defaultMethod === 'doit' ? 'checked' : ''} style="margin-top:3px;" />
-            <div style="font-size:12.5px;line-height:1.45;">
-              <strong>Pembayaran Otomatis (doit.id / QRIS)</strong>
+          <div style="display:flex;gap:10px;align-items:flex-start;padding:12px;border:1.5px solid var(--border);border-radius:10px;background:#fff;opacity:${doitEnabled ? '1' : '0.68'};">
+            <input type="radio" id="ownerPayDoit" name="ownerPayMethod" value="doit" ${defaultMethod === 'doit' ? 'checked' : ''} style="margin-top:3px;cursor:pointer;" />
+            <div style="font-size:12.5px;line-height:1.45;width:100%;">
+              <label for="ownerPayDoit" style="font-weight:700;cursor:pointer;">Pembayaran Otomatis (doit.id)</label>
               ${doitEnabled ? '' : ' <span class="chip chip-pending" style="font-size:10px;">Belum aktif</span>'}
-              <div style="color:var(--muted);margin-top:2px;">Terverifikasi otomatis tanpa perlu kirim bukti transfer.</div>
+              <div style="color:var(--muted);margin-top:2px;">Terverifikasi otomatis tanpa kirim bukti transfer.</div>
+              <div style="display:flex;gap:12px;margin-top:8px;flex-wrap:wrap;">
+                <label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;cursor:pointer;">
+                  <input type="radio" name="ownerDoitRail" value="qris" checked onchange="document.getElementById('ownerPayDoit').checked=true;" /> QRIS
+                </label>
+                <label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;cursor:pointer;">
+                  <input type="radio" name="ownerDoitRail" value="va" onchange="document.getElementById('ownerPayDoit').checked=true;" /> Virtual Account (VA)
+                </label>
+              </div>
             </div>
-          </label>
+          </div>
         </div>
         <div id="payModalErr" style="display:none;margin-bottom:10px;padding:9px 11px;border-radius:8px;background:#FEE2E2;color:#B91C1C;font-size:12px;"></div>
         <div class="modal-actions">
@@ -2256,7 +2264,10 @@
       if (btn) { btn.disabled = true; btn.textContent = 'Memproses...'; }
       if (errEl) errEl.style.display = 'none';
 
-      const res = await window.simpunOwnerApi.subscribe(cycle, 'qris', method);
+      const railEl = document.querySelector('input[name="ownerDoitRail"]:checked');
+      const rail = railEl ? railEl.value : 'qris';
+
+      const res = await window.simpunOwnerApi.subscribe(cycle, rail, method);
       if (btn) { btn.disabled = false; btn.textContent = 'Lanjutkan'; }
 
       if (!res) {
@@ -2278,19 +2289,42 @@
 
       const payObj = (res.payment && typeof res.payment === 'object') ? res.payment : {};
       const nestedPay = (payObj.data && typeof payObj.data === 'object') ? payObj.data : {};
-      const payUrl = res.checkout_url || payObj.checkout_url || payObj.payment_url || payObj.url || nestedPay.checkout_url || nestedPay.payment_url || nestedPay.url || '';
+      const payUrl = res.hosted_url || res.checkout_url || payObj.hosted_url || payObj.checkout_url || payObj.payment_url || payObj.url || nestedPay.hosted_url || nestedPay.checkout_url || nestedPay.payment_url || nestedPay.url || '';
+      const vaNum = res.va_number || payObj.va_number || '';
+      const vaBank = res.va_bank || payObj.va_bank || '';
+      let safePayUrl = '';
       if (payUrl) {
         try {
           const parsedUrl = new URL(payUrl);
           if (parsedUrl.protocol === 'https:') {
-            window.open(parsedUrl.toString(), '_blank', 'noopener');
-            closeOwnerPayModal();
-            return;
+            safePayUrl = parsedUrl.toString();
+            window.open(safePayUrl, '_blank', 'noopener');
           }
-        } catch (_) { /* fallback ke info invoice */ }
+        } catch (_) { /* tampilkan tombol fallback */ }
       }
-      alert(`Invoice perpanjangan dibuat: ${res.invoice_no || '-'} (${rupiah(res.amount || 0)}). Silakan selesaikan pembayaran.`);
-      closeOwnerPayModal();
+      const titleEl = document.getElementById('payModalTitle');
+      const bodyEl = document.getElementById('payModalBody');
+      if (titleEl && bodyEl) {
+        titleEl.textContent = `Selesaikan Pembayaran (${rail === 'va' ? 'Virtual Account' : 'QRIS'})`;
+        bodyEl.innerHTML = `
+          <div style="background:var(--surface-subtle,#F8FAFC);border:1px solid var(--border);border-radius:10px;padding:12px;font-size:12.5px;line-height:1.65;margin-bottom:12px;">
+            <div><strong>No. Invoice:</strong> <code>${escHtml(res.invoice_no || '-')}</code></div>
+            <div><strong>Nominal:</strong> <strong style="color:var(--primary);">${rupiah(res.amount || 0)}</strong></div>
+            <div><strong>Metode:</strong> ${rail === 'va' ? 'Virtual Account' : 'QRIS'} (doit.id)</div>
+            ${vaNum ? `<div><strong>No. VA:</strong> <code>${escHtml(vaNum)}</code>${vaBank ? ` (${escHtml(vaBank)})` : ''}</div>` : ''}
+          </div>
+          <p style="margin:0 0 12px;font-size:12px;color:var(--muted);line-height:1.5;">
+            Halaman pembayaran doit.id akan terbuka di tab baru. Setelah pembayaran selesai, paket <strong>Pro</strong> aktif otomatis &amp; email aktivasi dikirim.
+          </p>
+          <div class="modal-actions" style="justify-content:space-between;flex-wrap:wrap;">
+            <button class="btn" type="button" onclick="closeOwnerPayModal()">Tutup</button>
+            ${safePayUrl ? `<a class="btn btn-primary" style="text-decoration:none;" href="${escHtml(safePayUrl)}" target="_blank" rel="noopener">Buka Halaman Bayar doit.id</a>` : ''}
+          </div>
+        `;
+      } else {
+        alert(`Invoice perpanjangan dibuat: ${res.invoice_no || '-'} (${rupiah(res.amount || 0)}). Silakan selesaikan pembayaran.`);
+        closeOwnerPayModal();
+      }
     }
 
     function showManualTransferResult(res) {

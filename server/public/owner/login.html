@@ -184,10 +184,17 @@
                   <input type="radio" name="regPayMethod" value="manual" checked style="width:auto;margin-top:2px;" />
                   <span><strong>Transfer Manual (Konfirmasi via WA)</strong><br /><span id="regBankPreview" style="color:#64748B;font-size:11.5px;">Nomor rekening muncul setelah daftar &amp; kirim bukti via WA.</span></span>
                 </label>
-                <label style="display:flex;align-items:flex-start;gap:8px;font-weight:500;font-size:12.5px;background:#fff;border:1px solid #CBD5E1;border-radius:10px;padding:9px 10px;cursor:pointer;margin:0;">
-                  <input type="radio" name="regPayMethod" value="doit" style="width:auto;margin-top:2px;" />
-                  <span><strong>Pembayaran Otomatis (doit.id / QRIS)</strong> <span id="regDoitBadge" style="display:none;font-size:10px;background:#FEF3C7;color:#92400E;padding:1px 6px;border-radius:99px;font-weight:700;">Belum aktif</span><br /><span style="color:#64748B;font-size:11.5px;">Cek status lunas otomatis, langsung masuk dashboard.</span></span>
-                </label>
+                <div style="display:flex;align-items:flex-start;gap:8px;font-weight:500;font-size:12.5px;background:#fff;border:1px solid #CBD5E1;border-radius:10px;padding:9px 10px;">
+                  <input type="radio" id="regPayDoit" name="regPayMethod" value="doit" style="width:auto;margin-top:3px;cursor:pointer;" />
+                  <div style="width:100%;">
+                    <label for="regPayDoit" style="display:inline;font-weight:600;margin:0;cursor:pointer;">Pembayaran Otomatis (doit.id)</label> <span id="regDoitBadge" style="display:none;font-size:10px;background:#FEF3C7;color:#92400E;padding:1px 6px;border-radius:99px;font-weight:700;">Belum aktif</span><br />
+                    <span style="color:#64748B;font-size:11.5px;">Cek status lunas otomatis, langsung masuk dashboard.</span>
+                    <div style="display:flex;gap:14px;margin-top:6px;">
+                      <label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;margin:0;cursor:pointer;"><input type="radio" name="regDoitRail" value="qris" checked style="width:auto;margin:0;" onchange="document.getElementById('regPayDoit').checked=true;" /> QRIS</label>
+                      <label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;margin:0;cursor:pointer;"><input type="radio" name="regDoitRail" value="va" style="width:auto;margin:0;" onchange="document.getElementById('regPayDoit').checked=true;" /> Virtual Account (VA)</label>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -506,12 +513,14 @@
       const token = localStorage.getItem('simpun_owner_token') || '';
       const statusBox = document.getElementById('payStatusBox');
       const actions = document.getElementById('payActionBtns');
+      const railEl = document.querySelector('input[name="regDoitRail"]:checked');
+      const rail = railEl ? railEl.value : 'qris';
       actions.innerHTML = '';
       try {
         const subRes = await fetch('/api/v1/owner/subscribe', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-          body: JSON.stringify({ plan_code: 'pro', billing_cycle: cycle, method, rail: 'qris' })
+          body: JSON.stringify({ plan_code: 'pro', billing_cycle: cycle, method, rail })
         });
         const subData = await subRes.json().catch(() => ({}));
         if (!subRes.ok) {
@@ -532,15 +541,17 @@
           return;
         }
 
-        // Metode doit.id: tampilkan tautan checkout + polling status paid otomatis
+        // Metode doit.id: baca hosted_url sebagai URL utama halaman bayar QRIS / VA + polling otomatis
         const payObj = (subData.payment && typeof subData.payment === 'object') ? subData.payment : {};
         const nested = (payObj.data && typeof payObj.data === 'object') ? payObj.data : {};
-        const payUrl = subData.checkout_url || payObj.checkout_url || payObj.payment_url || payObj.url || nested.checkout_url || nested.payment_url || nested.url || '';
-        document.getElementById('keyBoxTitle').textContent = 'Menunggu Pembayaran (doit.id)';
+        const payUrl = subData.hosted_url || subData.checkout_url || payObj.hosted_url || payObj.checkout_url || payObj.payment_url || payObj.url || nested.hosted_url || nested.checkout_url || nested.payment_url || nested.url || '';
+        const vaNum = subData.va_number || payObj.va_number || '';
+        const vaBank = subData.va_bank || payObj.va_bank || '';
+        document.getElementById('keyBoxTitle').textContent = `Menunggu Pembayaran (${rail === 'va' ? 'Virtual Account' : 'QRIS'} • doit.id)`;
         statusBox.style.display = 'block';
         statusBox.style.background = '#FEF3C7';
         statusBox.style.borderColor = '#FCD34D';
-        statusBox.textContent = `Invoice ${subData.invoice_no || '-'} (${rupiahReg(subData.amount || 0)}) dibuat. Sistem sedang mengecek status lunas secara otomatis setiap 4 detik...`;
+        statusBox.textContent = `Invoice ${subData.invoice_no || '-'} (${rupiahReg(subData.amount || 0)}) dibuat.${vaNum ? ` No. VA: ${vaNum}${vaBank ? ' (' + vaBank + ')' : ''}.` : ''} Sistem sedang mengecek status lunas secara otomatis setiap 4 detik...`;
         if (payUrl) {
           try {
             const u = new URL(payUrl);

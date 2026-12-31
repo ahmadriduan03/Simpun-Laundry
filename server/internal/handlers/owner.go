@@ -366,7 +366,12 @@ func (s *Server) HandleOwnerSubscribe(w http.ResponseWriter, r *http.Request) {
 		resp["manual_bank_info"] = s.GetSetting(r.Context(), "manual_bank_info", "")
 		resp["admin_whatsapp"] = s.GetSetting(r.Context(), "admin_whatsapp", "6285248481527")
 	} else if req.Method == "doit" {
-		pay, err := s.CreateDoitPayment(r.Context(), invoiceNo, amount, req.Rail)
+		rail := strings.ToLower(strings.TrimSpace(req.Rail))
+		if rail != "va" {
+			rail = "qris"
+		}
+		returnURL := fmt.Sprintf("https://cabang.%s/index.html", s.ActiveDomain(r))
+		pay, err := s.CreateDoitPayment(r.Context(), invoiceNo, amount, rail, returnURL)
 		if err != nil {
 			_, _ = s.DB.Exec(r.Context(), `DELETE FROM subscription_orders WHERE id = $1 AND status = 'pending'`, orderID)
 			WriteJSON(w, http.StatusBadGateway, map[string]string{"error": "gagal menghubungi doit.id: " + err.Error()})
@@ -375,8 +380,9 @@ func (s *Server) HandleOwnerSubscribe(w http.ResponseWriter, r *http.Request) {
 		if extID, ok := pay["id"].(string); ok {
 			_, _ = s.DB.Exec(r.Context(), `UPDATE subscription_orders SET external_id = $1 WHERE id = $2`, extID, orderID)
 		}
+		// doit.id mengembalikan hosted_url (bukan checkout_url) sebagai halaman bayar resmi.
 		checkoutURL := ""
-		for _, k := range []string{"checkout_url", "payment_url", "url"} {
+		for _, k := range []string{"hosted_url", "checkout_url", "payment_url", "url"} {
 			if v, ok := pay[k].(string); ok && strings.TrimSpace(v) != "" {
 				checkoutURL = strings.TrimSpace(v)
 				break
@@ -384,7 +390,7 @@ func (s *Server) HandleOwnerSubscribe(w http.ResponseWriter, r *http.Request) {
 		}
 		if checkoutURL == "" {
 			if nested, ok := pay["data"].(map[string]any); ok {
-				for _, k := range []string{"checkout_url", "payment_url", "url"} {
+				for _, k := range []string{"hosted_url", "checkout_url", "payment_url", "url"} {
 					if v, ok := nested[k].(string); ok && strings.TrimSpace(v) != "" {
 						checkoutURL = strings.TrimSpace(v)
 						break
@@ -393,7 +399,15 @@ func (s *Server) HandleOwnerSubscribe(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if checkoutURL != "" {
+			resp["hosted_url"] = checkoutURL
 			resp["checkout_url"] = checkoutURL
+		}
+		resp["rail"] = rail
+		if vaNum, ok := pay["va_number"].(string); ok && strings.TrimSpace(vaNum) != "" {
+			resp["va_number"] = strings.TrimSpace(vaNum)
+		}
+		if vaBank, ok := pay["va_bank"].(string); ok && strings.TrimSpace(vaBank) != "" {
+			resp["va_bank"] = strings.TrimSpace(vaBank)
 		}
 		resp["payment"] = pay
 	}

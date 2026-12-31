@@ -260,20 +260,25 @@ func (s *Server) SendBrevoEmail(ctx context.Context, toEmail, toName, subject, h
 }
 
 // CreateDoitPayment creates a payment request on doit.id (POST /v1/payments with Idempotency-Key).
-func (s *Server) CreateDoitPayment(ctx context.Context, invoiceNo string, amount int, rail string) (map[string]any, error) {
+func (s *Server) CreateDoitPayment(ctx context.Context, invoiceNo string, amount int, rail, returnURL string) (map[string]any, error) {
 	apiKey := s.GetSetting(ctx, "doit_api_key", s.Cfg.DoitAPIKey)
 	baseURL := strings.TrimRight(s.GetSetting(ctx, "doit_base_url", s.Cfg.DoitBaseURL), "/")
 	if apiKey == "" {
 		return nil, errors.New("DOIT_API_KEY belum dikonfigurasi")
 	}
-	if rail == "" {
+	rail = strings.ToLower(strings.TrimSpace(rail))
+	if rail != "va" {
 		rail = "qris"
 	}
-	body, err := json.Marshal(map[string]any{
+	payload := map[string]any{
 		"amount":    amount,
 		"rail":      rail,
 		"reference": invoiceNo,
-	})
+	}
+	if strings.TrimSpace(returnURL) != "" {
+		payload["return_url"] = strings.TrimSpace(returnURL)
+	}
+	body, err := json.Marshal(payload)
 	if err != nil {
 		return nil, err
 	}

@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_laundry_offline_app/core/constants/app_constants.dart';
+import 'package:flutter_laundry_offline_app/core/services/tracking_sync_service.dart';
 import 'package:flutter_laundry_offline_app/core/theme/app_theme.dart';
 import 'package:flutter_laundry_offline_app/core/utils/currency_formatter.dart';
 import 'package:flutter_laundry_offline_app/data/models/order.dart';
@@ -32,7 +34,10 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObserver {
   late DashboardCubit _dashboardCubit;
   final SettingsRepository _settingsRepo = SettingsRepository();
+  final TrackingSyncService _syncService = TrackingSyncService();
   bool _isPro = false;
+  int _pickupCount = 0;
+  Timer? _pickupBadgeTimer;
 
   @override
   void initState() {
@@ -46,20 +51,61 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _loadPlanStatus();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      _stopPickupBadgeTimer();
     }
+  }
+
+  void _startPickupBadgeTimer() {
+    _pickupBadgeTimer?.cancel();
+    if (!_isPro) return;
+    _pickupBadgeTimer = Timer.periodic(
+      const Duration(seconds: 45),
+      (_) => _loadPickupCount(),
+    );
+  }
+
+  void _stopPickupBadgeTimer() {
+    _pickupBadgeTimer?.cancel();
+    _pickupBadgeTimer = null;
   }
 
   Future<void> _loadPlanStatus() async {
     final s = await _settingsRepo.getAllSettings();
     final isPro = s[AppConstants.keySyncEnabled] == '1' &&
         (s[AppConstants.keyCloudPlan] ?? 'free') == 'pro';
-    if (mounted && isPro != _isPro) {
-      setState(() => _isPro = isPro);
+    if (!mounted) return;
+    if (isPro != _isPro) {
+      setState(() {
+        _isPro = isPro;
+        if (!isPro) _pickupCount = 0;
+      });
+    }
+    if (isPro) {
+      await _loadPickupCount();
+      _startPickupBadgeTimer();
+    } else {
+      _stopPickupBadgeTimer();
+    }
+  }
+
+  Future<void> _loadPickupCount() async {
+    if (!_isPro) return;
+    try {
+      final list = await _syncService.fetchPickupRequests();
+      if (!mounted) return;
+      if (list.length != _pickupCount) {
+        setState(() => _pickupCount = list.length);
+      }
+    } catch (_) {
+      // Offline / gagal jaringan: abaikan diam-diam agar kasir tetap lancar.
     }
   }
 
   @override
   void dispose() {
+    _stopPickupBadgeTimer();
     WidgetsBinding.instance.removeObserver(this);
     _dashboardCubit.close();
     super.dispose();
@@ -449,6 +495,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                   icon: Icons.local_shipping_outlined,
                   label: 'Jemput',
                   color: AppThemeColors.success,
+                  badgeCount: _pickupCount,
                   onTap: () {
                     Navigator.push(
                       context,
@@ -462,7 +509,10 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                           child: const PickupQueueScreen(),
                         ),
                       ),
-                    ).then((_) => _dashboardCubit.loadDashboard());
+                    ).then((_) {
+                      _dashboardCubit.loadDashboard();
+                      _loadPickupCount();
+                    });
                   },
                 ),
               ),
@@ -478,6 +528,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     required String label,
     required Color color,
     required VoidCallback onTap,
+    int badgeCount = 0,
   }) {
     return GestureDetector(
       onTap: onTap,
@@ -499,14 +550,49 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.1),
-                borderRadius: AppRadius.mdRadius,
-              ),
-              child: Icon(icon, color: color, size: 24),
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.1),
+                    borderRadius: AppRadius.mdRadius,
+                  ),
+                  child: Icon(icon, color: color, size: 24),
+                ),
+                if (badgeCount > 0)
+                  Positioned(
+                    top: -6,
+                    right: -6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      constraints: const BoxConstraints(
+                        minWidth: 20,
+                        minHeight: 20,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppThemeColors.error,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.white, width: 1.5),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        badgeCount > 99 ? '99+' : '$badgeCount',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          height: 1.0,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
