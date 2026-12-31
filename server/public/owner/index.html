@@ -654,7 +654,7 @@
       cashiers: 'Kelola Kasir (Lintas Cabang)'
     };
 
-    const state = { page: 'summary', outlet: 'all', period: 'month', search: '', lastOutletKeyMsg: '', shipOutletId: 0, invoiceCheckMsg: '', invoiceCheckType: 'info', checkingInvoiceNo: '' };
+    const state = { page: 'summary', outlet: 'all', period: 'month', search: '', lastOutletKeyMsg: '', shipOutletId: 0, invoiceCheckMsg: '', invoiceCheckType: 'info', checkingInvoiceNo: '', revealedStoreKeys: {} };
     const isLiveOwner = () => Boolean(window.simpunOwnerApi && window.simpunOwnerApi.token() && window.SIMPUN_OWNER_LIVE);
     const rupiah = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
     const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -1171,21 +1171,35 @@
           </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Nama Cabang</th><th>Alamat</th><th>No. WA Cabang</th><th>Status Sync</th><th>Aksi</th></tr></thead>
+              <thead><tr><th>Nama Cabang</th><th>Store Key (HP Kasir)</th><th>Alamat</th><th>No. WA Cabang</th><th>Status Sync</th><th>Aksi</th></tr></thead>
               <tbody>
                 ${isLive
-                  ? liveOutlets.map((o) => `
+                  ? liveOutlets.map((o) => {
+                      const rawKey = String(o.store_key || '').trim();
+                      const isShown = Boolean(state.revealedStoreKeys[o.id]);
+                      const maskedKey = rawKey.length > 10 ? `${rawKey.slice(0, 6)}••••${rawKey.slice(-4)}` : rawKey;
+                      return `
                     <tr>
                       <td><strong>${escHtml(o.name)}</strong> <span class="chip chip-done">${escHtml(o.code)}</span></td>
+                      <td>
+                        ${rawKey
+                          ? `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                               <code class="key-box">${escHtml(isShown ? rawKey : maskedKey)}</code>
+                               <button class="btn btn-sm" type="button" style="padding:4px 8px;font-size:11px;" onclick="toggleStoreKeyVisibility(${Number(o.id)})">${isShown ? 'Sembunyi' : 'Lihat'}</button>
+                               <button class="btn btn-sm" type="button" style="padding:4px 8px;font-size:11px;" data-key="${escHtml(rawKey)}" onclick="copyStoreKey(this.dataset.key, this)">Salin</button>
+                             </div>`
+                          : `<span style="font-size:11.5px;color:var(--muted);">Klik <strong>Rotasi Key</strong> untuk menampilkan</span>`}
+                      </td>
                       <td>${escHtml(o.address || '-')}</td>
                       <td>${escHtml(o.phone || '-')}</td>
                       <td><span class="sync-dot" style="background:${o.last_sync_at ? '#16A34A' : '#D97706'}"></span>${o.last_sync_at ? escHtml(String(o.last_sync_at).slice(0, 16).replace('T', ' ')) : 'Belum Sync'}</td>
                       <td><button class="btn btn-sm" type="button" onclick="rotateOwnerOutletKey(${Number(o.id)})">Rotasi Key</button></td>
-                    </tr>
-                  `).join('')
+                    </tr>`;
+                    }).join('')
                   : DATA.outlets.map((o) => `
                     <tr>
                       <td><strong>${escHtml(o.name)}</strong></td>
+                      <td><code class="key-box">${escHtml(o.key)}</code></td>
                       <td>${escHtml(o.address)}</td>
                       <td>${escHtml(o.phone)}</td>
                       <td><span class="sync-dot" style="background:${o.online ? '#16A34A' : '#DC2626'}"></span>${escHtml(o.syncText)}</td>
@@ -2221,13 +2235,42 @@
       }
     }
 
+    function toggleStoreKeyVisibility(outletId) {
+      state.revealedStoreKeys[outletId] = !state.revealedStoreKeys[outletId];
+      render();
+    }
+
+    async function copyStoreKey(rawKey, btn) {
+      if (!rawKey) return;
+      try {
+        await navigator.clipboard.writeText(rawKey);
+      } catch (_) {
+        const ta = document.createElement('textarea');
+        ta.value = rawKey;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      if (btn) {
+        const prev = btn.textContent;
+        btn.textContent = 'Tersalin!';
+        setTimeout(() => { btn.textContent = prev; }, 1500);
+      }
+    }
+
     async function rotateOwnerOutletKey(outletId) {
       if (!window.simpunOwnerApi.token()) return;
       const name = liveOutletNameById(outletId);
       if (!confirm(`Rotasi Store Key untuk "${name}"? Store Key lama akan langsung nonaktif.`)) return;
       const res = await window.simpunOwnerApi.rotateKey(outletId);
       if (res && res.store_key) {
-        state.lastOutletKeyMsg = `Store Key baru untuk <strong>${escHtml(name)}</strong> (simpan sekarang, hanya tampil sekali): <code>${escHtml(res.store_key)}</code>`;
+        state.lastOutletKeyMsg = `Store Key baru untuk <strong>${escHtml(name)}</strong> berhasil diterbitkan &amp; disimpan di tabel cabang: <code>${escHtml(res.store_key)}</code>`;
+        state.revealedStoreKeys[outletId] = true;
+        const fresh = await window.simpunOwnerApi.outlets();
+        if (fresh && window.SIMPUN_OWNER_LIVE) {
+          window.SIMPUN_OWNER_LIVE.outlets = fresh;
+        }
         render();
       } else {
         alert('Gagal merotasi Store Key cabang.');

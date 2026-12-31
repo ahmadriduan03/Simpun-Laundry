@@ -100,9 +100,16 @@ func (s *Server) sendSubscriptionEmail(ctx context.Context, orderID, tenantID in
 		domain = "simpun.biz.id"
 	}
 	var mainOutletID int64
-	_ = s.DB.QueryRow(ctx, `SELECT id FROM outlets WHERE tenant_id = $1 ORDER BY id ASC LIMIT 1`, tenantID).Scan(&mainOutletID)
+	var storeKeyPlain string
+	_ = s.DB.QueryRow(ctx, `SELECT id, COALESCE(store_key_plain, '') FROM outlets WHERE tenant_id = $1 ORDER BY id ASC LIMIT 1`, tenantID).Scan(&mainOutletID, &storeKeyPlain)
 	if mainOutletID < 1 {
 		mainOutletID = 1
+	}
+	storeKeyLi := ""
+	storeKeyHint := "Ambil <b>Store Key</b> Cabang Utama Anda di Dashboard Owner &rarr; Kelola Cabang (jika belum tampil, klik <b>Rotasi Key</b> sekali)."
+	if storeKeyPlain != "" {
+		storeKeyLi = fmt.Sprintf(`<li>Store Key Cabang Utama: <code>%s</code></li>`, html.EscapeString(storeKeyPlain))
+		storeKeyHint = "Anda juga dapat melihat &amp; menyalin kembali <b>Store Key</b> kapan saja di Dashboard Owner &rarr; Kelola Cabang."
 	}
 	var subject, htmlBody string
 	if planCode == "free" {
@@ -113,11 +120,12 @@ func (s *Server) sendSubscriptionEmail(ctx context.Context, orderID, tenantID in
 			<ul>
 				<li>Invoice: <b>%s</b></li>
 				<li>Tenant ID: <b>%d</b> | Outlet ID (Cabang Utama): <b>%d</b></li>
+				%s
 				<li>Dashboard Owner: <a href="https://cabang.%s/login.html">https://cabang.%s/login.html</a> (login memakai email <b>%s</b> &amp; password Anda)</li>
 				<li>Link Download APK: <a href="%s">%s</a></li>
 			</ul>
-			<p>Ambil <b>Store Key</b> Cabang Utama Anda di Dashboard Owner &rarr; Kelola Cabang. Saat pertama kali membuka aplikasi HP, masukkan <b>Store Key</b> tersebut lalu buat sendiri Username &amp; Password Owner untuk HP Anda (tanpa password default).</p>
-		`, html.EscapeString(ownerName), html.EscapeString(tenantName), html.EscapeString(invoiceNo), tenantID, mainOutletID, domain, domain, html.EscapeString(ownerEmail), html.EscapeString(apkURL), html.EscapeString(apkURL))
+			<p>%s Saat pertama kali membuka aplikasi HP, masukkan <b>Store Key</b> tersebut lalu buat sendiri Username &amp; Password Owner untuk HP Anda (tanpa password default).</p>
+		`, html.EscapeString(ownerName), html.EscapeString(tenantName), html.EscapeString(invoiceNo), tenantID, mainOutletID, storeKeyLi, domain, domain, html.EscapeString(ownerEmail), html.EscapeString(apkURL), html.EscapeString(apkURL), storeKeyHint)
 	} else {
 		pickupAllURL := fmt.Sprintf("https://track.%s/jemput/?tenant=%d", domain, tenantID)
 		pickupMainURL := fmt.Sprintf("https://track.%s/jemput/?tenant=%d&outlet=%d", domain, tenantID, mainOutletID)
@@ -134,6 +142,7 @@ func (s *Server) sendSubscriptionEmail(ctx context.Context, orderID, tenantID in
 				<li>Nominal: <b>Rp %d</b></li>
 				<li>Aktif sampai: <b>%s</b></li>
 				<li>Tenant ID: <b>%d</b> | Outlet ID (Cabang Utama): <b>%d</b></li>
+				%s
 				<li>Dashboard Owner: <a href="https://cabang.%s/login.html">https://cabang.%s/login.html</a> (login memakai email <b>%s</b> &amp; password yang Anda buat saat mendaftar)</li>
 				<li>Link Download APK: <a href="%s">%s</a></li>
 			</ul>
@@ -142,8 +151,8 @@ func (s *Server) sendSubscriptionEmail(ctx context.Context, orderID, tenantID in
 				<li>Form Jemput Usaha (Semua Cabang Anda): <a href="%s">%s</a></li>
 				<li>Form Jemput Cabang Utama (Bio IG / WA Cabang): <a href="%s">%s</a></li>
 			</ul>
-			<p>Ambil <b>Store Key</b> Cabang Utama Anda di Dashboard Owner &rarr; Kelola Cabang. Saat pertama kali membuka aplikasi HP, masukkan <b>Store Key</b> tersebut pada layar onboarding lalu <b>buat sendiri Username &amp; Password Owner</b> untuk HP itu (tanpa password default). Semua fitur <b>Pro</b> otomatis terbuka di cabang utama maupun cabang tambahan.</p>
-		`, html.EscapeString(ownerName), html.EscapeString(planCode), html.EscapeString(tenantName), html.EscapeString(invoiceNo), amount, expText, tenantID, mainOutletID, domain, domain, html.EscapeString(ownerEmail), html.EscapeString(apkURL), html.EscapeString(apkURL), pickupAllURL, pickupAllURL, pickupMainURL, pickupMainURL)
+			<p>%s Saat pertama kali membuka aplikasi HP, masukkan <b>Store Key</b> tersebut pada layar onboarding lalu <b>buat sendiri Username &amp; Password Owner</b> untuk HP itu (tanpa password default). Semua fitur <b>Pro</b> otomatis terbuka di cabang utama maupun cabang tambahan.</p>
+		`, html.EscapeString(ownerName), html.EscapeString(planCode), html.EscapeString(tenantName), html.EscapeString(invoiceNo), amount, expText, tenantID, mainOutletID, storeKeyLi, domain, domain, html.EscapeString(ownerEmail), html.EscapeString(apkURL), html.EscapeString(apkURL), pickupAllURL, pickupAllURL, pickupMainURL, pickupMainURL, storeKeyHint)
 	}
 	if err := s.SendBrevoEmail(ctx, ownerEmail, ownerName, subject, htmlBody); err != nil {
 		return err

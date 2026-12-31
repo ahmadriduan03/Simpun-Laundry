@@ -385,10 +385,10 @@ func (s *Server) HandleAdminCreateTenant(w http.ResponseWriter, r *http.Request)
 	}
 
 	err = tx.QueryRow(ctx, `
-		INSERT INTO outlets (tenant_id, code, name, phone, store_key_hash, must_change_password)
-		VALUES ($1,'MAIN','Cabang Utama',$2,$3,TRUE)
+		INSERT INTO outlets (tenant_id, code, name, phone, store_key_hash, store_key_plain, must_change_password)
+		VALUES ($1,'MAIN','Cabang Utama',$2,$3,$4,TRUE)
 		RETURNING id
-	`, tenantID, phone, auth.SHA256Hex(storeKey)).Scan(&outletID)
+	`, tenantID, phone, auth.SHA256Hex(storeKey), storeKey).Scan(&outletID)
 	if err != nil {
 		WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal membuat cabang utama"})
 		return

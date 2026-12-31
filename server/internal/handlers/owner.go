@@ -91,10 +91,10 @@ func (s *Server) HandleOwnerRegister(w http.ResponseWriter, r *http.Request) {
 	}
 
 	err = tx.QueryRow(ctx, `
-		INSERT INTO outlets (tenant_id, code, name, phone, store_key_hash, must_change_password)
-		VALUES ($1,'MAIN','Cabang Utama',$2,$3,TRUE)
+		INSERT INTO outlets (tenant_id, code, name, phone, store_key_hash, store_key_plain, must_change_password)
+		VALUES ($1,'MAIN','Cabang Utama',$2,$3,$4,TRUE)
 		RETURNING id
-	`, tenantID, req.Phone, auth.SHA256Hex(storeKey)).Scan(&outletID)
+	`, tenantID, req.Phone, auth.SHA256Hex(storeKey), storeKey).Scan(&outletID)
 	if err != nil {
 		WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal membuat cabang utama"})
 		return
@@ -651,13 +651,13 @@ func (s *Server) HandleOwnerOutlets(w http.ResponseWriter, r *http.Request) {
 		if claims.Role == "branch_manager" {
 			query = `SELECT id, code, name, COALESCE(address,''), COALESCE(phone,''), is_active, last_sync_at,
 			                COALESCE(shipping_mode,'free'), shipping_flat_fee, shipping_per_km, shipping_min_fee,
-			                shipping_max_km, COALESCE(lat, 0), COALESCE(lng, 0)
+			                shipping_max_km, COALESCE(lat, 0), COALESCE(lng, 0), ''
 			         FROM outlets WHERE tenant_id = $1 AND id = ANY($2) ORDER BY id ASC`
 			args = []any{claims.TenantID, allowed}
 		} else {
 			query = `SELECT id, code, name, COALESCE(address,''), COALESCE(phone,''), is_active, last_sync_at,
 			                COALESCE(shipping_mode,'free'), shipping_flat_fee, shipping_per_km, shipping_min_fee,
-			                shipping_max_km, COALESCE(lat, 0), COALESCE(lng, 0)
+			                shipping_max_km, COALESCE(lat, 0), COALESCE(lng, 0), COALESCE(store_key_plain,'')
 			         FROM outlets WHERE tenant_id = $1 ORDER BY id ASC`
 			args = []any{claims.TenantID}
 		}
@@ -670,20 +670,24 @@ func (s *Server) HandleOwnerOutlets(w http.ResponseWriter, r *http.Request) {
 		outlets := make([]map[string]any, 0)
 		for rows.Next() {
 			var id int64
-			var code, name, addr, phone, shipMode string
+			var code, name, addr, phone, shipMode, storeKeyPlain string
 			var flatFee, perKm, minFee int
 			var maxKm, lat, lng float64
 			var active bool
 			var lastSync *time.Time
 			if rows.Scan(&id, &code, &name, &addr, &phone, &active, &lastSync,
-				&shipMode, &flatFee, &perKm, &minFee, &maxKm, &lat, &lng) == nil {
-				outlets = append(outlets, map[string]any{
+				&shipMode, &flatFee, &perKm, &minFee, &maxKm, &lat, &lng, &storeKeyPlain) == nil {
+				item := map[string]any{
 					"id": id, "code": code, "name": name, "address": addr,
 					"phone": phone, "is_active": active, "last_sync_at": lastSync,
 					"shipping_mode": shipMode, "shipping_flat_fee": flatFee,
 					"shipping_per_km": perKm, "shipping_min_fee": minFee,
 					"shipping_max_km": maxKm, "lat": lat, "lng": lng,
-				})
+				}
+				if claims.Role != "branch_manager" {
+					item["store_key"] = storeKeyPlain
+				}
+				outlets = append(outlets, item)
 			}
 		}
 		WriteJSON(w, http.StatusOK, map[string]any{"outlets": outlets})
@@ -729,9 +733,9 @@ func (s *Server) HandleOwnerOutlets(w http.ResponseWriter, r *http.Request) {
 		}
 		var id int64
 		if err := s.DB.QueryRow(ctx, `
-			INSERT INTO outlets (tenant_id, code, name, address, phone, store_key_hash)
-			VALUES ($1,$2,$3,$4,$5,$6) RETURNING id
-		`, claims.TenantID, req.Code, req.Name, req.Address, req.Phone, auth.SHA256Hex(storeKey)).Scan(&id); err != nil {
+			INSERT INTO outlets (tenant_id, code, name, address, phone, store_key_hash, store_key_plain)
+			VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id
+		`, claims.TenantID, req.Code, req.Name, req.Address, req.Phone, auth.SHA256Hex(storeKey), storeKey).Scan(&id); err != nil {
 			WriteJSON(w, http.StatusConflict, map[string]string{"error": "kode cabang sudah dipakai"})
 			return
 		}
@@ -764,9 +768,9 @@ func (s *Server) HandleOwnerOutletRotateKey(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	tag, err := s.DB.Exec(r.Context(), `
-		UPDATE outlets SET store_key_hash = $1, updated_at = NOW()
-		WHERE id = $2 AND tenant_id = $3
-	`, auth.SHA256Hex(newKey), outletID, claims.TenantID)
+		UPDATE outlets SET store_key_hash = $1, store_key_plain = $2, updated_at = NOW()
+		WHERE id = $3 AND tenant_id = $4
+	`, auth.SHA256Hex(newKey), newKey, outletID, claims.TenantID)
 	if err != nil || tag.RowsAffected() == 0 {
 		WriteJSON(w, http.StatusNotFound, map[string]string{"error": "cabang tidak ditemukan"})
 		return

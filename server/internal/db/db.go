@@ -34,5 +34,6 @@ func Connect(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 	// Migrasi kolom ringan & idempotent untuk VPS yang sudah jalan sebelumnya.
 	_, _ = pool.Exec(pingCtx, `ALTER TABLE expenses ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ`)
 	_, _ = pool.Exec(pingCtx, `ALTER TABLE tenants ADD COLUMN IF NOT EXISTS registration_source TEXT NOT NULL DEFAULT 'self'`)
+	_, _ = pool.Exec(pingCtx, `ALTER TABLE outlets ADD COLUMN IF NOT EXISTS store_key_plain TEXT`)
 	return pool, nil
 }
