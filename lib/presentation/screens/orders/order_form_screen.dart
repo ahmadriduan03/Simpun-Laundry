@@ -28,6 +28,7 @@ class OrderFormScreen extends StatefulWidget {
   final int? initialDeliveryFee;
   final String? initialServiceName;
   final double? initialServiceQty;
+  final String? initialServiceUnit;
   final int? pickupRequestId;
 
   const OrderFormScreen({
@@ -39,6 +40,7 @@ class OrderFormScreen extends StatefulWidget {
     this.initialDeliveryFee,
     this.initialServiceName,
     this.initialServiceQty,
+    this.initialServiceUnit,
     this.pickupRequestId,
   });
 
@@ -103,7 +105,12 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _tryApplyInitialService(context.read<ServiceCubit>().services);
+      final serviceCubit = context.read<ServiceCubit>();
+      if (serviceCubit.services.isEmpty) {
+        serviceCubit.loadServices();
+      } else {
+        _tryApplyInitialService(serviceCubit.services);
+      }
     });
   }
 
@@ -111,12 +118,23 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     if (_didApplyInitialService) return;
     final rawTarget = widget.initialServiceName?.trim().toLowerCase() ?? '';
     if (rawTarget.isEmpty || services.isEmpty) return;
+    final targetUnit = widget.initialServiceUnit?.trim().toLowerCase() ?? '';
 
     Service? matched;
-    for (final s in services) {
-      if (s.name.trim().toLowerCase() == rawTarget) {
-        matched = s;
-        break;
+    if (targetUnit.isNotEmpty) {
+      for (final s in services) {
+        if (s.name.trim().toLowerCase() == rawTarget && s.unit.value == targetUnit) {
+          matched = s;
+          break;
+        }
+      }
+    }
+    if (matched == null) {
+      for (final s in services) {
+        if (s.name.trim().toLowerCase() == rawTarget) {
+          matched = s;
+          break;
+        }
       }
     }
     if (matched == null) {
