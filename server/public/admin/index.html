@@ -447,7 +447,7 @@
         { label: 'Nov 2026', amount: 890000 },
         { label: 'Des 2026', amount: 979000 }
       ],
-      gateway: { provider: 'doit', mode: 'sandbox', baseUrl: 'https://pay.doit.id', apiKey: 'pb_test_••••••••', webhookSecret: 'whsec_••••••••', bankInfo: 'BCA 1234567890 a.n. Simpun' },
+      gateway: { provider: 'doit', mode: 'sandbox', baseUrl: 'https://pay.doit.id', apiKey: 'pb_test_••••••••', webhookSecret: 'whsec_••••••••', bankInfo: 'BCA 1234567890 a.n. Simpun', adminWa: '6285248481527' },
       email: {
         baseUrl: 'https://api.brevo.com/v3',
         apiKey: 'xkeysib-••••••••••••',
@@ -757,7 +757,8 @@
             <div class="field"><label>Base URL doit.id</label><input id="gwBaseUrl" value="${escHtml(g.baseUrl)}" /></div>
             <div class="field"><label>API Key (pb_test_ / pb_live_)</label><input id="gwApiKey" type="password" value="${escHtml(g.apiKey)}" /></div>
             <div class="field"><label>Webhook Signing Secret (PayBridge-Signature)</label><input id="gwWebhookSecret" type="password" value="${escHtml(g.webhookSecret)}" /></div>
-            <div class="field"><label>Info Rekening Transfer Manual</label><input id="gwBank" value="${escHtml(g.bankInfo)}" /></div>
+            <div class="field"><label>Info Rekening Transfer Manual</label><input id="gwBank" value="${escHtml(g.bankInfo)}" placeholder="Misal: BCA 1234567890 a.n. Simpun" /></div>
+            <div class="field"><label>No. WhatsApp Konfirmasi Admin</label><input id="gwAdminWa" value="${escHtml(g.adminWa || '6285248481527')}" placeholder="6285248481527" /></div>
           </div>
           <p style="font-size:12px;color:var(--muted);margin-bottom:12px;">
             Endpoint: <code>POST /v1/payments</code> (header <code>Authorization: Bearer</code> &amp; <code>Idempotency-Key</code>). Webhook memverifikasi header <code>PayBridge-Signature</code> (HMAC-SHA256) untuk event <code>payment.paid</code> &amp; <code>payment.expired</code>.
@@ -937,7 +938,11 @@ Tim Simpun</textarea>
           yearly: p.yearly_price, maxOutlets: p.max_outlets, isActive: p.is_active
         }));
       }
-      if (gwRes && gwRes.doit_base_url) STATE.gateway.baseUrl = gwRes.doit_base_url;
+      if (gwRes) {
+        if (gwRes.doit_base_url) STATE.gateway.baseUrl = gwRes.doit_base_url;
+        if (typeof gwRes.manual_bank_info === 'string') STATE.gateway.bankInfo = gwRes.manual_bank_info;
+        if (gwRes.admin_whatsapp) STATE.gateway.adminWa = gwRes.admin_whatsapp;
+      }
       if (emailRes) {
         if (emailRes.brevo_base_url) STATE.email.baseUrl = emailRes.brevo_base_url;
         if (emailRes.brevo_sender_email) STATE.email.senderEmail = emailRes.brevo_sender_email;
@@ -1225,7 +1230,9 @@ Tim Simpun</textarea>
 
     async function saveGateway() {
       const baseUrl = document.getElementById('gwBaseUrl').value.trim();
-      const payload = { doit_base_url: baseUrl };
+      const bankInfo = document.getElementById('gwBank').value.trim();
+      const adminWa = (document.getElementById('gwAdminWa') ? document.getElementById('gwAdminWa').value.trim() : '');
+      const payload = { doit_base_url: baseUrl, manual_bank_info: bankInfo, admin_whatsapp: adminWa };
       const apiKeyEl = document.getElementById('gwApiKey');
       const whEl = document.getElementById('gwWebhookSecret');
       if (apiKeyEl && apiKeyEl.value && !apiKeyEl.value.includes('••')) payload.doit_api_key = apiKeyEl.value.trim();
@@ -1236,15 +1243,16 @@ Tim Simpun</textarea>
           body: JSON.stringify(payload)
         });
         if (!res || !res.ok) {
-          showToast(window.simpunAdminApi.lastError || 'Gagal menyimpan pengaturan doit.id');
+          showToast(window.simpunAdminApi.lastError || 'Gagal menyimpan pengaturan payment gateway');
           return;
         }
       }
       STATE.gateway.provider = document.getElementById('gwProvider').value;
       STATE.gateway.mode = document.getElementById('gwMode').value;
       STATE.gateway.baseUrl = baseUrl;
-      STATE.gateway.bankInfo = document.getElementById('gwBank').value;
-      showToast('Pengaturan doit.id disimpan');
+      STATE.gateway.bankInfo = bankInfo;
+      STATE.gateway.adminWa = adminWa || STATE.gateway.adminWa;
+      showToast('Pengaturan Payment Gateway & Rekening Manual disimpan');
     }
 
     async function saveAppVersion() {

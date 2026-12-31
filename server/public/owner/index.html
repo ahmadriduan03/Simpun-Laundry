@@ -570,6 +570,14 @@
     </div>
   </div>
 
+  <!-- Modal Pilihan Pembayaran Upgrade / Perpanjang -->
+  <div class="modal-backdrop" id="payModalBackdrop">
+    <div class="modal" style="max-width:460px;">
+      <h3 id="payModalTitle">Pilih Metode Pembayaran</h3>
+      <div id="payModalBody"></div>
+    </div>
+  </div>
+
   <script>
     if (location.protocol !== 'file:' && !localStorage.getItem('simpun_owner_token') && !sessionStorage.getItem('simpun_owner_demo')) {
       window.location.replace('login.html');
@@ -725,6 +733,10 @@
         ? window.SIMPUN_OWNER_LIVE.outlets.outlets
         : null;
 
+      const pendingManual = (!isBypass && Array.isArray(sub.invoices))
+        ? sub.invoices.find((inv) => inv.status === 'pending' && inv.method === 'manual')
+        : null;
+
       return `
         <div class="card" style="margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border-color:${isExpired ? '#FECACA' : (isPro ? '#BFDBFE' : '#E5E7EB')};background:${isExpired ? '#FEF2F2' : (isPro ? '#EFF5FF' : '#FFFFFF')};">
           <div style="min-width:220px;">
@@ -738,13 +750,15 @@
               ${isBypass
                 ? '<br/>Akun Anda terdaftar melalui Admin Simpun. Untuk perpanjangan atau perubahan paket, silakan hubungi Admin.'
                 : (isPro ? '<br/>Perpanjang sebelum habis — sisa hari otomatis ditambahkan.' : '<br/>Upgrade ke Pro untuk mengaktifkan multi-cabang, tracking publik, form jemput &amp; cloud restore.')}
+              ${pendingManual ? `<br/><span style="color:#B45309;font-weight:600;">Tagihan manual menunggu konfirmasi: ${escHtml(pendingManual.invoice_no)} (${rupiah(pendingManual.amount)})</span>` : ''}
             </div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             ${isBypass
-              ? `<a class="btn btn-primary btn-sm" href="https://wa.me/6285248481527?text=${encodeURIComponent('Halo Admin Simpun, saya ingin memperpanjang layanan akun laundry saya.')}" target="_blank" rel="noopener">Hubungi Admin (WA)</a>`
-              : `<button class="btn btn-sm" type="button" onclick="startOwnerRenewal('monthly')">${isPro ? `Perpanjang 1 Bulan (${rupiah(proMonthly)})` : `Upgrade Pro Bulanan (${rupiah(proMonthly)})`}</button>
-                 <button class="btn btn-primary btn-sm" type="button" onclick="startOwnerRenewal('yearly')">${isPro ? `Perpanjang 1 Tahun (${rupiah(proYearly)}${proSaveLabel ? ' • ' + proSaveLabel : ''})` : `Upgrade Pro Tahunan (${rupiah(proYearly)}${proSaveLabel ? ' • ' + proSaveLabel : ''})`}</button>`}
+              ? `<a class="btn btn-primary btn-sm" href="https://wa.me/${encodeURIComponent(getOwnerAdminWa())}?text=${encodeURIComponent(buildManualConfirmWaText(null))}" target="_blank" rel="noopener">Hubungi Admin (WA)</a>`
+              : `${pendingManual ? `<a class="btn btn-sm" style="background:#16A34A;color:#fff;border-color:#16A34A;" href="https://wa.me/${encodeURIComponent(getOwnerAdminWa())}?text=${encodeURIComponent(buildManualConfirmWaText(pendingManual))}" target="_blank" rel="noopener">Konfirmasi WA</a>` : ''}
+                 <button class="btn btn-sm" type="button" onclick="openOwnerPayModal('monthly')">${isPro ? `Perpanjang 1 Bulan (${rupiah(proMonthly)})` : `Upgrade Pro Bulanan (${rupiah(proMonthly)})`}</button>
+                 <button class="btn btn-primary btn-sm" type="button" onclick="openOwnerPayModal('yearly')">${isPro ? `Perpanjang 1 Tahun (${rupiah(proYearly)}${proSaveLabel ? ' • ' + proSaveLabel : ''})` : `Upgrade Pro Tahunan (${rupiah(proYearly)}${proSaveLabel ? ' • ' + proSaveLabel : ''})`}</button>`}
           </div>
         </div>
         <div class="kpi-grid">
@@ -1641,25 +1655,36 @@
 
     // Integrasi API Go Owner (aktif otomatis jika token JWT tersimpan di localStorage)
     window.simpunOwnerApi = {
+      lastError: '',
       token: () => localStorage.getItem('simpun_owner_token') || '',
       async request(path, options = {}) {
         const token = this.token();
         if (!token) return null;
-        const res = await fetch(path, {
-          ...options,
-          headers: {
-            'Authorization': 'Bearer ' + token,
-            'Content-Type': 'application/json',
-            ...(options.headers || {})
+        try {
+          const res = await fetch(path, {
+            ...options,
+            headers: {
+              'Authorization': 'Bearer ' + token,
+              'Content-Type': 'application/json',
+              ...(options.headers || {})
+            }
+          });
+          if (res.status === 401) {
+            localStorage.removeItem('simpun_owner_token');
+            window.location.replace('login.html');
+            return null;
           }
-        });
-        if (res.status === 401) {
-          localStorage.removeItem('simpun_owner_token');
-          window.location.replace('login.html');
+          const data = await res.json().catch(() => null);
+          if (!res.ok) {
+            this.lastError = (data && data.error) ? String(data.error) : `Gagal (HTTP ${res.status})`;
+            return null;
+          }
+          this.lastError = '';
+          return data;
+        } catch (_) {
+          this.lastError = 'Tidak dapat terhubung ke server API.';
           return null;
         }
-        if (!res.ok) return null;
-        return res.json();
       },
       getPeriodFromIso(period) {
         const now = new Date();
@@ -2103,17 +2128,154 @@
       }
     }
 
-    async function startOwnerRenewal(cycle) {
+    function getOwnerAdminWa() {
+      const sub = (window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.sub) || {};
+      const cleaned = String(sub.admin_whatsapp || '6285248481527').replace(/[^0-9]/g, '');
+      return cleaned.startsWith('0') ? '62' + cleaned.slice(1) : (cleaned || '6285248481527');
+    }
+
+    function buildManualConfirmWaText(inv) {
+      const sub = (window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.sub) || {};
+      const jwt = decodeJwtPayload(window.simpunOwnerApi.token()) || {};
+      const bizName = sub.business_name || '-';
+      const ownerName = sub.owner_name || '-';
+      const ownerEmail = sub.owner_email || jwt.email || '-';
+      const ownerPhone = sub.owner_phone || '-';
+      const tenantId = sub.tenant_id || (window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.tenantId) || jwt.tid || '-';
+      if (!inv) {
+        return [
+          'Halo Admin Simpun, saya ingin perpanjang/upgrade layanan.',
+          '',
+          `Nama Usaha: ${bizName}`,
+          `Tenant ID: ${tenantId}`,
+          `Nama Owner: ${ownerName}`,
+          `Email: ${ownerEmail}`,
+          `No. HP/WA: ${ownerPhone}`
+        ].join('\n');
+      }
+      const cycleLabel = inv.billing_cycle === 'yearly' ? 'Pro Tahunan' : 'Pro Bulanan';
+      return [
+        'Halo Admin Simpun, saya sudah melakukan *Transfer Manual* untuk Upgrade/Perpanjang paket.',
+        '',
+        'Detail Akun:',
+        `- Nama Usaha: ${bizName}`,
+        `- Tenant ID: ${tenantId}`,
+        `- Nama Owner: ${ownerName}`,
+        `- Email: ${ownerEmail}`,
+        `- No. HP/WA: ${ownerPhone}`,
+        '',
+        'Detail Tagihan:',
+        `- No. Invoice: ${inv.invoice_no || '-'}`,
+        `- Paket: ${cycleLabel}`,
+        `- Nominal: ${rupiah(inv.amount || 0)}`,
+        '- Metode: Transfer Manual',
+        '',
+        'Mohon diverifikasi. Bukti transfer saya lampirkan di chat ini. Terima kasih!'
+      ].join('\n');
+    }
+
+    function closeOwnerPayModal() {
+      const el = document.getElementById('payModalBackdrop');
+      if (el) el.classList.remove('show');
+    }
+
+    function openOwnerPayModal(cycle) {
       const proPlanLive = (window.SIMPUN_PUBLIC_PLANS || []).find((p) => String(p.code || '').toLowerCase() === 'pro') || { monthly_price: 89000, yearly_price: 979000 };
+      const sub = (window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.sub) || {};
+      const amount = cycle === 'yearly' ? Number(proPlanLive.yearly_price || 0) : Number(proPlanLive.monthly_price || 0);
+      const label = cycle === 'yearly' ? 'Pro Tahunan' : 'Pro Bulanan';
+      const doitEnabled = sub.doit_enabled !== false;
+      const bankInfo = String(sub.manual_bank_info || '').trim();
+      const defaultMethod = doitEnabled ? 'doit' : 'manual';
+
+      const titleEl = document.getElementById('payModalTitle');
+      const bodyEl = document.getElementById('payModalBody');
+      const backdrop = document.getElementById('payModalBackdrop');
+      if (!titleEl || !bodyEl || !backdrop) return;
+
+      titleEl.textContent = `${sub.plan === 'pro' ? 'Perpanjang' : 'Upgrade'} ${label} — ${rupiah(amount)}`;
+      bodyEl.innerHTML = `
+        <p style="margin:0 0 12px;font-size:13px;color:var(--text-secondary);">Pilih metode pembayaran yang paling nyaman untuk Anda:</p>
+        <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px;">
+          <label style="display:flex;gap:10px;align-items:flex-start;padding:12px;border:1.5px solid var(--border);border-radius:10px;cursor:pointer;background:#fff;">
+            <input type="radio" name="ownerPayMethod" value="manual" ${defaultMethod === 'manual' ? 'checked' : ''} style="margin-top:3px;" />
+            <div style="font-size:12.5px;line-height:1.45;">
+              <strong>Transfer Manual (Konfirmasi Admin via WA)</strong>
+              <div style="color:var(--muted);margin-top:2px;">
+                ${bankInfo ? escHtml(bankInfo) : 'Nomor rekening akan ditampilkan / dikirim Admin via WhatsApp.'}
+              </div>
+            </div>
+          </label>
+          <label style="display:flex;gap:10px;align-items:flex-start;padding:12px;border:1.5px solid var(--border);border-radius:10px;cursor:pointer;background:#fff;opacity:${doitEnabled ? '1' : '0.68'};">
+            <input type="radio" name="ownerPayMethod" value="doit" ${defaultMethod === 'doit' ? 'checked' : ''} style="margin-top:3px;" />
+            <div style="font-size:12.5px;line-height:1.45;">
+              <strong>Pembayaran Otomatis (doit.id / QRIS)</strong>
+              ${doitEnabled ? '' : ' <span class="chip chip-pending" style="font-size:10px;">Belum aktif</span>'}
+              <div style="color:var(--muted);margin-top:2px;">Terverifikasi otomatis tanpa perlu kirim bukti transfer.</div>
+            </div>
+          </label>
+        </div>
+        <div id="payModalErr" style="display:none;margin-bottom:10px;padding:9px 11px;border-radius:8px;background:#FEE2E2;color:#B91C1C;font-size:12px;"></div>
+        <div class="modal-actions">
+          <button class="btn" type="button" onclick="closeOwnerPayModal()">Batal</button>
+          <button class="btn btn-primary" type="button" id="payModalSubmitBtn" onclick="submitOwnerRenewal('${cycle}')">Lanjutkan</button>
+        </div>
+      `;
+      backdrop.classList.add('show');
+    }
+
+    async function submitOwnerRenewal(cycle) {
+      const checked = document.querySelector('input[name="ownerPayMethod"]:checked');
+      const method = checked ? checked.value : 'manual';
+      const errEl = document.getElementById('payModalErr');
+      const btn = document.getElementById('payModalSubmitBtn');
+      const showPayErr = (msg) => {
+        if (!errEl) return alert(msg);
+        errEl.textContent = msg;
+        errEl.style.display = 'block';
+      };
+
+      const proPlanLive = (window.SIMPUN_PUBLIC_PLANS || []).find((p) => String(p.code || '').toLowerCase() === 'pro') || { monthly_price: 89000, yearly_price: 979000 };
+      const demoAmt = cycle === 'yearly' ? Number(proPlanLive.yearly_price || 0) : Number(proPlanLive.monthly_price || 0);
+
       if (!window.simpunOwnerApi.token()) {
-        alert('Mode demo: pada akun live daftar mandiri, tombol ini langsung membuka checkout doit.id untuk ' + (cycle === 'yearly' ? `Pro Tahunan (${rupiah(proPlanLive.yearly_price)})` : `Pro Bulanan (${rupiah(proPlanLive.monthly_price)})`) + '.');
+        if (method === 'manual') {
+          showManualTransferResult({
+            invoice_no: 'INV-DEMO-001',
+            billing_cycle: cycle,
+            amount: demoAmt,
+            manual_bank_info: 'BCA 1234567890 a.n. Simpun (mode demo)',
+            admin_whatsapp: getOwnerAdminWa()
+          });
+          return;
+        }
+        alert(`Mode demo: pada akun live daftar mandiri, tombol ini membuka checkout doit.id untuk ${cycle === 'yearly' ? 'Pro Tahunan' : 'Pro Bulanan'} (${rupiah(demoAmt)}).`);
         return;
       }
-      const res = await window.simpunOwnerApi.subscribe(cycle, 'qris', 'doit');
+
+      if (btn) { btn.disabled = true; btn.textContent = 'Memproses...'; }
+      if (errEl) errEl.style.display = 'none';
+
+      const res = await window.simpunOwnerApi.subscribe(cycle, 'qris', method);
+      if (btn) { btn.disabled = false; btn.textContent = 'Lanjutkan'; }
+
       if (!res) {
-        alert('Gagal membuat tagihan perpanjangan. Jika akun Anda didaftarkan melalui Admin, silakan hubungi Admin Simpun.');
+        showPayErr(window.simpunOwnerApi.lastError || 'Gagal membuat tagihan. Silakan coba lagi.');
         return;
       }
+
+      if (method === 'manual') {
+        showManualTransferResult(res);
+        // Segarkan data langganan agar tagihan pending langsung tampil di Dashboard
+        window.simpunOwnerApi.subscription().then((freshSub) => {
+          if (freshSub && window.SIMPUN_OWNER_LIVE) {
+            window.SIMPUN_OWNER_LIVE.sub = freshSub;
+            render();
+          }
+        });
+        return;
+      }
+
       const payObj = (res.payment && typeof res.payment === 'object') ? res.payment : {};
       const nestedPay = (payObj.data && typeof payObj.data === 'object') ? payObj.data : {};
       const payUrl = res.checkout_url || payObj.checkout_url || payObj.payment_url || payObj.url || nestedPay.checkout_url || nestedPay.payment_url || nestedPay.url || '';
@@ -2122,11 +2284,45 @@
           const parsedUrl = new URL(payUrl);
           if (parsedUrl.protocol === 'https:') {
             window.open(parsedUrl.toString(), '_blank', 'noopener');
+            closeOwnerPayModal();
             return;
           }
         } catch (_) { /* fallback ke info invoice */ }
       }
-      alert(`Invoice perpanjangan dibuat: ${res.invoice_no || '-'} (Rp ${Number(res.amount || 0).toLocaleString('id-ID')}). Silakan selesaikan pembayaran.`);
+      alert(`Invoice perpanjangan dibuat: ${res.invoice_no || '-'} (${rupiah(res.amount || 0)}). Silakan selesaikan pembayaran.`);
+      closeOwnerPayModal();
+    }
+
+    function showManualTransferResult(res) {
+      const sub = (window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.sub) || {};
+      const titleEl = document.getElementById('payModalTitle');
+      const bodyEl = document.getElementById('payModalBody');
+      if (!titleEl || !bodyEl) return;
+
+      const bankInfo = String(res.manual_bank_info || sub.manual_bank_info || '').trim();
+      const waNum = String(res.admin_whatsapp || getOwnerAdminWa()).replace(/[^0-9]/g, '').replace(/^0/, '62') || '6285248481527';
+      const waText = buildManualConfirmWaText(res);
+      const waHref = `https://wa.me/${waNum}?text=${encodeURIComponent(waText)}`;
+
+      titleEl.textContent = 'Instruksi Transfer Manual';
+      bodyEl.innerHTML = `
+        <div style="background:var(--surface-subtle,#F8FAFC);border:1px solid var(--border);border-radius:10px;padding:12px;font-size:12.5px;line-height:1.65;margin-bottom:12px;">
+          <div><strong>No. Invoice:</strong> <code>${escHtml(res.invoice_no || '-')}</code></div>
+          <div><strong>Nominal:</strong> <strong style="color:var(--primary);">${rupiah(res.amount || 0)}</strong></div>
+          <div><strong>Rekening Tujuan:</strong><br/>${bankInfo ? escHtml(bankInfo) : 'Hubungi Admin via WhatsApp di bawah untuk mendapatkan nomor rekening.'}</div>
+        </div>
+        <p style="margin:0 0 12px;font-size:12px;color:var(--muted);line-height:1.5;">
+          Setelah transfer, klik tombol <strong>Konfirmasi via WhatsApp</strong> di bawah. Detail akun &amp; invoice Anda otomatis terisi — tinggal lampirkan bukti transfer.
+        </p>
+        <div class="modal-actions" style="justify-content:space-between;flex-wrap:wrap;">
+          <button class="btn" type="button" onclick="closeOwnerPayModal()">Tutup</button>
+          <a class="btn" style="background:#16A34A;color:#fff;border-color:#16A34A;text-decoration:none;" href="${waHref}" target="_blank" rel="noopener">Konfirmasi via WhatsApp</a>
+        </div>
+      `;
+    }
+
+    async function startOwnerRenewal(cycle) {
+      openOwnerPayModal(cycle);
     }
 
     async function saveOwnerCashier() {

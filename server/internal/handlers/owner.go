@@ -352,7 +352,10 @@ func (s *Server) HandleOwnerSubscribe(w http.ResponseWriter, r *http.Request) {
 		"method":        req.Method,
 		"status":        "pending",
 	}
-	if req.Method == "doit" {
+	if req.Method == "manual" {
+		resp["manual_bank_info"] = s.GetSetting(r.Context(), "manual_bank_info", "")
+		resp["admin_whatsapp"] = s.GetSetting(r.Context(), "admin_whatsapp", "6285248481527")
+	} else if req.Method == "doit" {
 		pay, err := s.CreateDoitPayment(r.Context(), invoiceNo, amount, req.Rail)
 		if err != nil {
 			_, _ = s.DB.Exec(r.Context(), `DELETE FROM subscription_orders WHERE id = $1 AND status = 'pending'`, orderID)
@@ -392,12 +395,14 @@ func (s *Server) HandleOwnerSubscription(w http.ResponseWriter, r *http.Request)
 	if claims == nil {
 		return
 	}
-	var bizName, ownerName, plan, status, regSource string
+	var bizName, ownerName, ownerEmail, ownerPhone, plan, status, regSource string
 	var maxOutlets int
 	var expiresAt *time.Time
 	err := s.DB.QueryRow(r.Context(), `
-		SELECT COALESCE(name,''), COALESCE(owner_name,''), plan, max_outlets, subscription_status, COALESCE(registration_source, 'self'), expires_at FROM tenants WHERE id = $1
-	`, claims.TenantID).Scan(&bizName, &ownerName, &plan, &maxOutlets, &status, &regSource, &expiresAt)
+		SELECT COALESCE(name,''), COALESCE(owner_name,''), COALESCE(owner_email,''), COALESCE(owner_phone,''),
+		       plan, max_outlets, subscription_status, COALESCE(registration_source, 'self'), expires_at
+		FROM tenants WHERE id = $1
+	`, claims.TenantID).Scan(&bizName, &ownerName, &ownerEmail, &ownerPhone, &plan, &maxOutlets, &status, &regSource, &expiresAt)
 	if err != nil {
 		WriteJSON(w, http.StatusNotFound, map[string]string{"error": "tenant tidak ditemukan"})
 		return
@@ -430,9 +435,20 @@ func (s *Server) HandleOwnerSubscription(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{
-		"business_name": bizName, "owner_name": ownerName,
-		"plan": plan, "max_outlets": maxOutlets, "subscription_status": status,
-		"registration_source": regSource, "expires_at": expiresAt, "invoices": history,
+		"tenant_id":           claims.TenantID,
+		"business_name":       bizName,
+		"owner_name":          ownerName,
+		"owner_email":         ownerEmail,
+		"owner_phone":         ownerPhone,
+		"plan":                plan,
+		"max_outlets":         maxOutlets,
+		"subscription_status": status,
+		"registration_source": regSource,
+		"expires_at":          expiresAt,
+		"manual_bank_info":    s.GetSetting(r.Context(), "manual_bank_info", ""),
+		"admin_whatsapp":      s.GetSetting(r.Context(), "admin_whatsapp", "6285248481527"),
+		"doit_enabled":        s.GetSetting(r.Context(), "doit_api_key", s.Cfg.DoitAPIKey) != "",
+		"invoices":            history,
 	})
 }
 

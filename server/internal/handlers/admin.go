@@ -535,6 +535,8 @@ func (s *Server) HandleAdminSettingsGateway(w http.ResponseWriter, r *http.Reque
 			"doit_base_url":      s.GetSetting(r.Context(), "doit_base_url", s.Cfg.DoitBaseURL),
 			"has_api_key":        s.GetSetting(r.Context(), "doit_api_key", s.Cfg.DoitAPIKey) != "",
 			"has_webhook_secret": s.GetSetting(r.Context(), "doit_webhook_secret", s.Cfg.DoitWebhookSecret) != "",
+			"manual_bank_info":   s.GetSetting(r.Context(), "manual_bank_info", ""),
+			"admin_whatsapp":     s.GetSetting(r.Context(), "admin_whatsapp", "6285248481527"),
 		})
 	case http.MethodPut:
 		var req map[string]string
@@ -552,6 +554,30 @@ func (s *Server) HandleAdminSettingsGateway(w http.ResponseWriter, r *http.Reque
 					INSERT INTO platform_settings (key, value, updated_at) VALUES ($1,$2,NOW())
 					ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
 				`, k, v)
+			}
+		}
+		if rawBank, ok := req["manual_bank_info"]; ok {
+			_, _ = s.DB.Exec(r.Context(), `
+				INSERT INTO platform_settings (key, value, updated_at) VALUES ('manual_bank_info',$1,NOW())
+				ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+			`, strings.TrimSpace(rawBank))
+		}
+		if rawWA, ok := req["admin_whatsapp"]; ok {
+			var digits strings.Builder
+			for _, r := range rawWA {
+				if r >= '0' && r <= '9' {
+					digits.WriteRune(r)
+				}
+			}
+			wa := digits.String()
+			if strings.HasPrefix(wa, "0") {
+				wa = "62" + wa[1:]
+			}
+			if wa != "" {
+				_, _ = s.DB.Exec(r.Context(), `
+					INSERT INTO platform_settings (key, value, updated_at) VALUES ('admin_whatsapp',$1,NOW())
+					ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+				`, wa)
 			}
 		}
 		WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
