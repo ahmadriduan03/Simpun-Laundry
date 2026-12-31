@@ -522,6 +522,12 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
           Promo &amp; Branding
         </button>
+
+        <div class="nav-group">Akun</div>
+        <button class="nav-btn" data-page="profile">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          Profil &amp; Password
+        </button>
       </nav>
 
       <div class="sidebar-footer">
@@ -651,7 +657,8 @@
       shipping: 'Ongkir Antar-Jemput',
       branding: 'Promo & Branding',
       services: 'Layanan & Harga',
-      cashiers: 'Kelola Kasir (Lintas Cabang)'
+      cashiers: 'Kelola Kasir (Lintas Cabang)',
+      profile: 'Profil & Password'
     };
 
     const state = { page: 'summary', outlet: 'all', period: 'month', search: '', lastOutletKeyMsg: '', shipOutletId: 0, invoiceCheckMsg: '', invoiceCheckType: 'info', checkingInvoiceNo: '', revealedStoreKeys: {} };
@@ -1742,6 +1749,51 @@
       `;
     }
 
+    function renderProfile() {
+      const live = isLiveOwner();
+      const prof = (window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.profile) || {};
+      const sub = (window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.sub) || {};
+      const jwt = decodeJwtPayload(window.simpunOwnerApi.token()) || {};
+      const role = prof.role || jwt.role || 'owner';
+      const isOwnerRole = role === 'owner';
+      const nameVal = prof.name || sub.owner_name || (live ? '' : 'H. Hairi Hasbi');
+      const emailVal = prof.email || sub.owner_email || jwt.email || (live ? '' : 'owner@simpun.biz.id');
+      const bizVal = prof.business_name || sub.business_name || (live ? '' : 'Simpun Laundry');
+      const phoneVal = prof.owner_phone || sub.owner_phone || (live ? '' : '085248481527');
+
+      return `
+        <div class="grid-2" style="align-items:start;">
+          <div class="card">
+            <div class="card-title">
+              <span>Profil Pemilik &amp; Usaha</span>
+              <span class="chip chip-process">${escHtml(role === 'branch_manager' ? 'Manager Cabang' : 'Owner')}</span>
+            </div>
+            <div class="form-grid" style="margin-bottom:14px;">
+              <div class="field"><label for="profName">Nama Lengkap</label><input id="profName" value="${escHtml(nameVal)}" placeholder="Nama owner" /></div>
+              <div class="field"><label for="profEmail">Email Login</label><input id="profEmail" type="email" value="${escHtml(emailVal)}" placeholder="email@usaha.com" /></div>
+              ${isOwnerRole ? `
+                <div class="field"><label for="profBiz">Nama Usaha</label><input id="profBiz" value="${escHtml(bizVal)}" placeholder="Nama Laundry" /></div>
+                <div class="field"><label for="profPhone">No. HP / WhatsApp</label><input id="profPhone" value="${escHtml(phoneVal)}" placeholder="0812xxxxxxxx" /></div>
+              ` : ''}
+            </div>
+            <button class="btn btn-primary btn-sm" type="button" id="profSaveBtn" onclick="saveOwnerProfile()">Simpan Profil</button>
+            <div id="profStatus" style="margin-top:10px;font-size:12px;color:var(--muted);">Perubahan email login langsung memperbarui sesi Anda tanpa perlu login ulang.</div>
+          </div>
+
+          <div class="card">
+            <div class="card-title"><span>Ganti Password</span></div>
+            <div style="display:flex;flex-direction:column;gap:12px;margin-bottom:14px;">
+              <div class="field"><label for="pwCurrent">Password Saat Ini</label><input id="pwCurrent" type="password" autocomplete="current-password" placeholder="Masukkan password lama" /></div>
+              <div class="field"><label for="pwNew">Password Baru (min. 6 karakter)</label><input id="pwNew" type="password" autocomplete="new-password" placeholder="Minimal 6 karakter" /></div>
+              <div class="field"><label for="pwConfirm">Ulangi Password Baru</label><input id="pwConfirm" type="password" autocomplete="new-password" placeholder="Ketik ulang password baru" /></div>
+            </div>
+            <button class="btn btn-primary btn-sm" type="button" id="pwSaveBtn" onclick="changeOwnerPassword()">Ubah Password</button>
+            <div id="pwStatus" style="margin-top:10px;font-size:12px;color:var(--muted);">Password baru akan dipakai saat login berikutnya di Dashboard Owner.</div>
+          </div>
+        </div>
+      `;
+    }
+
     function render() {
       document.getElementById('pageTitle').textContent = TITLES[state.page];
       const map = {
@@ -1756,7 +1808,8 @@
         shipping: renderShipping,
         branding: renderBranding,
         services: renderServices,
-        cashiers: renderCashiers
+        cashiers: renderCashiers,
+        profile: renderProfile
       };
       document.getElementById('pageContent').innerHTML = map[state.page]();
 
@@ -1917,6 +1970,17 @@
         window.simpunOwnerApi.request('/api/v1/owner/subscription/check', {
           method: 'POST',
           body: JSON.stringify({ invoice_no: invoiceNo })
+        }),
+      profile: () => window.simpunOwnerApi.request('/api/v1/owner/profile'),
+      saveProfile: (payload) =>
+        window.simpunOwnerApi.request('/api/v1/owner/profile', {
+          method: 'PUT',
+          body: JSON.stringify(payload)
+        }),
+      changePassword: (payload) =>
+        window.simpunOwnerApi.request('/api/v1/owner/change-password', {
+          method: 'POST',
+          body: JSON.stringify(payload)
         }),
       createOutlet: (code, name, address, phone) =>
         window.simpunOwnerApi.request('/api/v1/owner/outlets', {
@@ -2719,6 +2783,98 @@
       }
     }
 
+    async function saveOwnerProfile() {
+      const st = document.getElementById('profStatus');
+      const btn = document.getElementById('profSaveBtn');
+      const name = (document.getElementById('profName')?.value || '').trim();
+      const email = (document.getElementById('profEmail')?.value || '').trim().toLowerCase();
+      const bizEl = document.getElementById('profBiz');
+      const phoneEl = document.getElementById('profPhone');
+      const payload = {
+        name,
+        email,
+        business_name: bizEl ? bizEl.value.trim() : '',
+        owner_phone: phoneEl ? phoneEl.value.trim() : ''
+      };
+      if (!name || !email || !email.includes('@')) {
+        st.style.color = '#B91C1C';
+        st.textContent = 'Nama lengkap dan email yang valid wajib diisi.';
+        return;
+      }
+      if (!window.simpunOwnerApi.token()) {
+        st.style.color = '#15803D';
+        st.textContent = 'Mode demo: profil siap disimpan saat login live.';
+        return;
+      }
+      if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
+      const res = await window.simpunOwnerApi.saveProfile(payload);
+      if (btn) { btn.disabled = false; btn.textContent = 'Simpan Profil'; }
+      if (!res || !res.ok) {
+        st.style.color = '#B91C1C';
+        st.textContent = window.simpunOwnerApi.lastError || 'Gagal menyimpan profil.';
+        return;
+      }
+      if (res.token) localStorage.setItem('simpun_owner_token', res.token);
+      if (window.SIMPUN_OWNER_LIVE) {
+        window.SIMPUN_OWNER_LIVE.profile = res;
+        if (window.SIMPUN_OWNER_LIVE.sub) {
+          window.SIMPUN_OWNER_LIVE.sub.owner_name = res.name;
+          window.SIMPUN_OWNER_LIVE.sub.owner_email = res.email;
+          if (res.business_name) window.SIMPUN_OWNER_LIVE.sub.business_name = res.business_name;
+          window.SIMPUN_OWNER_LIVE.sub.owner_phone = res.owner_phone || '';
+        }
+      }
+      updateLiveSidebarChrome();
+      st.style.color = '#15803D';
+      st.textContent = 'Profil berhasil diperbarui!';
+    }
+
+    async function changeOwnerPassword() {
+      const st = document.getElementById('pwStatus');
+      const btn = document.getElementById('pwSaveBtn');
+      const current_password = document.getElementById('pwCurrent')?.value || '';
+      const new_password = document.getElementById('pwNew')?.value || '';
+      const confirm_password = document.getElementById('pwConfirm')?.value || '';
+      if (!current_password) {
+        st.style.color = '#B91C1C';
+        st.textContent = 'Password saat ini wajib diisi.';
+        return;
+      }
+      if (new_password.length < 6 || new_password.length > 128) {
+        st.style.color = '#B91C1C';
+        st.textContent = 'Password baru harus 6-128 karakter.';
+        return;
+      }
+      if (new_password !== confirm_password) {
+        st.style.color = '#B91C1C';
+        st.textContent = 'Konfirmasi password baru tidak cocok.';
+        return;
+      }
+      if (new_password === current_password) {
+        st.style.color = '#B91C1C';
+        st.textContent = 'Password baru tidak boleh sama dengan password saat ini.';
+        return;
+      }
+      if (!window.simpunOwnerApi.token()) {
+        st.style.color = '#15803D';
+        st.textContent = 'Mode demo: password siap diubah saat login live.';
+        return;
+      }
+      if (btn) { btn.disabled = true; btn.textContent = 'Memproses...'; }
+      const res = await window.simpunOwnerApi.changePassword({ current_password, new_password, confirm_password });
+      if (btn) { btn.disabled = false; btn.textContent = 'Ubah Password'; }
+      if (!res || !res.ok) {
+        st.style.color = '#B91C1C';
+        st.textContent = window.simpunOwnerApi.lastError || 'Gagal mengubah password.';
+        return;
+      }
+      document.getElementById('pwCurrent').value = '';
+      document.getElementById('pwNew').value = '';
+      document.getElementById('pwConfirm').value = '';
+      st.style.color = '#15803D';
+      st.textContent = res.message || 'Password berhasil diubah!';
+    }
+
     function updateLiveSidebarChrome() {
       const live = window.SIMPUN_OWNER_LIVE;
       if (!live) return;
@@ -2742,14 +2898,19 @@
         invBadge.style.display = pendingInvCount > 0 ? '' : 'none';
       }
       const ownerNameEl = document.querySelector('.sidebar-footer .owner-name');
-      if (ownerNameEl && live.sub && (live.sub.owner_name || live.sub.business_name)) {
-        ownerNameEl.textContent = live.sub.owner_name || live.sub.business_name;
+      const ownerRoleEl = document.querySelector('.sidebar-footer .owner-role');
+      if (ownerNameEl) {
+        const displayName = (live.profile && live.profile.name) || (live.sub && (live.sub.owner_name || live.sub.business_name));
+        if (displayName) ownerNameEl.textContent = displayName;
+      }
+      if (ownerRoleEl && live.profile && live.profile.email) {
+        ownerRoleEl.textContent = live.profile.email;
       }
     }
 
     async function loadLiveOwnerData() {
       if (!window.simpunOwnerApi.token()) return;
-      const [summary, orders, finance, customers, inventory, outlets, audit, services, vouchers, cashiers, branding, sub] = await Promise.all([
+      const [summary, orders, finance, customers, inventory, outlets, audit, services, vouchers, cashiers, branding, sub, profile] = await Promise.all([
         window.simpunOwnerApi.summary(),
         window.simpunOwnerApi.orders(),
         window.simpunOwnerApi.finance(),
@@ -2761,7 +2922,8 @@
         window.simpunOwnerApi.vouchers(),
         window.simpunOwnerApi.cashiers(),
         window.simpunOwnerApi.branding(),
-        window.simpunOwnerApi.subscription()
+        window.simpunOwnerApi.subscription(),
+        window.simpunOwnerApi.profile()
       ]);
       const payload = decodeJwtPayload(window.simpunOwnerApi.token());
       const tenantId = (payload && payload.tid) ? payload.tid : 1;
@@ -2771,7 +2933,7 @@
       }
       const firstOutletId = (outlets && Array.isArray(outlets.outlets) && outlets.outlets[0]) ? outlets.outlets[0].id : 1;
       if (!state.shipOutletId) state.shipOutletId = firstOutletId;
-      window.SIMPUN_OWNER_LIVE = { summary, orders, finance, customers, inventory, outlets, audit, services, vouchers, cashiers, branding, sub, tenantId, firstOutletId };
+      window.SIMPUN_OWNER_LIVE = { summary, orders, finance, customers, inventory, outlets, audit, services, vouchers, cashiers, branding, sub, profile, tenantId, firstOutletId };
       if (outlets && Array.isArray(outlets.outlets) && outlets.outlets.length > 0) {
         const sel = document.getElementById('outletFilter');
         if (sel) {

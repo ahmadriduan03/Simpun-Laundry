@@ -378,6 +378,12 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           Update Aplikasi
         </button>
+
+        <div class="nav-group">Akun</div>
+        <button class="nav-btn" data-page="profile">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          Profil &amp; Password
+        </button>
       </nav>
 
       <div class="sidebar-footer">
@@ -468,7 +474,8 @@
       plans: 'Mengatur Harga Paket',
       gateway: 'Pengaturan Payment Gateway',
       email: 'Email Notifikasi',
-      appversion: 'Update Aplikasi (APK)'
+      appversion: 'Update Aplikasi (APK)',
+      profile: 'Profil & Password'
     };
 
     const rupiah = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
@@ -925,7 +932,7 @@ Tim Simpun</textarea>
       if (!window.simpunAdminApi.token()) return;
       const chip = document.querySelector('.topbar .chip');
       if (chip) chip.textContent = 'Live Connected';
-      const [overviewRes, revRes, tenantsRes, purchasesRes, plansRes, gwRes, emailRes, appVerRes] = await Promise.all([
+      const [overviewRes, revRes, tenantsRes, purchasesRes, plansRes, gwRes, emailRes, appVerRes, profRes] = await Promise.all([
         window.simpunAdminApi.request('/api/v1/admin/overview'),
         window.simpunAdminApi.request('/api/v1/admin/revenue'),
         window.simpunAdminApi.request('/api/v1/admin/tenants'),
@@ -933,8 +940,16 @@ Tim Simpun</textarea>
         window.simpunAdminApi.request('/api/v1/admin/plans'),
         window.simpunAdminApi.request('/api/v1/admin/settings/gateway'),
         window.simpunAdminApi.request('/api/v1/admin/settings/email'),
-        window.simpunAdminApi.request('/api/v1/admin/settings/app-version')
+        window.simpunAdminApi.request('/api/v1/admin/settings/app-version'),
+        window.simpunAdminApi.request('/api/v1/admin/profile')
       ]);
+      if (profRes) {
+        STATE.profile = profRes;
+        const nEl = document.querySelector('.sidebar-footer .admin-name');
+        const rEl = document.querySelector('.sidebar-footer .admin-role');
+        if (nEl && profRes.name) nEl.textContent = profRes.name;
+        if (rEl && profRes.email) rEl.textContent = profRes.email;
+      }
       if (overviewRes) STATE.liveOverview = overviewRes;
       if (revRes) {
         STATE.liveRevenue = revRes;
@@ -1518,6 +1533,124 @@ Tim Simpun</textarea>
       showToast(`Export CSV selesai (${paid.length} transaksi lunas)`);
     }
 
+    function renderProfile() {
+      const p = STATE.profile || {};
+      const nameVal = p.name || 'Super Admin';
+      const emailVal = p.email || 'admin@simpun.biz.id';
+      return `
+        <div class="grid-2" style="align-items:start;">
+          <div class="card">
+            <div class="card-title">
+              <span>Profil Super Admin</span>
+              <span class="chip chip-pro">Super Admin</span>
+            </div>
+            <div class="field"><label for="admProfName">Nama Lengkap</label><input id="admProfName" value="${escHtml(nameVal)}" placeholder="Nama Super Admin" /></div>
+            <div class="field"><label for="admProfEmail">Email Login</label><input id="admProfEmail" type="email" value="${escHtml(emailVal)}" placeholder="admin@simpun.biz.id" /></div>
+            <button class="btn btn-primary" type="button" id="admProfSaveBtn" onclick="saveAdminProfile()">Simpan Profil</button>
+            <div id="admProfStatus" style="margin-top:10px;font-size:12px;color:var(--muted);">Jika email login diubah, sesi admin otomatis diperbarui.</div>
+          </div>
+
+          <div class="card">
+            <div class="card-title"><span>Ganti Password Admin</span></div>
+            <div class="field"><label for="admPwCurrent">Password Saat Ini</label><input id="admPwCurrent" type="password" autocomplete="current-password" placeholder="Masukkan password lama" /></div>
+            <div class="field"><label for="admPwNew">Password Baru (min. 6 karakter)</label><input id="admPwNew" type="password" autocomplete="new-password" placeholder="Minimal 6 karakter" /></div>
+            <div class="field"><label for="admPwConfirm">Ulangi Password Baru</label><input id="admPwConfirm" type="password" autocomplete="new-password" placeholder="Ketik ulang password baru" /></div>
+            <button class="btn btn-primary" type="button" id="admPwSaveBtn" onclick="changeAdminPassword()">Ubah Password</button>
+            <div id="admPwStatus" style="margin-top:10px;font-size:12px;color:var(--muted);">Pastikan Anda mengingat password baru sebelum keluar dari panel.</div>
+          </div>
+        </div>
+      `;
+    }
+
+    async function saveAdminProfile() {
+      const st = document.getElementById('admProfStatus');
+      const btn = document.getElementById('admProfSaveBtn');
+      const name = (document.getElementById('admProfName')?.value || '').trim();
+      const email = (document.getElementById('admProfEmail')?.value || '').trim().toLowerCase();
+      if (!name || !email || !email.includes('@')) {
+        st.style.color = '#B91C1C';
+        st.textContent = 'Nama dan email yang valid wajib diisi.';
+        return;
+      }
+      if (!window.simpunAdminApi.token()) {
+        STATE.profile = { name, email };
+        st.style.color = '#15803D';
+        st.textContent = 'Mode preview: profil diperbarui.';
+        showToast('Profil Admin diperbarui (mode preview)');
+        return;
+      }
+      if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
+      const res = await window.simpunAdminApi.request('/api/v1/admin/profile', {
+        method: 'PUT',
+        body: JSON.stringify({ name, email })
+      });
+      if (btn) { btn.disabled = false; btn.textContent = 'Simpan Profil'; }
+      if (!res || !res.ok) {
+        st.style.color = '#B91C1C';
+        st.textContent = window.simpunAdminApi.lastError || 'Gagal menyimpan profil.';
+        return;
+      }
+      if (res.token) localStorage.setItem('simpun_admin_token', res.token);
+      STATE.profile = res;
+      const nEl = document.querySelector('.sidebar-footer .admin-name');
+      const rEl = document.querySelector('.sidebar-footer .admin-role');
+      if (nEl) nEl.textContent = res.name;
+      if (rEl) rEl.textContent = res.email;
+      st.style.color = '#15803D';
+      st.textContent = 'Profil Super Admin berhasil disimpan!';
+      showToast('Profil Super Admin berhasil disimpan');
+    }
+
+    async function changeAdminPassword() {
+      const st = document.getElementById('admPwStatus');
+      const btn = document.getElementById('admPwSaveBtn');
+      const current_password = document.getElementById('admPwCurrent')?.value || '';
+      const new_password = document.getElementById('admPwNew')?.value || '';
+      const confirm_password = document.getElementById('admPwConfirm')?.value || '';
+      if (!current_password) {
+        st.style.color = '#B91C1C';
+        st.textContent = 'Password saat ini wajib diisi.';
+        return;
+      }
+      if (new_password.length < 6 || new_password.length > 128) {
+        st.style.color = '#B91C1C';
+        st.textContent = 'Password baru harus 6-128 karakter.';
+        return;
+      }
+      if (new_password !== confirm_password) {
+        st.style.color = '#B91C1C';
+        st.textContent = 'Konfirmasi password baru tidak cocok.';
+        return;
+      }
+      if (new_password === current_password) {
+        st.style.color = '#B91C1C';
+        st.textContent = 'Password baru tidak boleh sama dengan password saat ini.';
+        return;
+      }
+      if (!window.simpunAdminApi.token()) {
+        st.style.color = '#15803D';
+        st.textContent = 'Mode preview: password siap diubah saat login live.';
+        return;
+      }
+      if (btn) { btn.disabled = true; btn.textContent = 'Memproses...'; }
+      const res = await window.simpunAdminApi.request('/api/v1/admin/change-password', {
+        method: 'POST',
+        body: JSON.stringify({ current_password, new_password, confirm_password })
+      });
+      if (btn) { btn.disabled = false; btn.textContent = 'Ubah Password'; }
+      if (!res || !res.ok) {
+        st.style.color = '#B91C1C';
+        st.textContent = window.simpunAdminApi.lastError || 'Gagal mengubah password.';
+        return;
+      }
+      document.getElementById('admPwCurrent').value = '';
+      document.getElementById('admPwNew').value = '';
+      document.getElementById('admPwConfirm').value = '';
+      st.style.color = '#15803D';
+      st.textContent = res.message || 'Password berhasil diubah!';
+      showToast('Password Super Admin berhasil diubah');
+    }
+
     function render() {
       document.getElementById('pageTitle').textContent = TITLES[STATE.page];
       const map = {
@@ -1528,7 +1661,8 @@ Tim Simpun</textarea>
         plans: renderPlans,
         gateway: renderGateway,
         email: renderEmail,
-        appversion: renderAppVersion
+        appversion: renderAppVersion,
+        profile: renderProfile
       };
       document.getElementById('pageContent').innerHTML = map[STATE.page]();
 

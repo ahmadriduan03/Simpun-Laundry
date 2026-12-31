@@ -87,6 +87,8 @@ func main() {
 	mux.HandleFunc("/api/v1/owner/vouchers", srv.HandleOwnerVouchers)
 	mux.HandleFunc("/api/v1/owner/cashiers", srv.HandleOwnerCashiers)
 	mux.HandleFunc("/api/v1/owner/branding", authLimiter.Wrap(srv.HandleOwnerBranding))
+	mux.HandleFunc("/api/v1/owner/profile", srv.HandleOwnerProfile)
+	mux.HandleFunc("/api/v1/owner/change-password", authLimiter.Wrap(srv.HandleOwnerChangePassword))
 
 	// Panel Super Admin (admin.)
 	mux.HandleFunc("/api/v1/admin/overview", srv.HandleAdminOverview)
@@ -114,6 +116,8 @@ func main() {
 	mux.HandleFunc("/api/v1/admin/settings/email/test", authLimiter.Wrap(srv.HandleAdminTestEmail))
 	mux.HandleFunc("/api/v1/admin/settings/app-version", srv.HandleAdminSettingsAppVersion)
 	mux.HandleFunc("/api/v1/admin/uploads/", srv.HandleAdminUploadFile)
+	mux.HandleFunc("/api/v1/admin/profile", srv.HandleAdminProfile)
+	mux.HandleFunc("/api/v1/admin/change-password", authLimiter.Wrap(srv.HandleAdminChangePassword))
 
 	listenAddr := cfg.BindAddr + ":" + cfg.Port
 	httpServer := &http.Server{
