@@ -29,7 +29,9 @@ fi
 
 if [ "$WITH_API" = "--with-api" ]; then
   echo "[4/4] Rebuild & restart backend Go (simpun-api)..."
+  export PATH="$PATH:/usr/local/go/bin"
   cp -r "$TMP_DIR/repo/server/cmd" "$TMP_DIR/repo/server/internal" "$APP_DIR/"
+  cp "$TMP_DIR/repo/server/go.mod" "$TMP_DIR/repo/server/go.sum" "$APP_DIR/"
   cd "$APP_DIR"
   CGO_ENABLED=0 go build -ldflags="-s -w" -o "$APP_DIR/simpun-api" ./cmd/server
   systemctl restart simpun-api

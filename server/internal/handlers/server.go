@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -120,6 +121,13 @@ func (s *Server) RequireRole(w http.ResponseWriter, r *http.Request, allowed ...
 	}
 	for _, role := range allowed {
 		if claims.Role == role {
+			if claims.Role != "super_admin" && s.DB != nil && claims.TenantID > 0 {
+				var subStatus string
+				if err := s.DB.QueryRow(r.Context(), `SELECT subscription_status FROM tenants WHERE id = $1`, claims.TenantID).Scan(&subStatus); err == nil && subStatus == "suspended" {
+					WriteJSON(w, http.StatusForbidden, map[string]string{"error": "akun usaha Anda sedang ditangguhkan (suspended). Hubungi Admin Simpun."})
+					return nil
+				}
+			}
 			return claims
 		}
 	}
@@ -128,7 +136,7 @@ func (s *Server) RequireRole(w http.ResponseWriter, r *http.Request, allowed ...
 }
 
 // VerifyDoitSignature memverifikasi PayBridge-Signature: t=<ts>,v1=<hex>
-// sesuai dokumentasi https://doit.id/docs/ (HMAC-SHA256 constant-time).
+// sesuai dokumentasi https://doit.id/docs/ (HMAC-SHA256 constant-time + replay window 5 menit).
 func VerifyDoitSignature(rawBody []byte, header, secret string) bool {
 	if secret == "" || header == "" {
 		return false
@@ -147,6 +155,14 @@ func VerifyDoitSignature(rawBody []byte, header, secret string) bool {
 		}
 	}
 	if ts == "" || sig == "" {
+		return false
+	}
+	tsInt, err := strconv.ParseInt(ts, 10, 64)
+	if err != nil {
+		return false
+	}
+	diff := time.Now().Unix() - tsInt
+	if diff < -300 || diff > 300 {
 		return false
 	}
 	mac := hmac.New(sha256.New, []byte(secret))

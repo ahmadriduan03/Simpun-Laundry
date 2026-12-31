@@ -101,6 +101,19 @@ func HashPassword(password string) (string, error) {
 	return fmt.Sprintf("pbkdf2$%d$%s$%s", pbkdf2Iterations, hex.EncodeToString(salt), hex.EncodeToString(dk)), nil
 }
 
+// HashPasswordForMobile produces a PBKDF2-HMAC-SHA256 hash using the UTF-8
+// bytes of the hex salt string, matching Flutter's PasswordHelper._pbkdf2 1-to-1
+// so synced cashier accounts can log in 100% offline on mobile devices.
+func HashPasswordForMobile(password string) (string, error) {
+	salt := make([]byte, 16)
+	if _, err := rand.Read(salt); err != nil {
+		return "", err
+	}
+	saltHex := hex.EncodeToString(salt)
+	dk := pbkdf2SHA256([]byte(password), []byte(saltHex), pbkdf2Iterations, 32)
+	return fmt.Sprintf("pbkdf2$%d$%s$%s", pbkdf2Iterations, saltHex, hex.EncodeToString(dk)), nil
+}
+
 // VerifyPassword checks password against HashPassword output using constant-time compare.
 func VerifyPassword(password, stored string) bool {
 	parts := strings.Split(stored, "$")

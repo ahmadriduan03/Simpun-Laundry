@@ -173,7 +173,7 @@
         </form>
 
         <div class="key-box" id="keyBox">
-          <strong>Akun berhasil dibuat!</strong> Simpan <code>store_key</code> Cabang Utama ini untuk dimasukkan ke HP kasir (Settings → Koneksi Cabang):
+          <strong>Akun berhasil dibuat!</strong> Simpan <code>Store Key</code> Cabang Utama ini untuk dimasukkan pada layar onboarding saat pertama kali membuka aplikasi HP (lalu buat Username &amp; Password Owner Anda sendiri):
           <code id="storeKeyValue"></code>
           <a href="index.html" class="btn-primary" style="display:block;text-align:center;text-decoration:none;margin-top:8px;">Masuk ke Dashboard Owner</a>
         </div>
@@ -310,9 +310,14 @@
           return;
         }
         if (data.token) localStorage.setItem('simpun_owner_token', data.token);
+        const chosenPlan = document.getElementById('regPlan').value;
         document.getElementById('storeKeyValue').textContent = data.store_key || '-';
         document.getElementById('keyBox').classList.add('show');
-        showOk('Pendaftaran berhasil! Simpan store_key di bawah sebelum masuk dashboard.');
+        if (chosenPlan === 'pro') {
+          showOk('Pendaftaran berhasil! Simpan Store Key di bawah, lalu masuk Dashboard Owner dan klik tombol "Upgrade Pro" untuk menyelesaikan pembayaran agar fitur Pro langsung aktif.');
+        } else {
+          showOk('Pendaftaran berhasil! Simpan Store Key di bawah (juga terkirim ke email Anda) sebelum masuk dashboard.');
+        }
       } catch (_) {
         showErr('Server pendaftaran belum aktif. Saat deploy VPS nanti, form ini otomatis menyimpan ke PostgreSQL.');
       } finally {

@@ -294,6 +294,18 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 );
 
 -- Antrean Request Jemput Pelanggan (dari track.domainmu.id/jemput/)
+CREATE TABLE IF NOT EXISTS cashier_users (
+    entity_uuid   TEXT PRIMARY KEY,
+    tenant_id     BIGINT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    outlet_id     BIGINT REFERENCES outlets(id) ON DELETE CASCADE, -- NULL = berlaku semua cabang
+    username      TEXT NOT NULL,
+    password_hash TEXT NOT NULL, -- format PBKDF2 kompatibel mobile offline
+    name          TEXT NOT NULL,
+    is_active     BOOLEAN NOT NULL DEFAULT TRUE,
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (tenant_id, username)
+);
+
 CREATE TABLE IF NOT EXISTS pickup_requests (
     id             BIGSERIAL PRIMARY KEY,
     ref_code       TEXT UNIQUE NOT NULL,

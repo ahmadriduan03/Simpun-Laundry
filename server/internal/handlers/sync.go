@@ -670,13 +670,42 @@ func (s *Server) HandleSyncPull(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	cashiers, _ := s.queryCashiers(ctx, oc.TenantID, oc.OutletID, since)
+
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"server_time":          time.Now().UTC(),
 		"services":             services,
 		"vouchers":             vouchers,
 		"customers":            customers,
 		"deposit_transactions": deposits,
+		"cashiers":             cashiers,
 	})
+}
+
+func (s *Server) queryCashiers(ctx context.Context, tenantID, outletID int64, since time.Time) ([]map[string]any, error) {
+	rows, err := s.DB.Query(ctx, `
+		SELECT entity_uuid, username, password_hash, name, is_active, updated_at
+		FROM cashier_users
+		WHERE tenant_id = $1 AND (outlet_id IS NULL OR outlet_id = $2) AND updated_at >= $3
+		ORDER BY name ASC
+	`, tenantID, outletID, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list := make([]map[string]any, 0)
+	for rows.Next() {
+		var uuid, uname, phash, name string
+		var active bool
+		var uAt time.Time
+		if rows.Scan(&uuid, &uname, &phash, &name, &active, &uAt) == nil {
+			list = append(list, map[string]any{
+				"entity_uuid": uuid, "username": uname, "password_hash": phash,
+				"name": name, "is_active": active, "updated_at": uAt,
+			})
+		}
+	}
+	return list, nil
 }
 
 // HandleSyncRestore returns full outlet snapshot for Cloud Restore on a new phone.
@@ -695,6 +724,7 @@ func (s *Server) HandleSyncRestore(w http.ResponseWriter, r *http.Request) {
 
 	services, _ := s.queryServices(ctx, oc.TenantID, epoch)
 	vouchers, _ := s.queryVouchers(ctx, oc.TenantID, epoch)
+	cashiers, _ := s.queryCashiers(ctx, oc.TenantID, oc.OutletID, epoch)
 
 	// Customers milik owner ini (lintas cabang agar saldo deposit & kuota ikut terpulihkan)
 	cRows, err := s.DB.Query(ctx, `
@@ -805,6 +835,7 @@ func (s *Server) HandleSyncRestore(w http.ResponseWriter, r *http.Request) {
 		"outlet_name":     oc.OutletName,
 		"services":        services,
 		"vouchers":        vouchers,
+		"cashiers":        cashiers,
 		"customers":       customers,
 		"orders":          orders,
 		"order_items":     orderItems,

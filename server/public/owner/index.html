@@ -86,6 +86,14 @@
     .brand-sub { font-size: 12px; color: var(--muted); }
 
     .nav { padding: 12px; flex: 1; overflow-y: auto; }
+    .nav-group {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      padding: 12px 12px 4px;
+      letter-spacing: 0.01em;
+    }
+    .nav-group:first-child { padding-top: 2px; }
 
     .nav-btn {
       width: 100%;
@@ -458,6 +466,7 @@
       </div>
 
       <nav class="nav" id="navMenu">
+        <div class="nav-group">Operasional</div>
         <button class="nav-btn active" data-page="summary">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
           Ringkasan
@@ -467,26 +476,38 @@
           Order & Logistik
           <span class="nav-badge" id="overdueBadge">1</span>
         </button>
-        <button class="nav-btn" data-page="finance">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-          Keuangan & Laporan
-        </button>
-        <button class="nav-btn" data-page="customers">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          Pelanggan & Deposit
-        </button>
         <button class="nav-btn" data-page="inventory">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
           Stok Bahan Baku
           <span class="nav-badge" id="lowStockBadge">2</span>
         </button>
+        <button class="nav-btn" data-page="customers">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          Pelanggan & Deposit
+        </button>
+
+        <div class="nav-group">Laporan &amp; Kontrol</div>
+        <button class="nav-btn" data-page="finance">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+          Keuangan & Laporan
+        </button>
         <button class="nav-btn" data-page="audit">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v4l3 3"/><circle cx="12" cy="12" r="9"/></svg>
           Log Audit
         </button>
+
+        <div class="nav-group">Cabang &amp; Pengaturan Pro</div>
         <button class="nav-btn" data-page="outlets">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
           Kelola Cabang
+        </button>
+        <button class="nav-btn" data-page="cashiers">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          Kelola Kasir
+        </button>
+        <button class="nav-btn" data-page="services">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+          Layanan &amp; Harga
         </button>
         <button class="nav-btn" data-page="shipping">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
@@ -495,10 +516,6 @@
         <button class="nav-btn" data-page="branding">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
           Promo &amp; Branding
-        </button>
-        <button class="nav-btn" data-page="services">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
-          Layanan &amp; Harga
         </button>
       </nav>
 
@@ -615,7 +632,8 @@
       outlets: 'Kelola Cabang',
       shipping: 'Ongkir Antar-Jemput',
       branding: 'Promo & Branding',
-      services: 'Layanan & Harga'
+      services: 'Layanan & Harga',
+      cashiers: 'Kelola Kasir (Lintas Cabang)'
     };
 
     const state = { page: 'summary', outlet: 'all', period: 'month', search: '' };
@@ -1093,6 +1111,75 @@
       `;
     }
 
+    function renderCashiers() {
+      const livePlan = window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.sub ? window.SIMPUN_OWNER_LIVE.sub.plan : 'pro';
+      if (livePlan !== 'pro') {
+        return `
+          <div class="card" style="border-color:#BFDBFE;background:#EFF5FF;">
+            <div class="card-title" style="margin-bottom:8px;">
+              <span>Kelola Kasir Lintas Cabang Terkunci</span>
+              <span class="chip chip-pending">Paket Free</span>
+            </div>
+            <p style="font-size:13px;color:var(--text-secondary);line-height:1.6;">
+              Buat &amp; sinkronkan akun kasir 1× dari Web untuk semua HP cabang setelah upgrade ke paket <strong>Pro</strong>. Pada paket Free, akun kasir tetap dikelola lokal di masing-masing HP.
+            </p>
+          </div>
+        `;
+      }
+      const list = (window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.cashiers && Array.isArray(window.SIMPUN_OWNER_LIVE.cashiers.cashiers))
+        ? window.SIMPUN_OWNER_LIVE.cashiers.cashiers
+        : [];
+      const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+      const outletOpts = (window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.outlets && Array.isArray(window.SIMPUN_OWNER_LIVE.outlets.outlets) && window.SIMPUN_OWNER_LIVE.outlets.outlets.length)
+        ? window.SIMPUN_OWNER_LIVE.outlets.outlets.map((o) => `<option value="${o.id}">${escHtml(o.name)}</option>`).join('')
+        : '<option value="1">Cabang Utama</option><option value="2">Cabang Banjarbaru</option>';
+
+      return `
+        <div class="card" style="margin-bottom:16px;">
+          <div class="card-title">
+            <span>Tambah Akun Kasir Baru</span>
+            <button class="btn btn-primary btn-sm" type="button" onclick="saveOwnerCashier()">Simpan Kasir</button>
+          </div>
+          <div class="form-grid">
+            <div class="field"><label>Nama Lengkap</label><input id="csName" placeholder="Contoh: Rani Saputri" /></div>
+            <div class="field"><label>Username Login</label><input id="csUser" placeholder="Contoh: rani" /></div>
+            <div class="field"><label>Password (min. 6 karakter)</label><input id="csPass" type="password" placeholder="Min. 6 karakter" /></div>
+            <div class="field">
+              <label>Penugasan Cabang</label>
+              <select id="csOutlet">
+                <option value="0">Semua Cabang</option>
+                ${outletOpts}
+              </select>
+            </div>
+          </div>
+          <div id="csStatus" style="font-size:12px;color:var(--muted);margin-top:8px;">Password disimpan ter-hash aman (PBKDF2). Begitu HP cabang online, akun kasir otomatis tersinkron &amp; tetap bisa login 100% offline.</div>
+        </div>
+        <div class="card">
+          <div class="card-title">Daftar Akun Kasir (${list.length})</div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Nama</th><th>Username</th><th>Penugasan</th><th>Status</th><th>Aksi</th></tr></thead>
+              <tbody>
+                ${list.length === 0
+                  ? '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:20px;">Belum ada kasir tersinkron. Tambahkan lewat form di atas.</td></tr>'
+                  : list.map((c) => `
+                    <tr>
+                      <td><strong>${escHtml(c.name)}</strong></td>
+                      <td><code>${escHtml(c.username)}</code></td>
+                      <td>${escHtml(c.outlet_name || 'Semua Cabang')}</td>
+                      <td><span class="chip ${c.is_active ? 'chip-ready' : 'chip-danger'}">${c.is_active ? 'Aktif' : 'Nonaktif'}</span></td>
+                      <td>
+                        <button class="btn btn-sm" type="button" onclick="toggleOwnerCashier('${escHtml(c.entity_uuid)}', ${c.is_active ? 'false' : 'true'})">${c.is_active ? 'Nonaktifkan' : 'Aktifkan'}</button>
+                      </td>
+                    </tr>
+                  `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
     function renderServices() {
       const livePlan = window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.sub ? window.SIMPUN_OWNER_LIVE.sub.plan : 'pro';
       if (livePlan !== 'pro') {
@@ -1227,7 +1314,8 @@
         outlets: renderOutlets,
         shipping: renderShipping,
         branding: renderBranding,
-        services: renderServices
+        services: renderServices,
+        cashiers: renderCashiers
       };
       document.getElementById('pageContent').innerHTML = map[state.page]();
 
@@ -1336,6 +1424,17 @@
         window.simpunOwnerApi.request('/api/v1/owner/vouchers', {
           method: 'POST',
           body: JSON.stringify(payload)
+        }),
+      cashiers: () => window.simpunOwnerApi.request('/api/v1/owner/cashiers'),
+      saveCashier: (payload) =>
+        window.simpunOwnerApi.request('/api/v1/owner/cashiers', {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        }),
+      toggleCashier: (entityUuid, isActive) =>
+        window.simpunOwnerApi.request('/api/v1/owner/cashiers', {
+          method: 'PATCH',
+          body: JSON.stringify({ entity_uuid: entityUuid, is_active: isActive })
         }),
       async uploadBranding(file, promoText) {
         const token = this.token();
@@ -1642,21 +1741,68 @@
         alert('Gagal membuat tagihan perpanjangan. Jika akun Anda didaftarkan melalui Admin, silakan hubungi Admin Simpun.');
         return;
       }
-      if (res.checkout_url) {
-        window.open(res.checkout_url, '_blank', 'noopener');
+      const payObj = (res.payment && typeof res.payment === 'object') ? res.payment : {};
+      const nestedPay = (payObj.data && typeof payObj.data === 'object') ? payObj.data : {};
+      const payUrl = res.checkout_url || payObj.checkout_url || payObj.payment_url || payObj.url || nestedPay.checkout_url || nestedPay.payment_url || nestedPay.url || '';
+      if (payUrl) {
+        window.open(payUrl, '_blank', 'noopener');
         return;
       }
       alert(`Invoice perpanjangan dibuat: ${res.invoice_no || '-'} (Rp ${Number(res.amount || 0).toLocaleString('id-ID')}). Silakan selesaikan pembayaran.`);
     }
 
+    async function saveOwnerCashier() {
+      const st = document.getElementById('csStatus');
+      const payload = {
+        name: (document.getElementById('csName').value || '').trim(),
+        username: (document.getElementById('csUser').value || '').trim().toLowerCase(),
+        password: document.getElementById('csPass').value || '',
+        outlet_id: Number(document.getElementById('csOutlet').value || 0),
+        is_active: true
+      };
+      if (!payload.name || payload.username.length < 3 || payload.password.length < 6) {
+        st.style.color = '#B91C1C';
+        st.textContent = 'Nama, username (min. 3 karakter), dan password (min. 6 karakter) wajib diisi.';
+        return;
+      }
+      if (!window.simpunOwnerApi.token()) {
+        st.style.color = '#15803D';
+        st.textContent = `Preview kasir "${payload.name}" (@${payload.username}) siap disimpan saat login live.`;
+        return;
+      }
+      const res = await window.simpunOwnerApi.saveCashier(payload);
+      st.style.color = res && res.ok ? '#15803D' : '#B91C1C';
+      st.textContent = res && res.ok ? `Kasir "${payload.name}" tersimpan & siap tertarik ke HP cabang!` : 'Gagal menyimpan kasir (username mungkin sudah dipakai).';
+      if (res && res.ok) {
+        const fresh = await window.simpunOwnerApi.cashiers();
+        if (fresh && window.SIMPUN_OWNER_LIVE) {
+          window.SIMPUN_OWNER_LIVE.cashiers = fresh;
+          render();
+        }
+      }
+    }
+
+    async function toggleOwnerCashier(uuid, nextActive) {
+      if (!window.simpunOwnerApi.token()) return;
+      const res = await window.simpunOwnerApi.toggleCashier(uuid, nextActive);
+      if (res && res.ok) {
+        const fresh = await window.simpunOwnerApi.cashiers();
+        if (fresh && window.SIMPUN_OWNER_LIVE) {
+          window.SIMPUN_OWNER_LIVE.cashiers = fresh;
+          render();
+        }
+      }
+    }
+
     async function loadLiveOwnerData() {
       if (!window.simpunOwnerApi.token()) return;
-      const [summary, outlets, audit, services, vouchers, sub] = await Promise.all([
+      const [summary, outlets, audit, services, vouchers, cashiers, sub] = await Promise.all([
         window.simpunOwnerApi.summary(),
         window.simpunOwnerApi.outlets(),
         window.simpunOwnerApi.audit(),
         window.simpunOwnerApi.services(),
         window.simpunOwnerApi.vouchers(),
+        window.simpunOwnerApi.cashiers(),
         window.simpunOwnerApi.subscription()
       ]);
       let tenantId = 1;
@@ -1665,12 +1811,12 @@
         if (payload && payload.tid) tenantId = payload.tid;
       } catch (_) {}
       const firstOutletId = (outlets && Array.isArray(outlets.outlets) && outlets.outlets[0]) ? outlets.outlets[0].id : 1;
-      window.SIMPUN_OWNER_LIVE = { summary, outlets, audit, services, vouchers, sub, tenantId, firstOutletId };
+      window.SIMPUN_OWNER_LIVE = { summary, outlets, audit, services, vouchers, cashiers, sub, tenantId, firstOutletId };
       if (summary || outlets) {
         const badge = document.querySelector('.topbar .badge, .topbar .chip');
         if (badge) badge.textContent = 'Live Connected';
       }
-      if (STATE.page === 'outlets') render();
+      if (state.page === 'outlets' || state.page === 'summary' || state.page === 'cashiers') render();
     }
 
     document.getElementById('logoutBtn').addEventListener('click', () => {

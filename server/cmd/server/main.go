@@ -76,6 +76,7 @@ func main() {
 	mux.HandleFunc("/api/v1/owner/audit", srv.HandleOwnerAudit)
 	mux.HandleFunc("/api/v1/owner/services", srv.HandleOwnerServices)
 	mux.HandleFunc("/api/v1/owner/vouchers", srv.HandleOwnerVouchers)
+	mux.HandleFunc("/api/v1/owner/cashiers", srv.HandleOwnerCashiers)
 	mux.HandleFunc("/api/v1/owner/branding", srv.HandleOwnerBranding)
 
 	// Panel Super Admin (admin.)

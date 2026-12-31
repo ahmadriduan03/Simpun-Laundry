@@ -120,10 +120,14 @@ func (s *Server) HandleOwnerRegister(w http.ResponseWriter, r *http.Request) {
 		}(req.Email, req.OwnerName, req.BusinessName, storeKey, tenantID, outletID)
 	}
 
-	token, _ := auth.SignJWT(auth.Claims{
+	token, err := auth.SignJWT(auth.Claims{
 		UserID: userID, TenantID: tenantID, Email: req.Email, Role: "owner",
 		Exp: time.Now().Add(7 * 24 * time.Hour).Unix(),
 	}, s.Cfg.JWTSecret)
+	if err != nil {
+		WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal membuat token login: " + err.Error()})
+		return
+	}
 
 	WriteJSON(w, http.StatusCreated, map[string]any{
 		"token":     token,
@@ -149,14 +153,20 @@ func (s *Server) HandleOwnerLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	email := strings.ToLower(strings.TrimSpace(req.Email))
 	var userID, tenantID int64
-	var name, passHash, role string
+	var name, passHash, role, subStatus string
 	var active bool
 	err := s.DB.QueryRow(r.Context(), `
-		SELECT id, tenant_id, name, password_hash, role, is_active
-		FROM owner_users WHERE email = $1
-	`, email).Scan(&userID, &tenantID, &name, &passHash, &role, &active)
+		SELECT u.id, u.tenant_id, u.name, u.password_hash, u.role, u.is_active, COALESCE(t.subscription_status, 'active')
+		FROM owner_users u
+		JOIN tenants t ON t.id = u.tenant_id
+		WHERE u.email = $1
+	`, email).Scan(&userID, &tenantID, &name, &passHash, &role, &active, &subStatus)
 	if err != nil || !active || !auth.VerifyPassword(req.Password, passHash) {
 		WriteJSON(w, http.StatusUnauthorized, map[string]string{"error": "email atau password salah"})
+		return
+	}
+	if role != "super_admin" && subStatus == "suspended" {
+		WriteJSON(w, http.StatusForbidden, map[string]string{"error": "akun usaha Anda sedang ditangguhkan (suspended). Silakan hubungi Admin Simpun."})
 		return
 	}
 
@@ -311,6 +321,26 @@ func (s *Server) HandleOwnerSubscribe(w http.ResponseWriter, r *http.Request) {
 		}
 		if extID, ok := pay["id"].(string); ok {
 			_, _ = s.DB.Exec(r.Context(), `UPDATE subscription_orders SET external_id = $1 WHERE id = $2`, extID, orderID)
+		}
+		checkoutURL := ""
+		for _, k := range []string{"checkout_url", "payment_url", "url"} {
+			if v, ok := pay[k].(string); ok && strings.TrimSpace(v) != "" {
+				checkoutURL = strings.TrimSpace(v)
+				break
+			}
+		}
+		if checkoutURL == "" {
+			if nested, ok := pay["data"].(map[string]any); ok {
+				for _, k := range []string{"checkout_url", "payment_url", "url"} {
+					if v, ok := nested[k].(string); ok && strings.TrimSpace(v) != "" {
+						checkoutURL = strings.TrimSpace(v)
+						break
+					}
+				}
+			}
+		}
+		if checkoutURL != "" {
+			resp["checkout_url"] = checkoutURL
 		}
 		resp["payment"] = pay
 	}
@@ -752,6 +782,163 @@ func (s *Server) HandleOwnerVouchers(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "entity_uuid": req.EntityUUID})
+	default:
+		WriteJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method tidak diizinkan"})
+	}
+}
+
+// HandleOwnerCashiers manages Pro-only cloud-synced cashier accounts per branch (or all branches).
+func (s *Server) HandleOwnerCashiers(w http.ResponseWriter, r *http.Request) {
+	claims := s.RequireRole(w, r, "owner", "super_admin")
+	if claims == nil {
+		return
+	}
+	ctx := r.Context()
+	switch r.Method {
+	case http.MethodGet:
+		rows, err := s.DB.Query(ctx, `
+			SELECT c.entity_uuid, COALESCE(c.outlet_id, 0), COALESCE(o.name, 'Semua Cabang'),
+			       c.username, c.name, c.is_active, c.updated_at
+			FROM cashier_users c
+			LEFT JOIN outlets o ON o.id = c.outlet_id
+			WHERE c.tenant_id = $1
+			ORDER BY c.name ASC
+		`, claims.TenantID)
+		if err != nil {
+			WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal membaca daftar kasir"})
+			return
+		}
+		defer rows.Close()
+		list := make([]map[string]any, 0)
+		for rows.Next() {
+			var uuid, oname, uname, name string
+			var oid int64
+			var active bool
+			var uAt time.Time
+			if rows.Scan(&uuid, &oid, &oname, &uname, &name, &active, &uAt) == nil {
+				list = append(list, map[string]any{
+					"entity_uuid": uuid, "outlet_id": oid, "outlet_name": oname,
+					"username": uname, "name": name, "is_active": active, "updated_at": uAt,
+				})
+			}
+		}
+		WriteJSON(w, http.StatusOK, map[string]any{"cashiers": list})
+
+	case http.MethodPost:
+		var plan string
+		_ = s.DB.QueryRow(ctx, `SELECT plan FROM tenants WHERE id = $1`, claims.TenantID).Scan(&plan)
+		if plan != "pro" {
+			WriteJSON(w, http.StatusPaymentRequired, map[string]string{"error": "Kelola Kasir lintas cabang hanya tersedia untuk paket Pro"})
+			return
+		}
+		var req struct {
+			EntityUUID string `json:"entity_uuid"`
+			OutletID   int64  `json:"outlet_id"` // 0 = semua cabang
+			Name       string `json:"name"`
+			Username   string `json:"username"`
+			Password   string `json:"password"`
+			IsActive   *bool  `json:"is_active"`
+		}
+		if err := ReadJSON(r, &req, 1<<20); err != nil {
+			WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "json tidak valid"})
+			return
+		}
+		req.Name = strings.TrimSpace(req.Name)
+		req.Username = strings.ToLower(strings.TrimSpace(req.Username))
+		if req.Name == "" || len(req.Username) < 3 {
+			WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "nama dan username (min 3 karakter) wajib diisi"})
+			return
+		}
+		var outletPtr *int64
+		if req.OutletID > 0 {
+			var exists int
+			_ = s.DB.QueryRow(ctx, `SELECT COUNT(*) FROM outlets WHERE id = $1 AND tenant_id = $2`, req.OutletID, claims.TenantID).Scan(&exists)
+			if exists == 0 {
+				WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "cabang tidak ditemukan"})
+				return
+			}
+			v := req.OutletID
+			outletPtr = &v
+		}
+		isActive := true
+		if req.IsActive != nil {
+			isActive = *req.IsActive
+		}
+		if req.EntityUUID == "" {
+			if len(req.Password) < 6 {
+				WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "password kasir minimal 6 karakter"})
+				return
+			}
+			req.EntityUUID, _ = auth.RandomHex(12)
+			hash, err := auth.HashPasswordForMobile(req.Password)
+			if err != nil {
+				WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal hash password"})
+				return
+			}
+			if _, err := s.DB.Exec(ctx, `
+				INSERT INTO cashier_users (entity_uuid, tenant_id, outlet_id, username, password_hash, name, is_active, updated_at)
+				VALUES ($1,$2,$3,$4,$5,$6,$7,NOW())
+			`, req.EntityUUID, claims.TenantID, outletPtr, req.Username, hash, req.Name, isActive); err != nil {
+				WriteJSON(w, http.StatusConflict, map[string]string{"error": "username kasir sudah digunakan"})
+				return
+			}
+			WriteJSON(w, http.StatusCreated, map[string]any{"ok": true, "entity_uuid": req.EntityUUID})
+			return
+		}
+		// Update existing cashier
+		if req.Password != "" {
+			if len(req.Password) < 6 {
+				WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "password baru minimal 6 karakter"})
+				return
+			}
+			hash, _ := auth.HashPasswordForMobile(req.Password)
+			_, err := s.DB.Exec(ctx, `
+				UPDATE cashier_users SET outlet_id = $1, name = $2, password_hash = $3, is_active = $4, updated_at = NOW()
+				WHERE entity_uuid = $5 AND tenant_id = $6
+			`, outletPtr, req.Name, hash, isActive, req.EntityUUID, claims.TenantID)
+			if err != nil {
+				WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal memperbarui kasir"})
+				return
+			}
+		} else {
+			_, err := s.DB.Exec(ctx, `
+				UPDATE cashier_users SET outlet_id = $1, name = $2, is_active = $3, updated_at = NOW()
+				WHERE entity_uuid = $4 AND tenant_id = $5
+			`, outletPtr, req.Name, isActive, req.EntityUUID, claims.TenantID)
+			if err != nil {
+				WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal memperbarui kasir"})
+				return
+			}
+		}
+		WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "entity_uuid": req.EntityUUID})
+
+	case http.MethodPatch:
+		var req struct {
+			EntityUUID string `json:"entity_uuid"`
+			IsActive   bool   `json:"is_active"`
+		}
+		if err := ReadJSON(r, &req, 1<<16); err != nil || req.EntityUUID == "" {
+			WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "entity_uuid wajib diisi"})
+			return
+		}
+		if req.IsActive {
+			var plan string
+			_ = s.DB.QueryRow(ctx, `SELECT plan FROM tenants WHERE id = $1`, claims.TenantID).Scan(&plan)
+			if plan != "pro" {
+				WriteJSON(w, http.StatusPaymentRequired, map[string]string{"error": "Mengaktifkan kembali kasir lintas cabang hanya tersedia untuk paket Pro"})
+				return
+			}
+		}
+		tag, err := s.DB.Exec(ctx, `
+			UPDATE cashier_users SET is_active = $1, updated_at = NOW()
+			WHERE entity_uuid = $2 AND tenant_id = $3
+		`, req.IsActive, req.EntityUUID, claims.TenantID)
+		if err != nil || tag.RowsAffected() == 0 {
+			WriteJSON(w, http.StatusNotFound, map[string]string{"error": "kasir tidak ditemukan"})
+			return
+		}
+		WriteJSON(w, http.StatusOK, map[string]any{"ok": true})
+
 	default:
 		WriteJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method tidak diizinkan"})
 	}

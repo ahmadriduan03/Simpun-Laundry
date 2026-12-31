@@ -95,7 +95,12 @@ func (s *Server) HandleAdminTenants(w http.ResponseWriter, r *http.Request) {
 		}
 		if req.ExtendDays > 0 {
 			_, _ = s.DB.Exec(r.Context(), `
-				UPDATE tenants SET expires_at = GREATEST(COALESCE(expires_at, NOW()), NOW()) + ($1 || ' days')::INTERVAL, updated_at = NOW()
+				UPDATE tenants SET
+					plan = 'pro',
+					max_outlets = GREATEST(max_outlets, 5),
+					subscription_status = 'active',
+					expires_at = GREATEST(COALESCE(expires_at, NOW()), NOW()) + ($1 || ' days')::INTERVAL,
+					updated_at = NOW()
 				WHERE id = $2
 			`, fmt.Sprintf("%d", req.ExtendDays), req.TenantID)
 		}

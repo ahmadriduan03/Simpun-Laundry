@@ -13,5 +13,5 @@
   2. Naikkan versi + build number (`N+1`; `patch` `x.y.(z+1)` untuk perbaikan/fitur kecil, `minor` `x.(y+1).0` untuk fitur besar).
   3. Perbarui **kedua file sekaligus** agar selalu sama:
      - `pubspec.yaml` (`version: x.y.z+N`)
-     - `lib/core/constants/app_constants.dart` (`static const String appVersion = 'x.y.z';`)
+     - `lib/core/constants/app_constants.dart` (`static const String appVersion = 'x.y.z';` **dan** `static const int appBuildNumber = N;`)
   4. Jalankan `git commit` dan `git push` agar siap dibuild lewat `.github/workflows/release-production.yml` (yang otomatis mencetak ringkasan siap copy-paste ke Panel Super Admin → `Update Aplikasi` di halaman Summary GitHub Actions).

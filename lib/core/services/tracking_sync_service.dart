@@ -336,6 +336,12 @@ class TrackingSyncService {
         }
       }
 
+      // 2c. Cashiers (Pro lintas cabang — simpan hash PBKDF2 untuk login offline)
+      final cashiers = data['cashiers'];
+      if (cashiers is List) {
+        restored += await _upsertSyncedCashiers(db, cashiers);
+      }
+
       // 3. Orders
       final orders = data['orders'];
       final orderIdByUuid = <String, int>{};
@@ -800,6 +806,12 @@ class TrackingSyncService {
         }
       }
 
+      // 4. Cashiers (Pro lintas cabang — login tetap 100% offline)
+      final cashiers = decoded['cashiers'];
+      if (cashiers is List) {
+        pulled += await _upsertSyncedCashiers(db, cashiers);
+      }
+
       return pulled;
     } catch (_) {
       return 0;
@@ -859,6 +871,48 @@ class TrackingSyncService {
       storeKey,
       {'id': id, 'status': status},
     );
+  }
+
+  Future<int> _upsertSyncedCashiers(dynamic db, List cashiers) async {
+    var count = 0;
+    final now = DateTime.now().toIso8601String();
+    for (final c in cashiers) {
+      if (c is! Map<String, dynamic>) continue;
+      final username = (c['username'] ?? '').toString().trim().toLowerCase();
+      final passwordHash = (c['password_hash'] ?? '').toString();
+      final name = (c['name'] ?? '').toString().trim();
+      final isActive = (c['is_active'] == false) ? 0 : 1;
+      if (username.isEmpty || passwordHash.isEmpty || name.isEmpty) continue;
+
+      final existing = await db.query('users', where: 'username = ?', whereArgs: [username], limit: 1);
+      if (existing.isEmpty) {
+        await db.insert('users', {
+          'username': username,
+          'password_hash': passwordHash,
+          'name': name,
+          'role': 'kasir',
+          'is_active': isActive,
+          'created_at': now,
+          'updated_at': now,
+        });
+      } else {
+        // Jangan pernah menimpa akun owner lokal perangkat
+        if ((existing.first['role'] ?? '').toString() == 'owner') continue;
+        await db.update(
+          'users',
+          {
+            'password_hash': passwordHash,
+            'name': name,
+            'is_active': isActive,
+            'updated_at': now,
+          },
+          where: 'id = ?',
+          whereArgs: [existing.first['id']],
+        );
+      }
+      count++;
+    }
+    return count;
   }
 
   Future<bool> _postJson(String url, String storeKey, Map<String, dynamic> body) async {

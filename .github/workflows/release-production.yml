@@ -121,10 +121,12 @@ jobs:
         run: |
           PUBSPEC_FULL="$(grep -E '^version:' pubspec.yaml | head -n1 | awk '{print $2}' | tr -d '\r')"
           PUBSPEC_VER="${PUBSPEC_FULL%%+*}"
+          PUBSPEC_BUILD="${PUBSPEC_FULL##*+}"
           CONST_VER="$(grep -E "static const String appVersion =" lib/core/constants/app_constants.dart | head -n1 | sed -E "s/.*'([^']+)'.*/\1/" | tr -d '\r')"
+          CONST_BUILD="$(grep -E "static const int appBuildNumber =" lib/core/constants/app_constants.dart | head -n1 | sed -E "s/.*=[[:space:]]*([0-9]+).*/\1/" | tr -d '\r')"
           STATUS="COCOK"
-          if [ "$PUBSPEC_VER" != "$CONST_VER" ]; then
-            STATUS="TIDAK COCOK! Samakan pubspec.yaml ($PUBSPEC_VER) dan AppConstants.appVersion ($CONST_VER)"
+          if [ "$PUBSPEC_VER" != "$CONST_VER" ] || [ "$PUBSPEC_BUILD" != "$CONST_BUILD" ]; then
+            STATUS="TIDAK COCOK! Samakan pubspec.yaml ($PUBSPEC_FULL) dan app_constants.dart ($CONST_VER+$CONST_BUILD)"
           fi
           CHANGELOG="$(git log -n 10 --pretty=format:'- %s' || echo '- Pembaruan aplikasi Simpun')"
           {
@@ -133,13 +135,17 @@ jobs:
             echo "| Field | Nilai |"
             echo "|---|---|"
             echo "| \`pubspec.yaml\` | \`$PUBSPEC_FULL\` |"
-            echo "| \`AppConstants.appVersion\` | \`$CONST_VER\` |"
+            echo "| \`AppConstants\` | \`$CONST_VER+$CONST_BUILD\` |"
             echo "| Status Sinkron Versi | **$STATUS** |"
             echo ""
             echo "### Copy-Paste ke Menu \`Update Aplikasi\`"
             echo "**latest_version:**"
             echo '```text'
             echo "$PUBSPEC_VER"
+            echo '```'
+            echo "**build_number:**"
+            echo '```text'
+            echo "$PUBSPEC_BUILD"
             echo '```'
             echo "**changelog (draft dari commit terbaru):**"
             echo '```text'
