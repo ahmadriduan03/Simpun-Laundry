@@ -439,8 +439,8 @@
         senderEmail: 'noreply@simpun.biz.id',
         senderName: 'Simpun',
         apkDownloadUrl: 'https://drive.google.com/... (ganti ke Play Store setelah rilis)',
-        template: 'Halo {nama_owner},\n\nPembayaran Anda telah terverifikasi LUNAS (paid).\n\nDetail Pembelian:\n- No. Invoice: {invoice_no}\n- Paket: {paket}\n- Nominal: {nominal}\n- Berlaku sampai: {expired_date}\n\nIdentitas & Aktivasi:\n- Tenant ID: {tenant_id} | Outlet ID (Cabang Utama): {outlet_id}\n- Link Download APK: {link_download_apk}\n- Dashboard Owner: {link_dashboard} (login memakai email {email_owner} & password yang Anda buat saat mendaftar)\n- Username Awal Aplikasi HP: owner\n- Password Awal Aplikasi HP: admin123\n- Store Key Cabang Utama: {store_key} (ambil di Dashboard Owner -> Kelola Cabang)\n\nSaat login pertama di aplikasi HP (pakai owner / admin123), masukkan Store Key di atas pada layar onboarding agar seluruh fitur Pro terbuka otomatis.\n\nURL Form Jemput Pelanggan:\n- Semua Cabang: {link_jemput_usaha}\n- Cabang Utama (Bio IG / WA): {link_jemput_cabang}\n\nSimpan email ini baik-baik. Segera ganti password lokal aplikasi HP setelah login pertama.\n\nSalam,\nTim Simpun',
-        freeTemplate: 'Halo {nama_owner},\n\nSelamat datang di Simpun! Akun Anda berhasil dibuat (Paket FREE — 100% Offline).\n\nIdentitas & Aktivasi:\n- Tenant ID: {tenant_id} | Outlet ID (Cabang Utama): {outlet_id}\n- Link Download APK: {link_download_apk}\n- Dashboard Owner: {link_dashboard} (login memakai email {email_owner} & password yang Anda buat saat mendaftar)\n- Username Awal Aplikasi HP: owner\n- Password Awal Aplikasi HP: admin123\n- Store Key Cabang Utama: {store_key}\n\nSaat login pertama di aplikasi HP (pakai owner / admin123), masukkan Store Key di atas pada layar onboarding agar Nama Usaha, No. HP, Nama Owner, dan status paket (Free) otomatis terhubung.\n\nCatatan: Fitur cloud & multi-cabang (Tracking Publik, Form Jemput, Branding, Voucher Lintas Cabang, & Tambah Cabang) akan aktif otomatis setelah upgrade ke paket Pro di Dashboard Owner.\n\nSalam,\nTim Simpun'
+        template: 'Halo {nama_owner},\n\nPembayaran Anda telah terverifikasi LUNAS (paid).\n\nDetail Pembelian:\n- No. Invoice: {invoice_no}\n- Paket: {paket}\n- Nominal: {nominal}\n- Berlaku sampai: {expired_date}\n\nIdentitas & Aktivasi:\n- Tenant ID: {tenant_id} | Outlet ID (Cabang Utama): {outlet_id}\n- Link Download APK: {link_download_apk}\n- Dashboard Owner: {link_dashboard} (login memakai email {email_owner} & password yang Anda buat saat mendaftar)\n- Store Key Cabang Utama: {store_key} (ambil di Dashboard Owner -> Kelola Cabang)\n\nCara Aktivasi Aplikasi HP (Tanpa Password Default):\nSaat pertama kali membuka aplikasi HP, masukkan Store Key cabang pada layar onboarding, lalu buat sendiri Username & Password Owner untuk HP tersebut. Seluruh fitur Pro (termasuk cabang tambahan) otomatis terbuka.\n\nURL Form Jemput Pelanggan:\n- Semua Cabang: {link_jemput_usaha}\n- Cabang Utama (Bio IG / WA): {link_jemput_cabang}\n\nSimpan email ini baik-baik.\n\nSalam,\nTim Simpun',
+        freeTemplate: 'Halo {nama_owner},\n\nSelamat datang di Simpun! Akun Anda berhasil dibuat (Paket FREE — 100% Offline).\n\nIdentitas & Aktivasi:\n- Tenant ID: {tenant_id} | Outlet ID (Cabang Utama): {outlet_id}\n- Link Download APK: {link_download_apk}\n- Dashboard Owner: {link_dashboard} (login memakai email {email_owner} & password yang Anda buat saat mendaftar)\n- Store Key Cabang Utama: {store_key}\n\nCara Aktivasi Aplikasi HP (Tanpa Password Default):\nSaat pertama kali membuka aplikasi HP, masukkan Store Key di atas pada layar onboarding, lalu buat sendiri Username & Password Owner untuk HP tersebut. Nama Usaha, No. HP, Nama Owner, dan status paket (Free) otomatis terhubung.\n\nCatatan: Fitur cloud & multi-cabang (Tracking Publik, Form Jemput, Branding, Voucher Lintas Cabang, & Tambah Cabang) akan aktif otomatis setelah upgrade ke paket Pro di Dashboard Owner.\n\nSalam,\nTim Simpun'
       }
     };
 
@@ -592,12 +592,13 @@
           </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Usaha</th><th>Owner / WA</th><th>Paket</th><th>Cabang</th><th>Expired</th><th>Status</th><th>Aksi</th></tr></thead>
+              <thead><tr><th>Usaha</th><th>Owner / WA</th><th>Sumber</th><th>Paket</th><th>Cabang</th><th>Expired</th><th>Status</th><th>Aksi</th></tr></thead>
               <tbody>
                 ${rows.map((t) => `
                   <tr>
                     <td><strong>${t.name}</strong></td>
                     <td>${t.owner}<div style="font-size:11px;color:var(--muted)">${t.phone}</div></td>
+                    <td><span class="chip" style="background:${t.source === 'admin_bypass' ? '#FEF3C7' : '#EFF6FF'};color:${t.source === 'admin_bypass' ? '#92400E' : '#1D4ED8'};">${t.source === 'admin_bypass' ? 'Bypass Admin' : 'Mandiri'}</span></td>
                     <td><span class="chip ${t.plan === 'pro' ? 'chip-pro' : 'chip-free'}">${t.plan.toUpperCase()}</span></td>
                     <td>${t.outlets} / ${t.maxOutlets}</td>
                     <td>${t.expires}</td>
@@ -868,6 +869,7 @@ Tim Simpun</textarea>
       if (tenantsRes && Array.isArray(tenantsRes.tenants)) {
         STATE.tenants = tenantsRes.tenants.map((t) => ({
           id: t.id, name: t.name, owner: t.owner_name, email: t.owner_email,
+          source: t.registration_source || 'self',
           plan: t.plan, outlets: t.max_outlets, maxOutlets: t.max_outlets,
           status: t.subscription_status,
           expires: t.expires_at ? String(t.expires_at).slice(0, 10) : '-'
@@ -934,13 +936,12 @@ Tim Simpun</textarea>
         `- Tenant ID: ${r.tenant_id || 1} | Outlet ID (Cabang Utama): ${r.outlet_id || 1}`,
         `- Link Download APK: ${STATE.email.apkDownloadUrl || '-'}`,
         `- Dashboard Owner: ${r.dashboard_url || 'https://cabang.simpun.biz.id/login.html'} (login memakai email ${r.email} & password awal: ${r.password})`,
-        '- Username Awal Aplikasi HP: owner',
-        '- Password Awal Aplikasi HP: admin123',
         `- Store Key Cabang Utama: ${r.store_key}`,
         '',
+        'Cara Aktivasi Aplikasi HP (Tanpa Password Default):',
         isPro
-          ? 'Saat login pertama di aplikasi HP (pakai owner / admin123), masukkan Store Key di atas pada layar onboarding agar seluruh fitur Pro terbuka otomatis.'
-          : 'Saat login pertama di aplikasi HP (pakai owner / admin123), masukkan Store Key di atas pada layar onboarding agar Nama Usaha, No. HP, Nama Owner, dan status paket (Free) otomatis terhubung.',
+          ? 'Saat pertama kali membuka aplikasi HP, masukkan Store Key cabang pada layar onboarding, lalu buat sendiri Username & Password Owner untuk HP tersebut. Seluruh fitur Pro (termasuk cabang tambahan) otomatis terbuka.'
+          : 'Saat pertama kali membuka aplikasi HP, masukkan Store Key di atas pada layar onboarding, lalu buat sendiri Username & Password Owner untuk HP tersebut. Nama Usaha, No. HP, Nama Owner, dan status paket (Free) otomatis terhubung.',
         '',
         ...(isPro ? [
           'URL Form Jemput Pelanggan:',
@@ -951,7 +952,7 @@ Tim Simpun</textarea>
           'Catatan: Fitur cloud & multi-cabang (Tracking Publik, Form Jemput, Branding, Voucher Lintas Cabang, & Tambah Cabang) akan aktif otomatis setelah upgrade ke paket Pro di Dashboard Owner.',
           ''
         ]),
-        'Simpan file ini baik-baik. Segera ganti password lokal aplikasi HP & password Dashboard Owner setelah login pertama.',
+        'Simpan file ini baik-baik. Segera ganti password Dashboard Owner setelah login pertama.',
         'Catatan: Akun didaftarkan manual oleh Super Admin (email tidak dikirim otomatis).',
         '',
         'Salam,',

@@ -56,7 +56,7 @@ func (s *Server) HandleAdminTenants(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		rows, err := s.DB.Query(r.Context(), `
-			SELECT id, name, owner_name, owner_email, COALESCE(owner_phone,''), plan, max_outlets, subscription_status, expires_at, created_at
+			SELECT id, name, owner_name, owner_email, COALESCE(owner_phone,''), plan, max_outlets, subscription_status, COALESCE(registration_source, 'self'), expires_at, created_at
 			FROM tenants ORDER BY created_at DESC LIMIT 200
 		`)
 		if err != nil {
@@ -67,14 +67,15 @@ func (s *Server) HandleAdminTenants(w http.ResponseWriter, r *http.Request) {
 		list := make([]map[string]any, 0)
 		for rows.Next() {
 			var id int64
-			var name, oname, email, phone, plan, status string
+			var name, oname, email, phone, plan, status, regSource string
 			var maxO int
 			var exp *time.Time
 			var cAt time.Time
-			if rows.Scan(&id, &name, &oname, &email, &phone, &plan, &maxO, &status, &exp, &cAt) == nil {
+			if rows.Scan(&id, &name, &oname, &email, &phone, &plan, &maxO, &status, &regSource, &exp, &cAt) == nil {
 				list = append(list, map[string]any{
 					"id": id, "name": name, "owner_name": oname, "owner_email": email, "owner_phone": phone,
-					"plan": plan, "max_outlets": maxO, "subscription_status": status, "expires_at": exp, "created_at": cAt,
+					"plan": plan, "max_outlets": maxO, "subscription_status": status,
+					"registration_source": regSource, "expires_at": exp, "created_at": cAt,
 				})
 			}
 		}
@@ -283,8 +284,8 @@ func (s *Server) HandleAdminCreateTenant(w http.ResponseWriter, r *http.Request)
 
 	var tenantID, outletID int64
 	err = tx.QueryRow(ctx, `
-		INSERT INTO tenants (name, owner_name, owner_email, owner_phone, plan, max_outlets, subscription_status, expires_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+		INSERT INTO tenants (name, owner_name, owner_email, owner_phone, plan, max_outlets, subscription_status, registration_source, expires_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,'admin_bypass',$8)
 		RETURNING id
 	`, bizName, ownerName, email, phone, activePlan, maxOutlets, subStatus, expiresAt).Scan(&tenantID)
 	if err != nil {

@@ -111,11 +111,9 @@ func (s *Server) HandleOwnerRegister(w http.ResponseWriter, r *http.Request) {
 					<li>Tenant ID: <b>%d</b> | Outlet ID (Cabang Utama): <b>%d</b></li>
 					<li>Dashboard Owner: <a href="https://cabang.%s/login.html">https://cabang.%s/login.html</a> (login memakai email <b>%s</b> &amp; password yang Anda buat saat mendaftar)</li>
 					<li>Store Key Cabang Utama: <code>%s</code></li>
-					<li>Username Awal Aplikasi HP: <code>owner</code></li>
-					<li>Password Awal Aplikasi HP: <code>admin123</code></li>
 					<li>Link Download APK: <a href="%s">%s</a></li>
 				</ul>
-				<p>Saat login pertama di aplikasi HP (pakai <code>owner</code> / <code>admin123</code>), masukkan <b>Store Key</b> di atas agar Nama Usaha, No. HP, Nama Owner, dan status paket (Free) otomatis terhubung.</p>
+				<p>Saat pertama kali membuka aplikasi HP, masukkan <b>Store Key</b> di atas pada layar onboarding lalu <b>buat sendiri Username &amp; Password Owner</b> untuk HP tersebut (tanpa password default). Nama Usaha, No. HP, Nama Owner, dan status paket (Free) otomatis terhubung.</p>
 				<p>Seluruh fitur kasir offline dapat langsung digunakan gratis selamanya. Fitur cloud &amp; multi-cabang (Link Tracking, Form Jemput, Branding, Voucher Lintas Cabang, dan Tambah Cabang) akan aktif otomatis setelah Anda upgrade ke paket <b>Pro</b> melalui Dashboard Owner.</p>
 			`, html.EscapeString(toName), html.EscapeString(biz), tid, oid, domain, domain, html.EscapeString(toEmail), sk, apkURL, apkURL)
 			_ = s.SendBrevoEmail(context.Background(), toEmail, toName, "Selamat Datang di Simpun — Aktivasi Paket Free", htmlBody)
@@ -265,6 +263,15 @@ func (s *Server) HandleOwnerSubscribe(w http.ResponseWriter, r *http.Request) {
 		req.Method = "doit"
 	}
 
+	var regSource string
+	_ = s.DB.QueryRow(r.Context(), `SELECT COALESCE(registration_source, 'self') FROM tenants WHERE id = $1`, claims.TenantID).Scan(&regSource)
+	if regSource == "admin_bypass" {
+		WriteJSON(w, http.StatusForbidden, map[string]string{
+			"error": "Perpanjangan akun ini dikelola oleh Admin Simpun. Silakan hubungi admin untuk memperpanjang layanan.",
+		})
+		return
+	}
+
 	var monthly, yearly int
 	if err := s.DB.QueryRow(r.Context(), `SELECT monthly_price, yearly_price FROM plans WHERE code = $1 AND is_active = TRUE`, req.PlanCode).Scan(&monthly, &yearly); err != nil {
 		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "paket tidak ditemukan"})
@@ -315,12 +322,12 @@ func (s *Server) HandleOwnerSubscription(w http.ResponseWriter, r *http.Request)
 	if claims == nil {
 		return
 	}
-	var plan, status string
+	var plan, status, regSource string
 	var maxOutlets int
 	var expiresAt *time.Time
 	err := s.DB.QueryRow(r.Context(), `
-		SELECT plan, max_outlets, subscription_status, expires_at FROM tenants WHERE id = $1
-	`, claims.TenantID).Scan(&plan, &maxOutlets, &status, &expiresAt)
+		SELECT plan, max_outlets, subscription_status, COALESCE(registration_source, 'self'), expires_at FROM tenants WHERE id = $1
+	`, claims.TenantID).Scan(&plan, &maxOutlets, &status, &regSource, &expiresAt)
 	if err != nil {
 		WriteJSON(w, http.StatusNotFound, map[string]string{"error": "tenant tidak ditemukan"})
 		return
@@ -346,7 +353,8 @@ func (s *Server) HandleOwnerSubscription(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{
-		"plan": plan, "max_outlets": maxOutlets, "subscription_status": status, "expires_at": expiresAt, "invoices": history,
+		"plan": plan, "max_outlets": maxOutlets, "subscription_status": status,
+		"registration_source": regSource, "expires_at": expiresAt, "invoices": history,
 	})
 }
 

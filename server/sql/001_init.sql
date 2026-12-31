@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS tenants (
     plan                TEXT NOT NULL DEFAULT 'free' REFERENCES plans(code),
     max_outlets         INTEGER NOT NULL DEFAULT 1,
     subscription_status TEXT NOT NULL DEFAULT 'trial', -- 'trial' | 'active' | 'pending_payment' | 'suspended'
+    registration_source TEXT NOT NULL DEFAULT 'self',  -- 'self' | 'admin_bypass'
     expires_at          TIMESTAMPTZ,
     branding_logo_url   TEXT,
     tracking_promo_text TEXT,

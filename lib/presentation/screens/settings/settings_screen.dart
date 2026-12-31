@@ -561,8 +561,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               _buildSettingTile(
                                 context: context,
                                 icon: Icons.account_balance_wallet,
-                                title: 'Deposit, Kuota & Loyalitas',
-                                subtitle: 'Saldo member, kuota kg, poin & preferensi',
+                                title: 'Deposit & Loyalitas',
+                                subtitle: 'Saldo deposit member, poin & preferensi',
                                 onTap: () {
                                   Navigator.push(
                                     context,

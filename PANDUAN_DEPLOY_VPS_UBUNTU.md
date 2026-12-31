@@ -302,13 +302,14 @@ Buka di browser:
 ### Ringkasan Alur Aktivasi & Aplikasi Mobile
 1. **Pendaftaran Mandiri (Free / Pro) di `cabang.simpun.biz.id/login.html`:**
    - Login **Dashboard Owner** memakai **email & password yang dibuat sendiri saat mendaftar**.
-   - **Free:** email sambutan otomatis dikirim saat daftar (berisi `Store Key` 8 karakter & kredensial awal aplikasi HP `owner` / `admin123`).
-   - **Pro:** email aktivasi + invoice dikirim **setelah pembayaran terverifikasi `paid`** (berisi URL Form Jemput cabang, arahan mengambil `Store Key` di Dashboard Owner → Kelola Cabang, & kredensial awal aplikasi HP `owner` / `admin123`).
+   - **Free:** email sambutan otomatis dikirim saat daftar (berisi `Store Key` 8 karakter & link APK — tanpa password default HP).
+   - **Pro:** email aktivasi + invoice dikirim **setelah pembayaran terverifikasi `paid`** (berisi URL Form Jemput cabang & arahan mengambil `Store Key` di Dashboard Owner → Kelola Cabang).
    - **Bypass Daftar oleh Super Admin:** tidak mengirim email; menghasilkan file `.txt` yang bisa diunduh + upload bukti bayar / tandai lunas.
-2. **Aktivasi di Aplikasi HP (Offline-First):**
-   - Login awal pakai **`owner` / `admin123`**.
-   - Layar **Onboarding Store Key** muncul otomatis (cukup input **Store Key 8 karakter** — URL server `api.simpun.biz.id` & tracking `track.simpun.biz.id` sudah otomatis di dalam aplikasi).
-   - Progress bar mengambil Nama Usaha, Cabang, Nama Owner, No. HP, dan status paket (**`PRO`** / **`FREE`**). Bila **`PRO`**, aplikasi otomatis melakukan `syncNow()` awal (layanan, voucher, & saldo deposit).
+2. **Aktivasi di Aplikasi HP (Offline-First, Tanpa Password Default):**
+   - Saat pertama kali dibuka, layar **Onboarding 2 Langkah** muncul otomatis:
+     1. Masukkan **Store Key 8 karakter** cabang (utama maupun cabang tambahan) — atau lewati untuk mode offline murni. Progress bar mengambil Nama Usaha, Cabang, Nama Owner, No. HP, dan status paket (**`PRO`** / **`FREE`**), plus `syncNow()` awal bila **`PRO`**.
+     2. **Buat sendiri Username & Password Owner** untuk HP tersebut (langsung masuk ke Dashboard tanpa login ulang).
+   - Paket **Pro** melekat pada akun usaha (`tenant_id`), sehingga HP Cabang Utama maupun Cabang 2–5 otomatis berstatus **`PRO`**.
    - Setelah masuk `MainScreen`, sinkronisasi 2 arah berjalan **otomatis diam-diam** saat aplikasi dibuka & kembali dari background.
    - Menu **Koneksi Cabang (Cloud)** di Pengaturan hanya berisi **Store Key**, **Pulihkan dari Cloud** (Pro — memulihkan layanan, voucher, pelanggan & saldo deposit, order, item, & stok), dan **Cek Pembaruan Aplikasi**.
 

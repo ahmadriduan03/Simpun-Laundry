@@ -46,7 +46,6 @@ class _DepositScreenState extends State<DepositScreen> {
 
   void _showManageCustomerSheet(Customer customer) {
     final balanceController = TextEditingController();
-    final quotaController = TextEditingController();
     final pointsController = TextEditingController(
       text: customer.loyaltyPoints.toString(),
     );
@@ -74,7 +73,7 @@ class _DepositScreenState extends State<DepositScreen> {
             children: [
               Text(customer.name, style: AppTypography.titleLarge),
               Text(
-                'Saldo: ${CurrencyFormatter.format(customer.depositBalance)} • Kuota: ${customer.quotaKg.toStringAsFixed(1)} kg • Poin: ${customer.loyaltyPoints}',
+                'Saldo: ${CurrencyFormatter.format(customer.depositBalance)} • Poin: ${customer.loyaltyPoints}',
                 style: AppTypography.bodySmall,
               ),
               const SizedBox(height: AppSpacing.md),
@@ -116,51 +115,6 @@ class _DepositScreenState extends State<DepositScreen> {
                         isTopUp: false,
                       ),
                       child: const Text('Pakai Saldo'),
-                    ),
-                  ),
-                ],
-              ),
-              const Divider(height: AppSpacing.xl),
-
-              // Kuota kg
-              TextField(
-                controller: quotaController,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: InputDecoration(
-                  labelText: 'Paket Kuota (kg)',
-                  border: OutlineInputBorder(borderRadius: AppRadius.mdRadius),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Row(
-                children: [
-                  Expanded(
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppThemeColors.primary,
-                        foregroundColor: Colors.white,
-                      ),
-                      onPressed: () => _handleQuota(
-                        sheetContext,
-                        customer,
-                        quotaController.text,
-                        isTopUp: true,
-                      ),
-                      child: const Text('Tambah Kuota'),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => _handleQuota(
-                        sheetContext,
-                        customer,
-                        quotaController.text,
-                        isTopUp: false,
-                      ),
-                      child: const Text('Pakai Kuota'),
                     ),
                   ),
                 ],
@@ -263,43 +217,6 @@ class _DepositScreenState extends State<DepositScreen> {
     }
   }
 
-  Future<void> _handleQuota(
-    BuildContext sheetContext,
-    Customer customer,
-    String rawQuota, {
-    required bool isTopUp,
-  }) async {
-    final quota = double.tryParse(rawQuota.trim());
-    if (quota == null || quota <= 0 || customer.id == null) return;
-
-    final navigator = Navigator.of(sheetContext);
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      await _depositRepo.adjustQuota(
-        customerId: customer.id!,
-        quotaKg: quota,
-        isTopUp: isTopUp,
-      );
-      navigator.pop();
-      await _loadCustomers();
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            isTopUp ? 'Kuota berhasil ditambahkan' : 'Kuota berhasil dipotong',
-          ),
-          backgroundColor: AppThemeColors.success,
-        ),
-      );
-    } catch (e) {
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text('$e'),
-          backgroundColor: AppThemeColors.error,
-        ),
-      );
-    }
-  }
-
   Future<void> _showHistoryDialog(Customer customer) async {
     if (customer.id == null) return;
     final List<DepositTransaction> history =
@@ -359,7 +276,7 @@ class _DepositScreenState extends State<DepositScreen> {
     return Scaffold(
       backgroundColor: AppThemeColors.background,
       appBar: AppBar(
-        title: const Text('Deposit, Kuota & Loyalitas'),
+        title: const Text('Deposit & Loyalitas'),
         backgroundColor: AppThemeColors.primary,
         foregroundColor: Colors.white,
       ),
@@ -395,7 +312,7 @@ class _DepositScreenState extends State<DepositScreen> {
                         ),
                         const SizedBox(height: AppSpacing.xs),
                         Text(
-                          'Tambahkan pelanggan di menu Pelanggan atau buat Order Baru untuk mulai mengelola saldo & kuota.',
+                          'Tambahkan pelanggan di menu Pelanggan atau buat Order Baru untuk mulai mengelola saldo deposit.',
                           textAlign: TextAlign.center,
                           style: AppTypography.bodySmall.copyWith(
                             color: AppThemeColors.textSecondary,
@@ -434,7 +351,7 @@ class _DepositScreenState extends State<DepositScreen> {
                             style: AppTypography.titleMedium,
                           ),
                           subtitle: Text(
-                            'Saldo: ${CurrencyFormatter.format(customer.depositBalance)} • Kuota: ${customer.quotaKg.toStringAsFixed(1)} kg • ${customer.loyaltyPoints} poin',
+                            'Saldo: ${CurrencyFormatter.format(customer.depositBalance)} • ${customer.loyaltyPoints} poin',
                             style: AppTypography.bodySmall,
                           ),
                           trailing: const Icon(Icons.chevron_right),

@@ -648,7 +648,38 @@
       const p = DATA.finance[state.period];
       const maxRev = Math.max(...Object.values(p).map((x) => x.revenue), 1);
 
+      const sub = (window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.sub) || { plan: 'pro', subscription_status: 'active', registration_source: 'self', expires_at: null };
+      const isPro = sub.plan === 'pro';
+      const isBypass = sub.registration_source === 'admin_bypass';
+      const expText = sub.expires_at ? String(sub.expires_at).slice(0, 10) : (isPro ? '-' : 'Selamanya (Offline)');
+      const expDate = sub.expires_at ? new Date(sub.expires_at) : null;
+      const daysLeft = expDate ? Math.ceil((expDate.getTime() - Date.now()) / 86400000) : null;
+      const isExpired = isPro && daysLeft !== null && daysLeft < 0;
+      const badgeCls = isExpired ? 'chip-danger' : (isPro ? 'chip-done' : 'chip-pending');
+      const badgeText = isExpired ? 'EXPIRED' : (isPro ? 'PRO AKTIF' : 'FREE (OFFLINE)');
+
       return `
+        <div class="card" style="margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border-color:${isExpired ? '#FECACA' : (isPro ? '#BFDBFE' : '#E5E7EB')};background:${isExpired ? '#FEF2F2' : (isPro ? '#EFF5FF' : '#FFFFFF')};">
+          <div style="min-width:220px;">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
+              <strong style="font-size:14px;">Paket &amp; Masa Aktif</strong>
+              <span class="chip ${badgeCls}">${badgeText}</span>
+              <span class="chip" style="background:#F3F4F6;color:#374151;">${isBypass ? 'Bypass Admin' : 'Daftar Mandiri'}</span>
+            </div>
+            <div style="font-size:12.5px;color:var(--text-secondary);line-height:1.5;">
+              Masa aktif sampai: <strong>${expText}</strong>${daysLeft !== null ? (daysLeft < 0 ? ` (lewat ${Math.abs(daysLeft)} hari)` : ` (sisa ${daysLeft} hari)`) : ''}
+              ${isBypass
+                ? '<br/>Akun Anda terdaftar melalui Admin Simpun. Untuk perpanjangan atau perubahan paket, silakan hubungi Admin.'
+                : (isPro ? '<br/>Perpanjang sebelum habis — sisa hari otomatis ditambahkan.' : '<br/>Upgrade ke Pro untuk mengaktifkan multi-cabang, tracking publik, form jemput &amp; cloud restore.')}
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${isBypass
+              ? `<a class="btn btn-primary btn-sm" href="https://wa.me/6285248481527?text=${encodeURIComponent('Halo Admin Simpun, saya ingin memperpanjang layanan akun laundry saya.')}" target="_blank" rel="noopener">Hubungi Admin (WA)</a>`
+              : `<button class="btn btn-sm" type="button" onclick="startOwnerRenewal('monthly')">${isPro ? 'Perpanjang 1 Bulan' : 'Upgrade Pro (Bulanan)'}</button>
+                 <button class="btn btn-primary btn-sm" type="button" onclick="startOwnerRenewal('yearly')">${isPro ? 'Perpanjang 1 Tahun (Hemat 1 Bln)' : 'Upgrade Pro (Tahunan)'}</button>`}
+          </div>
+        </div>
         <div class="kpi-grid">
           <div class="card">
             <div class="kpi-label">Total Omzet</div>
@@ -821,10 +852,10 @@
       const list = DATA.customers.filter((c) => matchOutlet(c.outlet));
       return `
         <div class="card">
-          <div class="card-title">Pelanggan, Saldo Deposit, Kuota & Loyalitas</div>
+          <div class="card-title">Pelanggan, Saldo Deposit &amp; Loyalitas</div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Nama</th><th>Cabang</th><th>No HP</th><th>Order</th><th>Total Belanja</th><th>Saldo</th><th>Kuota</th><th>Poin</th><th>Preferensi</th></tr></thead>
+              <thead><tr><th>Nama</th><th>Cabang</th><th>No HP</th><th>Order</th><th>Total Belanja</th><th>Saldo</th><th>Poin</th><th>Preferensi</th></tr></thead>
               <tbody>
                 ${list.map((c) => `
                   <tr>
@@ -834,7 +865,6 @@
                     <td>${c.orders}</td>
                     <td>${rupiah(c.spent)}</td>
                     <td class="text-success">${rupiah(c.deposit)}</td>
-                    <td>${c.quota} kg</td>
                     <td>${c.points}</td>
                     <td>${c.pref}</td>
                   </tr>
@@ -909,7 +939,7 @@
             <span>Daftar Cabang & Koneksi HP Kasir</span>
             ${(window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.sub && window.SIMPUN_OWNER_LIVE.sub.plan !== 'pro')
               ? `<span class="chip chip-pending">Tambah cabang aktif di Pro</span>`
-              : `<button class="btn btn-primary btn-sm" onclick="openModal('Tambah Cabang Baru', 'Di versi produksi, form ini membuat outlet_id dan store_key unik yang dimasukkan 1 kali ke menu Settings → Koneksi Cabang pada HP kasir.')">+ Tambah Cabang</button>`}
+              : `<button class="btn btn-primary btn-sm" onclick="openModal('Tambah Cabang Baru', 'Di versi produksi, form ini membuat outlet_id dan Store Key 8 karakter unik. Masukkan Store Key tersebut pada layar onboarding saat pertama kali membuka aplikasi HP cabang baru, lalu buat Username &amp; Password Owner HP itu sendiri.')">+ Tambah Cabang</button>`}
           </div>
           <div class="table-wrap">
             <table>
@@ -1600,6 +1630,23 @@
           render();
         }
       }
+    }
+
+    async function startOwnerRenewal(cycle) {
+      if (!window.simpunOwnerApi.token()) {
+        alert('Mode demo: pada akun live daftar mandiri, tombol ini langsung membuka checkout doit.id untuk ' + (cycle === 'yearly' ? 'Pro Tahunan (Rp 979.000)' : 'Pro Bulanan (Rp 89.000)') + '.');
+        return;
+      }
+      const res = await window.simpunOwnerApi.subscribe(cycle, 'qris', 'doit');
+      if (!res) {
+        alert('Gagal membuat tagihan perpanjangan. Jika akun Anda didaftarkan melalui Admin, silakan hubungi Admin Simpun.');
+        return;
+      }
+      if (res.checkout_url) {
+        window.open(res.checkout_url, '_blank', 'noopener');
+        return;
+      }
+      alert(`Invoice perpanjangan dibuat: ${res.invoice_no || '-'} (Rp ${Number(res.amount || 0).toLocaleString('id-ID')}). Silakan selesaikan pembayaran.`);
     }
 
     async function loadLiveOwnerData() {

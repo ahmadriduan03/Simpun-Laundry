@@ -789,7 +789,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                   child: Text(
                     _selectedCustomer == null
                         ? 'Pilih pelanggan terdaftar di atas untuk memakai saldo Deposit.'
-                        : 'Saldo Deposit tersedia: ${CurrencyFormatter.format(_selectedCustomer!.depositBalance)} • Kuota: ${_selectedCustomer!.quotaKg.toStringAsFixed(1)} kg (saldo akan terpotong otomatis saat order disimpan)',
+                        : 'Saldo Deposit tersedia: ${CurrencyFormatter.format(_selectedCustomer!.depositBalance)} (terpotong otomatis saat order disimpan)',
                     style: GoogleFonts.poppins(
                       fontSize: 12,
                       color: _selectedCustomer == null

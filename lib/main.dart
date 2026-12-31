@@ -122,6 +122,13 @@ class _AuthWrapperState extends State<AuthWrapper> {
       return OnboardingScreen(onComplete: _onOnboardingComplete);
     }
 
+    if (_showStoreKeyOnboarding) {
+      return StoreKeyOnboardingScreen(
+        createOwnerAccount: true,
+        onComplete: _onStoreKeyOnboardingComplete,
+      );
+    }
+
     return BlocBuilder<AuthCubit, AuthState>(
       builder: (context, state) {
         // Show splash screen while checking auth status
@@ -137,13 +144,8 @@ class _AuthWrapperState extends State<AuthWrapper> {
           );
         }
 
-        // Show Store Key onboarding once after first login, then MainScreen
+        // Show main screen if authenticated
         if (state is AuthAuthenticated) {
-          if (_showStoreKeyOnboarding) {
-            return StoreKeyOnboardingScreen(
-              onComplete: _onStoreKeyOnboardingComplete,
-            );
-          }
           return const MainScreen();
         }
 
