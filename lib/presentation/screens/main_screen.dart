@@ -39,7 +39,10 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       _syncService.triggerBackgroundSync(refreshPlan: true);
       _startAutoSyncTimer();
-      AppUpdateService().checkAndPromptUpdate(context, silent: true);
+      Future.delayed(const Duration(milliseconds: 500), () {
+        if (!mounted) return;
+        AppUpdateService().checkAndPromptUpdate(context, silent: true);
+      });
     });
   }
 

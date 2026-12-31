@@ -3,8 +3,8 @@ class AppConstants {
 
   // App Info
   static const String appName = 'Simpun';
-  static const String appVersion = '1.0.2';
-  static const int appBuildNumber = 3;
+  static const String appVersion = '1.0.3';
+  static const int appBuildNumber = 4;
   static const String appDescription = 'Aplikasi Kasir Laundry UMKM Indonesia - Full Offline, Jalan Tanpa Internet!';
 
   // Database

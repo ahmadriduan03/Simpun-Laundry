@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_laundry_offline_app/core/constants/app_constants.dart';
 import 'package:flutter_laundry_offline_app/core/theme/app_theme.dart';
@@ -22,19 +23,27 @@ class AppUpdateInfo {
     required this.changelog,
     required this.forceUpdate,
   });
+
+  /// Kunci unik rilis untuk menyimpan status sudah ditutup / diklik update.
+  String get releaseKey => '${latestVersion.trim()}+$buildNumber';
 }
 
 /// Pengecekan update APK eksternal dari server Go (`GET /api/v1/app/version`).
-/// Tanpa dependensi pub baru (pure dart:io HttpClient + url_launcher).
+/// Tanpa dependensi pub baru (pure dart:io HttpClient + url_launcher + shared_preferences).
 class AppUpdateService {
   static final AppUpdateService _instance = AppUpdateService._internal();
   factory AppUpdateService() => _instance;
   AppUpdateService._internal();
 
   final SettingsRepository _settingsRepository = SettingsRepository();
-  static const Duration _timeout = Duration(seconds: 5);
+  static const Duration _timeout = Duration(seconds: 10);
+  static const String _prefDismissedKey = 'simpun_dismissed_update_key';
+
+  /// State reaktif agar banner di Halaman Depan langsung sinkron saat pop-up ditutup / diklik update.
+  final ValueNotifier<AppUpdateInfo?> availableUpdateNotifier = ValueNotifier<AppUpdateInfo?>(null);
+
   bool _isDialogOpen = false;
-  int? _dismissedBuildNumber;
+  bool _isChecking = false;
 
   /// Mengecek apakah versi server lebih baru dari versi aplikasi saat ini.
   bool _isNewerVersion(String remoteVersion, int remoteBuild) {
@@ -48,6 +57,22 @@ class AppUpdateService {
       if (r < l) return false;
     }
     return false;
+  }
+
+  /// Mengecek apakah versi pembaruan ini sudah pernah ditutup atau diklik update oleh pengguna.
+  Future<bool> isUpdateDismissed(AppUpdateInfo info) async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_prefDismissedKey) == info.releaseKey;
+  }
+
+  /// Menyimpan bahwa versi pembaruan ini sudah ditutup/direspon,
+  /// sehingga tidak muncul lagi di Halaman Depan maupun Koneksi Cabang sampai ada versi baru.
+  Future<void> dismissUpdate(AppUpdateInfo info) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefDismissedKey, info.releaseKey);
+    if (availableUpdateNotifier.value?.releaseKey == info.releaseKey) {
+      availableUpdateNotifier.value = null;
+    }
   }
 
   /// Mengambil info update terbaru bila versi server lebih baru; null jika sudah terbaru/offline.
@@ -66,7 +91,7 @@ class AppUpdateService {
       final decoded = jsonDecode(body);
       if (decoded is! Map<String, dynamic>) return null;
 
-      final latestVersion = (decoded['latest_version'] ?? '1.0.0').toString();
+      final latestVersion = (decoded['latest_version'] ?? '1.0.0').toString().trim();
       final buildNumber = int.tryParse((decoded['build_number'] ?? '1').toString()) ?? 1;
       final downloadUrl = (decoded['download_url'] ?? '').toString().trim();
       final changelog = (decoded['changelog'] ?? '').toString().trim();
@@ -87,19 +112,32 @@ class AppUpdateService {
     }
   }
 
-  /// Menampilkan pop-up pembaruan aplikasi dengan daftar Changelog yang bisa digulir.
+  /// Menampilkan pop-up pembaruan aplikasi dengan daftar Changelog yang bisa digulir
+  /// dan tombol Close (X) + Tutup yang selalu tersedia.
   Future<void> showUpdateDialog(BuildContext context, AppUpdateInfo info) async {
     if (_isDialogOpen || !context.mounted) return;
     _isDialogOpen = true;
     final scrollController = ScrollController();
+
+    Future<void> closeAndDismiss(BuildContext dialogCtx) async {
+      await dismissUpdate(info);
+      if (dialogCtx.mounted) Navigator.pop(dialogCtx);
+    }
+
     try {
       await showDialog<void>(
         context: context,
-        barrierDismissible: !info.forceUpdate,
+        barrierDismissible: true,
         builder: (dialogCtx) => PopScope(
-          canPop: !info.forceUpdate,
+          canPop: true,
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop) {
+              dismissUpdate(info);
+            }
+          },
           child: AlertDialog(
             shape: RoundedRectangleBorder(borderRadius: AppRadius.lgRadius),
+            titlePadding: const EdgeInsets.fromLTRB(20, 14, 8, 0),
             title: Row(
               children: [
                 const Icon(Icons.system_update, color: AppThemeColors.primary),
@@ -109,6 +147,11 @@ class AppUpdateService {
                     'Update Tersedia v${info.latestVersion}',
                     style: AppTypography.titleMedium.copyWith(fontWeight: FontWeight.w700),
                   ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close, color: AppThemeColors.textSecondary),
+                  tooltip: 'Tutup',
+                  onPressed: () => closeAndDismiss(dialogCtx),
                 ),
               ],
             ),
@@ -133,6 +176,16 @@ class AppUpdateService {
                       ),
                     ),
                   ),
+                  if (info.forceUpdate) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      'Pembaruan ini sangat disarankan untuk kestabilan & keamanan.',
+                      style: AppTypography.labelSmall.copyWith(
+                        color: AppThemeColors.warning,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                   if (info.changelog.isNotEmpty) ...[
                     const SizedBox(height: AppSpacing.md),
                     Text(
@@ -168,23 +221,20 @@ class AppUpdateService {
               ),
             ),
             actions: [
-              if (!info.forceUpdate)
-                TextButton(
-                  onPressed: () {
-                    _dismissedBuildNumber = info.buildNumber;
-                    Navigator.pop(dialogCtx);
-                  },
-                  child: const Text('Nanti'),
-                ),
+              TextButton(
+                onPressed: () => closeAndDismiss(dialogCtx),
+                child: const Text('Tutup'),
+              ),
               ElevatedButton.icon(
                 onPressed: () async {
+                  await dismissUpdate(info);
                   final uri = Uri.tryParse(info.downloadUrl);
                   if (uri != null &&
                       (uri.scheme == 'https' || uri.scheme == 'http') &&
                       uri.host.isNotEmpty) {
                     await launchUrl(uri, mode: LaunchMode.externalApplication);
                   }
-                  if (!info.forceUpdate && dialogCtx.mounted) Navigator.pop(dialogCtx);
+                  if (dialogCtx.mounted) Navigator.pop(dialogCtx);
                 },
                 icon: const Icon(Icons.download, size: 18),
                 label: const Text('Update Aplikasi'),
@@ -203,12 +253,27 @@ class AppUpdateService {
     }
   }
 
-  /// Cek update ke server. Jika `silent == true`, error/offline diabaikan diam-diam
-  /// dan tidak memunculkan pop-up berulang jika build sudah ditekan "Nanti" pada sesi ini.
+  /// Cek update ke server.
+  /// - Jika versi sudah pernah ditutup / diklik update, pop-up & banner tidak muncul lagi
+  ///   di Halaman Depan maupun Koneksi Cabang sampai ada update yang lebih baru.
+  /// - Saat dipanggil diam-diam (`silent: true`) ketika aplikasi dibuka/reload, mencoba 1x ulang
+  ///   jika koneksi awal belum siap.
   Future<void> checkAndPromptUpdate(BuildContext context, {bool silent = true}) async {
+    if (_isChecking || _isDialogOpen) return;
+    _isChecking = true;
     try {
-      final info = await fetchAvailableUpdate();
+      AppUpdateInfo? info;
+      try {
+        info = await fetchAvailableUpdate();
+      } catch (_) {
+        if (!silent) rethrow;
+        // Coba sekali lagi saat cold-start / jaringan baru aktif.
+        await Future.delayed(const Duration(seconds: 2));
+        info = await fetchAvailableUpdate();
+      }
+
       if (info == null) {
+        availableUpdateNotifier.value = null;
         if (!silent && context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -219,9 +284,22 @@ class AppUpdateService {
         }
         return;
       }
-      if (silent && !info.forceUpdate && _dismissedBuildNumber == info.buildNumber) {
+
+      if (await isUpdateDismissed(info)) {
+        availableUpdateNotifier.value = null;
+        if (!silent && context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Info update v${info.latestVersion} sudah pernah ditutup/dibuka. Anda akan diberi tahu saat ada update baru.',
+              ),
+            ),
+          );
+        }
         return;
       }
+
+      availableUpdateNotifier.value = info;
       if (!context.mounted) return;
       await showUpdateDialog(context, info);
     } catch (_) {
@@ -230,6 +308,8 @@ class AppUpdateService {
           const SnackBar(content: Text('Gagal mengecek pembaruan. Periksa koneksi internet.')),
         );
       }
+    } finally {
+      _isChecking = false;
     }
   }
 }

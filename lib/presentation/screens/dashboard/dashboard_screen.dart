@@ -39,7 +39,6 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   final AppUpdateService _updateService = AppUpdateService();
   bool _isPro = false;
   int _pickupCount = 0;
-  AppUpdateInfo? _availableUpdate;
   Timer? _pickupBadgeTimer;
 
   @override
@@ -54,10 +53,11 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   Future<void> _checkUpdateBanner() async {
     try {
       final info = await _updateService.fetchAvailableUpdate();
-      if (!mounted) return;
-      if (info?.buildNumber != _availableUpdate?.buildNumber) {
-        setState(() => _availableUpdate = info);
+      if (info == null || await _updateService.isUpdateDismissed(info)) {
+        _updateService.availableUpdateNotifier.value = null;
+        return;
       }
+      _updateService.availableUpdateNotifier.value = info;
     } catch (_) {
       // Offline / gagal jaringan: abaikan diam-diam.
     }
@@ -171,10 +171,16 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            if (_availableUpdate != null) ...[
-                              _buildUpdateBanner(_availableUpdate!),
-                              const SizedBox(height: AppSpacing.lg),
-                            ],
+                            ValueListenableBuilder<AppUpdateInfo?>(
+                              valueListenable: _updateService.availableUpdateNotifier,
+                              builder: (context, updateInfo, _) {
+                                if (updateInfo == null) return const SizedBox.shrink();
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+                                  child: _buildUpdateBanner(updateInfo),
+                                );
+                              },
+                            ),
                             // Quick Actions
                             _buildQuickActions(),
 
@@ -249,7 +255,13 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, color: AppThemeColors.primary),
+              IconButton(
+                icon: const Icon(Icons.close, size: 18, color: AppThemeColors.textSecondary),
+                tooltip: 'Tutup',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                onPressed: () => _updateService.dismissUpdate(info),
+              ),
             ],
           ),
         ),
