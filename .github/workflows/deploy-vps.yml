@@ -1,0 +1,127 @@
+name: Deploy VPS (Manual SSH)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Pilih cakupan update di VPS"
+        required: true
+        type: choice
+        default: "web-and-api"
+        options:
+          - web-only
+          - web-and-api
+      reload_caddy:
+        description: "Salin ulang Caddyfile & reload Caddy (centang bila Caddyfile berubah)"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: deploy-vps-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to Production VPS
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Verify VPS SSH secrets
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          if [ -z "$VPS_HOST" ] || [ -z "$VPS_USER" ] || [ -z "$VPS_SSH_KEY" ]; then
+            echo "::error::Secret VPS belum lengkap. Set VPS_HOST, VPS_USER, dan VPS_SSH_KEY (opsional: VPS_PORT) di Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+      - name: Setup SSH key
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          PORT="${VPS_PORT:-22}"
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > "$HOME/.ssh/deploy_key"
+          chmod 600 "$HOME/.ssh/deploy_key"
+          ssh-keyscan -T 10 -p "$PORT" "$VPS_HOST" >> "$HOME/.ssh/known_hosts" 2>/dev/null
+          chmod 644 "$HOME/.ssh/known_hosts"
+
+      - name: Deploy via SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          DEPLOY_MODE: ${{ inputs.mode }}
+          RELOAD_CADDY: ${{ inputs.reload_caddy }}
+        run: |
+          PORT="${VPS_PORT:-22}"
+          ARG=""
+          if [ "$DEPLOY_MODE" = "web-and-api" ]; then
+            ARG="--with-api"
+          fi
+
+          ssh -i "$HOME/.ssh/deploy_key" -p "$PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes "${VPS_USER}@${VPS_HOST}" \
+            "DEPLOY_ARG='${ARG}' RELOAD_CADDY='${RELOAD_CADDY}' bash -s" <<'REMOTE'
+          set -euo pipefail
+
+          SUDO=""
+          if [ "$(id -u)" -ne 0 ]; then
+            SUDO="sudo"
+          fi
+
+          if [ ! -f /opt/simpun/deploy/update-web.sh ]; then
+            echo "ERROR: /opt/simpun/deploy/update-web.sh tidak ditemukan di VPS." >&2
+            exit 1
+          fi
+
+          # Jalankan salinan sementara agar skrip tidak tertimpa saat menyalin folder deploy/
+          cp /opt/simpun/deploy/update-web.sh /tmp/simpun-update-web.sh
+          chmod +x /tmp/simpun-update-web.sh
+          trap 'rm -f /tmp/simpun-update-web.sh' EXIT
+
+          if [ -n "$DEPLOY_ARG" ]; then
+            $SUDO /tmp/simpun-update-web.sh "$DEPLOY_ARG"
+          else
+            $SUDO /tmp/simpun-update-web.sh
+          fi
+
+          if [ "$RELOAD_CADDY" = "true" ]; then
+            echo "[Caddy] Menyalin Caddyfile, validasi, & reload..."
+            $SUDO cp /opt/simpun/deploy/Caddyfile /etc/caddy/Caddyfile
+            $SUDO caddy validate --config /etc/caddy/Caddyfile
+            $SUDO systemctl reload caddy
+          fi
+
+          echo "[Health Check] Memeriksa http://127.0.0.1:8080/health ..."
+          curl -fsS --max-time 10 --retry 5 --retry-delay 1 --retry-connrefused http://127.0.0.1:8080/health
+          echo ""
+          REMOTE
+
+      - name: Write deployment summary
+        if: success()
+        env:
+          DEPLOY_MODE: ${{ inputs.mode }}
+          RELOAD_CADDY: ${{ inputs.reload_caddy }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          {
+            echo "## Deploy VPS Selesai"
+            echo ""
+            echo "| Item | Nilai |"
+            echo "|---|---|"
+            echo "| Commit | \`${COMMIT_SHA:0:7}\` |"
+            echo "| Mode | \`${DEPLOY_MODE}\` |"
+            echo "| Reload Caddy | \`${RELOAD_CADDY}\` |"
+            echo "| Health Check | \`OK\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Cleanup SSH key
+        if: always()
+        run: rm -f "$HOME/.ssh/deploy_key" "$HOME/.ssh/known_hosts"

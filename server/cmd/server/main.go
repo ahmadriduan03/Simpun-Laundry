@@ -43,8 +43,9 @@ func main() {
 	mux.HandleFunc("/health", srv.HandleHealth)
 	mux.HandleFunc("/api/v1/app/version", publicLimiter.Wrap(srv.HandleAppVersion))
 
-	// Tracking publik & Form Request Jemput
+	// Tracking publik, daftar paket & Form Request Jemput
 	mux.HandleFunc("/api/v1/tracking/", publicLimiter.Wrap(srv.HandleTracking))
+	mux.HandleFunc("/api/v1/public/plans", publicLimiter.Wrap(srv.HandlePublicPlans))
 	mux.HandleFunc("/api/v1/public/branches", publicLimiter.Wrap(srv.HandlePublicBranches))
 	mux.HandleFunc("/api/v1/pickup-requests", publicLimiter.Wrap(srv.HandlePickupRequests))
 

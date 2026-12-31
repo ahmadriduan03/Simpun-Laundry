@@ -345,7 +345,23 @@ Buka di browser:
 
 ## Langkah 10 — Update Web, Backend Go, & APK
 
-### Update Web / Backend Go (via GitHub)
+### Update Otomatis via Tombol GitHub Actions (Manual SSH)
+File workflow `.github/workflows/deploy-vps.yml` sudah tersedia dan **tidak berjalan otomatis saat `git push`** (harus diklik manual di tab **Actions** → **Deploy VPS (Manual SSH)** → **Run workflow**, sama seperti build APK).
+
+Siapkan SSH key 1 kali di terminal VPS:
+```bash
+ssh-keygen -t ed25519 -C "github-actions-simpun" -f ~/.ssh/simpun_gh_deploy -N ""
+cat ~/.ssh/simpun_gh_deploy.pub >> ~/.ssh/authorized_keys
+chmod 600 ~/.ssh/authorized_keys
+cat ~/.ssh/simpun_gh_deploy   # salin seluruh isi private key ke secret VPS_SSH_KEY
+```
+Lalu tambahkan secret di GitHub → **Settings → Secrets and variables → Actions**:
+- `VPS_HOST`: IP publik VPS Anda
+- `VPS_USER`: user SSH (mis. `root`)
+- `VPS_SSH_KEY`: isi private key `~/.ssh/simpun_gh_deploy`
+- `VPS_PORT`: *(opsional)* port SSH, default `22`
+
+### Update Web / Backend Go (Manual di Terminal VPS)
 Gunakan skrip otomatis jika sudah tersedia:
 ```bash
 chmod +x /opt/simpun/deploy/update-web.sh

@@ -712,6 +712,15 @@
       const badgeCls = isExpired ? 'chip-danger' : (isPro ? 'chip-done' : 'chip-pending');
       const badgeText = isExpired ? 'EXPIRED' : (isPro ? 'PRO AKTIF' : 'FREE (OFFLINE)');
 
+      const proPlanLive = (window.SIMPUN_PUBLIC_PLANS || []).find((p) => String(p.code || '').toLowerCase() === 'pro') || { monthly_price: 89000, yearly_price: 979000 };
+      const proMonthly = Number(proPlanLive.monthly_price || 0);
+      const proYearly = Number(proPlanLive.yearly_price || 0);
+      const proSave = (proMonthly * 12) - proYearly;
+      const proSaveMonths = proMonthly > 0 ? Math.round(proSave / proMonthly) : 0;
+      const proSaveLabel = (proSave > 0 && proSaveMonths >= 1 && Math.abs(proSave - proSaveMonths * proMonthly) < Math.max(1000, proMonthly * 0.05))
+        ? `Hemat ${proSaveMonths} Bln`
+        : (proSave > 0 ? `Hemat ${rupiah(proSave)}` : '');
+
       const liveOutlets = window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.outlets && Array.isArray(window.SIMPUN_OWNER_LIVE.outlets.outlets)
         ? window.SIMPUN_OWNER_LIVE.outlets.outlets
         : null;
@@ -734,8 +743,8 @@
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             ${isBypass
               ? `<a class="btn btn-primary btn-sm" href="https://wa.me/6285248481527?text=${encodeURIComponent('Halo Admin Simpun, saya ingin memperpanjang layanan akun laundry saya.')}" target="_blank" rel="noopener">Hubungi Admin (WA)</a>`
-              : `<button class="btn btn-sm" type="button" onclick="startOwnerRenewal('monthly')">${isPro ? 'Perpanjang 1 Bulan' : 'Upgrade Pro (Bulanan)'}</button>
-                 <button class="btn btn-primary btn-sm" type="button" onclick="startOwnerRenewal('yearly')">${isPro ? 'Perpanjang 1 Tahun (Hemat 1 Bln)' : 'Upgrade Pro (Tahunan)'}</button>`}
+              : `<button class="btn btn-sm" type="button" onclick="startOwnerRenewal('monthly')">${isPro ? `Perpanjang 1 Bulan (${rupiah(proMonthly)})` : `Upgrade Pro Bulanan (${rupiah(proMonthly)})`}</button>
+                 <button class="btn btn-primary btn-sm" type="button" onclick="startOwnerRenewal('yearly')">${isPro ? `Perpanjang 1 Tahun (${rupiah(proYearly)}${proSaveLabel ? ' • ' + proSaveLabel : ''})` : `Upgrade Pro Tahunan (${rupiah(proYearly)}${proSaveLabel ? ' • ' + proSaveLabel : ''})`}</button>`}
           </div>
         </div>
         <div class="kpi-grid">
@@ -2095,8 +2104,9 @@
     }
 
     async function startOwnerRenewal(cycle) {
+      const proPlanLive = (window.SIMPUN_PUBLIC_PLANS || []).find((p) => String(p.code || '').toLowerCase() === 'pro') || { monthly_price: 89000, yearly_price: 979000 };
       if (!window.simpunOwnerApi.token()) {
-        alert('Mode demo: pada akun live daftar mandiri, tombol ini langsung membuka checkout doit.id untuk ' + (cycle === 'yearly' ? 'Pro Tahunan (Rp 979.000)' : 'Pro Bulanan (Rp 89.000)') + '.');
+        alert('Mode demo: pada akun live daftar mandiri, tombol ini langsung membuka checkout doit.id untuk ' + (cycle === 'yearly' ? `Pro Tahunan (${rupiah(proPlanLive.yearly_price)})` : `Pro Bulanan (${rupiah(proPlanLive.monthly_price)})`) + '.');
         return;
       }
       const res = await window.simpunOwnerApi.subscribe(cycle, 'qris', 'doit');
@@ -2281,7 +2291,21 @@
       } catch (_) { /* Abaikan saat mode offline/demo */ }
     }
 
+    async function loadPublicPlans() {
+      if (location.protocol === 'file:') return;
+      try {
+        const res = await fetch('/api/v1/public/plans', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && Array.isArray(data.plans)) {
+          window.SIMPUN_PUBLIC_PLANS = data.plans;
+          render();
+        }
+      } catch (_) { /* Fallback ke harga default bila offline */ }
+    }
+
     render();
+    loadPublicPlans();
     loadLiveOwnerData().catch(() => {});
     checkWebUpdateBanner();
   </script>

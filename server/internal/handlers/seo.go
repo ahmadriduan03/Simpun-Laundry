@@ -79,6 +79,50 @@ func (s *Server) HandleAppVersion(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// HandlePublicPlans returns active subscription plans for Landing Page & Owner Dashboard pricing.
+func (s *Server) HandlePublicPlans(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		WriteJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method tidak diizinkan"})
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	if s.DB == nil {
+		WriteJSON(w, http.StatusOK, map[string]any{
+			"plans": []map[string]any{
+				{"code": "free", "name": "Free (Offline)", "monthly_price": 0, "yearly_price": 0, "max_outlets": 1},
+				{"code": "pro", "name": "Pro (Cloud & Multi-Cabang)", "monthly_price": 89000, "yearly_price": 979000, "max_outlets": 5},
+			},
+		})
+		return
+	}
+	rows, err := s.DB.Query(r.Context(), `
+		SELECT code, name, monthly_price, yearly_price, max_outlets
+		FROM plans
+		WHERE is_active = TRUE
+		ORDER BY monthly_price ASC, code ASC
+	`)
+	if err != nil {
+		WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal membaca daftar paket"})
+		return
+	}
+	defer rows.Close()
+	plans := make([]map[string]any, 0)
+	for rows.Next() {
+		var code, name string
+		var monthlyPrice, yearlyPrice, maxOutlets int
+		if rows.Scan(&code, &name, &monthlyPrice, &yearlyPrice, &maxOutlets) == nil {
+			plans = append(plans, map[string]any{
+				"code":          code,
+				"name":          name,
+				"monthly_price": monthlyPrice,
+				"yearly_price":  yearlyPrice,
+				"max_outlets":   maxOutlets,
+			})
+		}
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"plans": plans})
+}
+
 // HandleTracking mengembalikan 1 status order publik berdasarkan tracking_token acak.
 func (s *Server) HandleTracking(w http.ResponseWriter, r *http.Request) {
 	token := strings.TrimSpace(strings.TrimPrefix(r.URL.Path, "/api/v1/tracking/"))

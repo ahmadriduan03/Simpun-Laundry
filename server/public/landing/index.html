@@ -524,9 +524,9 @@
         </div>
         <div class="pricing-grid">
           <div class="price-card">
-            <div class="price-name">Free (Offline)</div>
-            <div class="price-amount">Rp 0</div>
-            <div class="price-sub">Cocok untuk 1 gerai laundry pemula</div>
+            <div class="price-name" id="freeName">Free (Offline)</div>
+            <div class="price-amount" id="freePrice">Rp 0</div>
+            <div class="price-sub" id="freeSub">Cocok untuk 1 gerai laundry pemula</div>
             <ul class="price-list">
               <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>Semua fitur kasir offline (kg, pcs, m²)</li>
               <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>Struk &amp; label kantong thermal Bluetooth</li>
@@ -536,7 +536,7 @@
             <a class="btn" href="https://cabang.simpun.biz.id/login.html?tab=register&amp;plan=free">Mulai Gratis</a>
           </div>
           <div class="price-card featured">
-            <div class="price-name">Pro (Cloud &amp; Multi-Cabang)</div>
+            <div class="price-name" id="proName">Pro (Cloud &amp; Multi-Cabang)</div>
             <div class="price-amount" id="proPrice">Rp 89.000</div>
             <div class="price-sub" id="proSub">per bulan • hingga 5 cabang</div>
             <ul class="price-list">
@@ -654,22 +654,97 @@
 
     const btnM = document.getElementById('billMonthly');
     const btnY = document.getElementById('billYearly');
+    const freeName = document.getElementById('freeName');
+    const freePrice = document.getElementById('freePrice');
+    const freeSub = document.getElementById('freeSub');
+    const proName = document.getElementById('proName');
     const proPrice = document.getElementById('proPrice');
     const proSub = document.getElementById('proSub');
 
+    const formatRupiah = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+    let activeBilling = 'monthly';
+    let proPlan = { name: 'Pro (Cloud & Multi-Cabang)', monthly_price: 89000, yearly_price: 979000, max_outlets: 5 };
+
+    function renderPricing() {
+      const m = Number(proPlan.monthly_price || 0);
+      const y = Number(proPlan.yearly_price || 0);
+      const maxO = Number(proPlan.max_outlets || 5);
+      const save = (m * 12) - y;
+      const saveMonths = m > 0 ? Math.round(save / m) : 0;
+
+      if (proName && proPlan.name) proName.textContent = proPlan.name;
+      if (save > 0 && saveMonths >= 1 && Math.abs(save - saveMonths * m) < Math.max(1000, m * 0.05)) {
+        btnY.textContent = `Tahunan (Hemat ${saveMonths} Bulan)`;
+      } else if (save > 0) {
+        btnY.textContent = `Tahunan (Hemat ${formatRupiah(save)})`;
+      } else {
+        btnY.textContent = 'Tahunan';
+      }
+
+      if (activeBilling === 'yearly') {
+        btnY.classList.add('active');
+        btnM.classList.remove('active');
+        proPrice.textContent = formatRupiah(y);
+        proSub.textContent = `per tahun • hingga ${maxO} cabang`;
+      } else {
+        btnM.classList.add('active');
+        btnY.classList.remove('active');
+        proPrice.textContent = formatRupiah(m);
+        proSub.textContent = `per bulan • hingga ${maxO} cabang`;
+      }
+    }
+
     btnM.addEventListener('click', () => {
-      btnM.classList.add('active');
-      btnY.classList.remove('active');
-      proPrice.textContent = 'Rp 89.000';
-      proSub.textContent = 'per bulan • hingga 5 cabang';
+      activeBilling = 'monthly';
+      renderPricing();
     });
 
     btnY.addEventListener('click', () => {
-      btnY.classList.add('active');
-      btnM.classList.remove('active');
-      proPrice.textContent = 'Rp 979.000';
-      proSub.textContent = 'per tahun • hingga 5 cabang';
+      activeBilling = 'yearly';
+      renderPricing();
     });
+
+    // Ambil harga terbaru langsung dari database PostgreSQL (via API publik)
+    if (location.protocol !== 'file:') {
+      fetch('/api/v1/public/plans', { cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!data || !Array.isArray(data.plans)) return;
+          const free = data.plans.find((p) => String(p.code || '').toLowerCase() === 'free');
+          const pro = data.plans.find((p) => String(p.code || '').toLowerCase() === 'pro');
+          if (free) {
+            if (freeName && free.name) freeName.textContent = free.name;
+            if (freePrice) freePrice.textContent = formatRupiah(free.monthly_price || 0);
+            if (freeSub && Number(free.max_outlets || 1) >= 1) {
+              freeSub.textContent = `Cocok untuk ${Number(free.max_outlets || 1)} gerai laundry pemula`;
+            }
+          }
+          if (pro) {
+            proPlan = {
+              name: pro.name || proPlan.name,
+              monthly_price: Number(pro.monthly_price || 0),
+              yearly_price: Number(pro.yearly_price || 0),
+              max_outlets: Number(pro.max_outlets || 1)
+            };
+            renderPricing();
+            // Sinkronkan juga structured data JSON-LD pada DOM
+            const ld = document.querySelector('script[type="application/ld+json"]');
+            if (ld) {
+              try {
+                const parsed = JSON.parse(ld.textContent);
+                if (Array.isArray(parsed.offers)) {
+                  const proOffer = parsed.offers.find((o) => String(o.name || '').toLowerCase().includes('pro'));
+                  if (proOffer) {
+                    proOffer.price = String(proPlan.monthly_price);
+                    ld.textContent = JSON.stringify(parsed);
+                  }
+                }
+              } catch (_) {}
+            }
+          }
+        })
+        .catch(() => { /* Gunakan harga fallback statis bila API tidak terjangkau */ });
+    }
 
     // Animasi muncul halus saat di-scroll (hormati prefers-reduced-motion)
     const revealEls = document.querySelectorAll('.reveal');
