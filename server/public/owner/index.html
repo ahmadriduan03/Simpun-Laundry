@@ -2753,40 +2753,125 @@
 
     async function checkWebUpdateBanner() {
       try {
-        const res = await fetch('/api/v1/app/version');
+        const res = await fetch('/api/v1/app/version', { cache: 'no-store' });
         if (!res.ok) return;
         const data = await res.json();
         const ver = String(data.web_version || '').trim();
         const note = String(data.web_changelog || '').trim();
         if (!ver || !note) return;
         if (localStorage.getItem('simpun_seen_web_version') === ver) return;
-        if (document.getElementById('webUpdateBanner')) return;
+        if (document.getElementById('webUpdateModal')) return;
 
-        const banner = document.createElement('div');
-        banner.id = 'webUpdateBanner';
-        banner.style.cssText = 'margin:12px 16px 0;padding:12px 14px;border-radius:12px;background:#E8F3FF;border:1px solid #93C5FD;color:#0842A0;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;font-size:12.5px;line-height:1.5;';
-        const content = document.createElement('div');
-        const title = document.createElement('strong');
-        title.textContent = `Update Web v${ver}: `;
-        content.appendChild(title);
-        content.appendChild(document.createTextNode(note.replace(/\n/g, ' • ')));
+        const backdrop = document.createElement('div');
+        backdrop.id = 'webUpdateModal';
+        backdrop.className = 'modal-backdrop show';
+        backdrop.setAttribute('role', 'dialog');
+        backdrop.setAttribute('aria-modal', 'true');
+        backdrop.setAttribute('aria-labelledby', 'webUpdateTitle');
+        backdrop.style.zIndex = '80';
+
+        const card = document.createElement('div');
+        card.className = 'modal';
+        card.style.cssText = 'max-width:480px;width:100%;padding:22px;border-radius:16px;';
+
+        const header = document.createElement('div');
+        header.style.cssText = 'display:flex;align-items:center;gap:12px;margin-bottom:14px;';
+
+        const iconWrap = document.createElement('div');
+        iconWrap.style.cssText = 'width:40px;height:40px;border-radius:10px;background:var(--primary-surface);color:var(--primary);display:flex;align-items:center;justify-content:center;flex-shrink:0;';
+        iconWrap.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"/><path d="M12 18v4"/><path d="m4.93 4.93 2.83 2.83"/><path d="m16.24 16.24 2.83 2.83"/><path d="M2 12h4"/><path d="M18 12h4"/><path d="m4.93 19.07 2.83-2.83"/><path d="m16.24 7.76 2.83-2.83"/></svg>';
+
+        const titleWrap = document.createElement('div');
+        titleWrap.style.cssText = 'min-width:0;flex:1;';
+        const title = document.createElement('h3');
+        title.id = 'webUpdateTitle';
+        title.textContent = 'Pembaruan Dashboard Web';
+        title.style.cssText = 'font-size:15.5px;font-weight:700;margin:0;color:var(--text);line-height:1.3;';
+        const verLine = document.createElement('div');
+        verLine.style.cssText = 'margin-top:4px;display:flex;align-items:center;gap:8px;';
+        const verChip = document.createElement('span');
+        verChip.className = 'chip chip-process';
+        verChip.textContent = `Versi ${ver}`;
+        verLine.appendChild(verChip);
+        titleWrap.appendChild(title);
+        titleWrap.appendChild(verLine);
+
+        header.appendChild(iconWrap);
+        header.appendChild(titleWrap);
+
+        const label = document.createElement('div');
+        label.textContent = 'Catatan Perubahan (Changelog):';
+        label.style.cssText = 'font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:8px;';
+
+        const scrollBox = document.createElement('div');
+        scrollBox.style.cssText = 'max-height:240px;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--surface-subtle);border:1px solid var(--border);border-radius:10px;padding:12px 14px;font-size:12.5px;line-height:1.6;color:var(--text);margin-bottom:16px;';
+
+        const lines = note.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        let listEl = null;
+        lines.forEach((line) => {
+          const isBullet = /^[-•*]\s+/.test(line);
+          if (isBullet) {
+            if (!listEl) {
+              listEl = document.createElement('ul');
+              listEl.style.cssText = 'margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;';
+              scrollBox.appendChild(listEl);
+            }
+            const li = document.createElement('li');
+            li.textContent = line.replace(/^[-•*]\s+/, '');
+            listEl.appendChild(li);
+          } else {
+            listEl = null;
+            const p = document.createElement('p');
+            p.textContent = line;
+            p.style.cssText = 'margin:0 0 8px;color:var(--text);font-size:12.5px;line-height:1.6;';
+            scrollBox.appendChild(p);
+          }
+        });
+        if (scrollBox.lastElementChild && scrollBox.lastElementChild.tagName === 'P') {
+          scrollBox.lastElementChild.style.marginBottom = '0';
+        }
+
+        const actions = document.createElement('div');
+        actions.className = 'modal-actions';
+        actions.style.cssText = 'display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;';
+
+        const closePopup = (markSeen) => {
+          if (markSeen) {
+            localStorage.setItem('simpun_seen_web_version', ver);
+          }
+          document.removeEventListener('keydown', onEsc);
+          backdrop.remove();
+        };
+        const onEsc = (e) => {
+          if (e.key === 'Escape') closePopup(false);
+        };
+
+        const laterBtn = document.createElement('button');
+        laterBtn.type = 'button';
+        laterBtn.className = 'btn';
+        laterBtn.textContent = 'Nanti';
+        laterBtn.addEventListener('click', () => closePopup(false));
+
         const okBtn = document.createElement('button');
         okBtn.type = 'button';
+        okBtn.className = 'btn btn-primary';
         okBtn.textContent = 'Mengerti';
-        okBtn.style.cssText = 'border:0;background:#0B63E5;color:#fff;padding:6px 12px;border-radius:8px;font:inherit;font-size:11.5px;font-weight:600;cursor:pointer;white-space:nowrap;';
-        okBtn.addEventListener('click', () => {
-          localStorage.setItem('simpun_seen_web_version', ver);
-          banner.remove();
+        okBtn.addEventListener('click', () => closePopup(true));
+
+        actions.appendChild(laterBtn);
+        actions.appendChild(okBtn);
+
+        backdrop.addEventListener('click', (e) => {
+          if (e.target === backdrop) closePopup(false);
         });
-        banner.appendChild(content);
-        banner.appendChild(okBtn);
-        const main = document.querySelector('.main') || document.body;
-        const topbar = main.querySelector('.topbar');
-        if (topbar && topbar.nextSibling) {
-          main.insertBefore(banner, topbar.nextSibling);
-        } else {
-          main.prepend(banner);
-        }
+        document.addEventListener('keydown', onEsc);
+
+        card.appendChild(header);
+        card.appendChild(label);
+        card.appendChild(scrollBox);
+        card.appendChild(actions);
+        backdrop.appendChild(card);
+        document.body.appendChild(backdrop);
       } catch (_) { /* Abaikan saat mode offline/demo */ }
     }
 
