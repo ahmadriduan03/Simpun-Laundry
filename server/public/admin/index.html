@@ -447,10 +447,11 @@
         { label: 'Nov 2026', amount: 890000 },
         { label: 'Des 2026', amount: 979000 }
       ],
-      gateway: { provider: 'doit', mode: 'sandbox', baseUrl: 'https://pay.doit.id', apiKey: 'pb_test_••••••••', webhookSecret: 'whsec_••••••••', bankInfo: 'BCA 1234567890 a.n. Simpun', adminWa: '6285248481527' },
+      gateway: { provider: 'doit', mode: 'sandbox', baseUrl: 'https://pay.doit.id', apiKey: '', webhookSecret: '', hasApiKey: false, hasWebhookSecret: false, bankInfo: 'BCA 1234567890 a.n. Simpun', adminWa: '6285248481527' },
       email: {
         baseUrl: 'https://api.brevo.com/v3',
-        apiKey: 'xkeysib-••••••••••••',
+        apiKey: '',
+        hasApiKey: false,
         senderEmail: 'noreply@simpun.biz.id',
         senderName: 'Simpun',
         apkDownloadUrl: 'https://drive.google.com/... (ganti ke Play Store setelah rilis)',
@@ -768,8 +769,14 @@
               </select>
             </div>
             <div class="field"><label>Base URL doit.id</label><input id="gwBaseUrl" value="${escHtml(g.baseUrl)}" /></div>
-            <div class="field"><label>API Key (pb_test_ / pb_live_)</label><input id="gwApiKey" type="password" value="${escHtml(g.apiKey)}" /></div>
-            <div class="field"><label>Webhook Signing Secret (PayBridge-Signature)</label><input id="gwWebhookSecret" type="password" value="${escHtml(g.webhookSecret)}" /></div>
+            <div class="field">
+              <label>API Key (pb_test_ / pb_live_) ${g.hasApiKey ? '<span class="chip chip-paid" style="margin-left:6px;font-size:10px;">Tersimpan</span>' : '<span class="chip chip-pending" style="margin-left:6px;font-size:10px;">Belum diatur</span>'}</label>
+              <input id="gwApiKey" type="password" value="${escHtml(g.apiKey)}" placeholder="${g.hasApiKey ? 'Sudah tersimpan (kosongkan jika tidak ganti)' : 'Masukkan API Key pb_live_ / pb_test_'}" autocomplete="new-password" />
+            </div>
+            <div class="field">
+              <label>Webhook Signing Secret (PayBridge-Signature) ${g.hasWebhookSecret ? '<span class="chip chip-paid" style="margin-left:6px;font-size:10px;">Tersimpan</span>' : '<span class="chip chip-pending" style="margin-left:6px;font-size:10px;">Belum diatur</span>'}</label>
+              <input id="gwWebhookSecret" type="password" value="${escHtml(g.webhookSecret)}" placeholder="${g.hasWebhookSecret ? 'Sudah tersimpan (kosongkan jika tidak ganti)' : 'Masukkan Webhook Secret'}" autocomplete="new-password" />
+            </div>
             <div class="field"><label>Info Rekening Transfer Manual</label><input id="gwBank" value="${escHtml(g.bankInfo)}" placeholder="Misal: BCA 1234567890 a.n. Simpun" /></div>
             <div class="field"><label>No. WhatsApp Konfirmasi Admin</label><input id="gwAdminWa" value="${escHtml(g.adminWa || '6285248481527')}" placeholder="6285248481527" /></div>
           </div>
@@ -791,7 +798,10 @@
           </div>
           <div class="form-grid">
             <div class="field"><label>Base URL Brevo API</label><input id="emailBaseUrl" value="${escHtml(s.baseUrl)}" /></div>
-            <div class="field"><label>API Key Brevo</label><input id="emailApiKey" type="password" value="${escHtml(s.apiKey)}" placeholder="xkeysib-..." /></div>
+            <div class="field">
+              <label>API Key Brevo ${s.hasApiKey ? '<span class="chip chip-paid" style="margin-left:6px;font-size:10px;">Tersimpan</span>' : '<span class="chip chip-pending" style="margin-left:6px;font-size:10px;">Belum diatur</span>'}</label>
+              <input id="emailApiKey" type="password" value="${escHtml(s.apiKey)}" placeholder="${s.hasApiKey ? 'Sudah tersimpan (kosongkan jika tidak ganti)' : 'xkeysib-...'}" autocomplete="new-password" />
+            </div>
             <div class="field"><label>Email Pengirim Terverifikasi</label><input id="emailSender" value="${escHtml(s.senderEmail)}" /></div>
             <div class="field"><label>Nama Pengirim</label><input id="emailSenderName" value="${escHtml(s.senderName)}" /></div>
           </div>
@@ -958,12 +968,20 @@ Tim Simpun</textarea>
         }));
       }
       if (gwRes) {
+        if (gwRes.doit_provider) STATE.gateway.provider = gwRes.doit_provider;
+        if (gwRes.doit_mode) STATE.gateway.mode = gwRes.doit_mode;
         if (gwRes.doit_base_url) STATE.gateway.baseUrl = gwRes.doit_base_url;
+        if (typeof gwRes.has_api_key === 'boolean') STATE.gateway.hasApiKey = gwRes.has_api_key;
+        if (typeof gwRes.has_webhook_secret === 'boolean') STATE.gateway.hasWebhookSecret = gwRes.has_webhook_secret;
+        STATE.gateway.apiKey = '';
+        STATE.gateway.webhookSecret = '';
         if (typeof gwRes.manual_bank_info === 'string') STATE.gateway.bankInfo = gwRes.manual_bank_info;
         if (gwRes.admin_whatsapp) STATE.gateway.adminWa = gwRes.admin_whatsapp;
       }
       if (emailRes) {
         if (emailRes.brevo_base_url) STATE.email.baseUrl = emailRes.brevo_base_url;
+        if (typeof emailRes.has_api_key === 'boolean') STATE.email.hasApiKey = emailRes.has_api_key;
+        STATE.email.apiKey = '';
         if (emailRes.brevo_sender_email) STATE.email.senderEmail = emailRes.brevo_sender_email;
         if (emailRes.brevo_sender_name) STATE.email.senderName = emailRes.brevo_sender_name;
         if (emailRes.apk_download_url) STATE.email.apkDownloadUrl = emailRes.apk_download_url;
@@ -1322,14 +1340,18 @@ Tim Simpun</textarea>
     }
 
     async function saveGateway() {
+      const provider = document.getElementById('gwProvider').value;
+      const mode = document.getElementById('gwMode').value;
       const baseUrl = document.getElementById('gwBaseUrl').value.trim();
       const bankInfo = document.getElementById('gwBank').value.trim();
       const adminWa = (document.getElementById('gwAdminWa') ? document.getElementById('gwAdminWa').value.trim() : '');
-      const payload = { doit_base_url: baseUrl, manual_bank_info: bankInfo, admin_whatsapp: adminWa };
+      const payload = { doit_provider: provider, doit_mode: mode, doit_base_url: baseUrl, manual_bank_info: bankInfo, admin_whatsapp: adminWa };
       const apiKeyEl = document.getElementById('gwApiKey');
       const whEl = document.getElementById('gwWebhookSecret');
-      if (apiKeyEl && apiKeyEl.value && !apiKeyEl.value.includes('••')) payload.doit_api_key = apiKeyEl.value.trim();
-      if (whEl && whEl.value && !whEl.value.includes('••')) payload.doit_webhook_secret = whEl.value.trim();
+      const newApiKey = apiKeyEl ? apiKeyEl.value.trim() : '';
+      const newWhSecret = whEl ? whEl.value.trim() : '';
+      if (newApiKey && !newApiKey.includes('••')) payload.doit_api_key = newApiKey;
+      if (newWhSecret && !newWhSecret.includes('••')) payload.doit_webhook_secret = newWhSecret;
       if (window.simpunAdminApi.token()) {
         const res = await window.simpunAdminApi.request('/api/v1/admin/settings/gateway', {
           method: 'PUT',
@@ -1340,11 +1362,16 @@ Tim Simpun</textarea>
           return;
         }
       }
-      STATE.gateway.provider = document.getElementById('gwProvider').value;
-      STATE.gateway.mode = document.getElementById('gwMode').value;
+      STATE.gateway.provider = provider;
+      STATE.gateway.mode = mode;
       STATE.gateway.baseUrl = baseUrl;
       STATE.gateway.bankInfo = bankInfo;
       STATE.gateway.adminWa = adminWa || STATE.gateway.adminWa;
+      if (payload.doit_api_key) STATE.gateway.hasApiKey = true;
+      if (payload.doit_webhook_secret) STATE.gateway.hasWebhookSecret = true;
+      STATE.gateway.apiKey = '';
+      STATE.gateway.webhookSecret = '';
+      render();
       showToast('Pengaturan Payment Gateway & Rekening Manual disimpan');
     }
 
@@ -1391,11 +1418,14 @@ Tim Simpun</textarea>
           return;
         }
       }
+      if (payload.brevo_api_key) STATE.email.hasApiKey = true;
+      STATE.email.apiKey = '';
       STATE.email.baseUrl = payload.brevo_base_url;
       STATE.email.senderEmail = payload.brevo_sender_email;
       STATE.email.senderName = payload.brevo_sender_name;
       STATE.email.apkDownloadUrl = payload.apk_download_url;
       STATE.email.template = document.getElementById('emailTemplate').value;
+      render();
       showToast('Konfigurasi Brevo API disimpan');
     }
 

@@ -721,7 +721,17 @@ func (s *Server) HandleAdminSettingsGateway(w http.ResponseWriter, r *http.Reque
 	}
 	switch r.Method {
 	case http.MethodGet:
+		provider := s.GetSetting(r.Context(), "doit_provider", "doit")
+		if provider != "manual" {
+			provider = "doit"
+		}
+		mode := s.GetSetting(r.Context(), "doit_mode", "sandbox")
+		if mode != "production" {
+			mode = "sandbox"
+		}
 		WriteJSON(w, http.StatusOK, map[string]any{
+			"doit_provider":      provider,
+			"doit_mode":          mode,
 			"doit_base_url":      s.GetSetting(r.Context(), "doit_base_url", s.Cfg.DoitBaseURL),
 			"has_api_key":        s.GetSetting(r.Context(), "doit_api_key", s.Cfg.DoitAPIKey) != "",
 			"has_webhook_secret": s.GetSetting(r.Context(), "doit_webhook_secret", s.Cfg.DoitWebhookSecret) != "",
@@ -737,6 +747,18 @@ func (s *Server) HandleAdminSettingsGateway(w http.ResponseWriter, r *http.Reque
 		if v := strings.TrimSpace(req["doit_base_url"]); v != "" && !isSafeExternalHTTPSURL(v) {
 			WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "doit_base_url harus URL https:// publik yang valid"})
 			return
+		}
+		if p := strings.ToLower(strings.TrimSpace(req["doit_provider"])); p == "doit" || p == "manual" {
+			_, _ = s.DB.Exec(r.Context(), `
+				INSERT INTO platform_settings (key, value, updated_at) VALUES ('doit_provider',$1,NOW())
+				ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+			`, p)
+		}
+		if m := strings.ToLower(strings.TrimSpace(req["doit_mode"])); m == "sandbox" || m == "production" {
+			_, _ = s.DB.Exec(r.Context(), `
+				INSERT INTO platform_settings (key, value, updated_at) VALUES ('doit_mode',$1,NOW())
+				ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+			`, m)
 		}
 		for _, k := range []string{"doit_base_url", "doit_api_key", "doit_webhook_secret"} {
 			if v := strings.TrimSpace(req[k]); v != "" {
