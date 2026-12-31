@@ -3,6 +3,7 @@
 ## 1. Git Commit & Push
 - **Jangan pernah** menjalankan `git commit` atau `git push` secara otomatis tanpa perintah eksplisit dari pengguna.
 - Semua perubahan tetap disimpan di **lokal** sampai pengguna meminta push.
+- **Pesan commit & draft changelog wajib berbahasa Indonesia** yang jelas dan ramah pengguna (karena `.github/workflows/release-production.yml` mengambil `git log -n 10 --pretty=format:'- %s'` langsung sebagai draft `changelog` siap copy-paste ke Panel Super Admin → `Update Aplikasi`). Hindari prefix teknis bahasa Inggris seperti `feat:` / `fix:`.
 
 ## 2. Aturan Kenaikan Versi & Rilis APK
 - **`git commit` / `git push` (biasa):**

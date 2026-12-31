@@ -26,6 +26,8 @@ class OrderFormScreen extends StatefulWidget {
   final String? initialNotes;
   final String? initialPickupAddress;
   final int? initialDeliveryFee;
+  final String? initialServiceName;
+  final double? initialServiceQty;
   final int? pickupRequestId;
 
   const OrderFormScreen({
@@ -35,6 +37,8 @@ class OrderFormScreen extends StatefulWidget {
     this.initialNotes,
     this.initialPickupAddress,
     this.initialDeliveryFee,
+    this.initialServiceName,
+    this.initialServiceQty,
     this.pickupRequestId,
   });
 
@@ -54,6 +58,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   DateTime _dueDate = DateTime.now().add(const Duration(days: 3));
   PaymentMethod _paymentMethod = PaymentMethod.cash;
   bool _isLoading = false;
+  bool _didApplyInitialService = false;
 
   // Selected customer
   Customer? _selectedCustomer;
@@ -95,6 +100,52 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
         widget.initialDeliveryFee! > 0) {
       _deliveryFeeController.text =
           ThousandSeparatorFormatter.format(widget.initialDeliveryFee!);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _tryApplyInitialService(context.read<ServiceCubit>().services);
+    });
+  }
+
+  void _tryApplyInitialService(List<Service> services) {
+    if (_didApplyInitialService) return;
+    final rawTarget = widget.initialServiceName?.trim().toLowerCase() ?? '';
+    if (rawTarget.isEmpty || services.isEmpty) return;
+
+    Service? matched;
+    for (final s in services) {
+      if (s.name.trim().toLowerCase() == rawTarget) {
+        matched = s;
+        break;
+      }
+    }
+    if (matched == null) {
+      for (final s in services) {
+        final name = s.name.trim().toLowerCase();
+        if (name.contains(rawTarget) || rawTarget.contains(name)) {
+          matched = s;
+          break;
+        }
+      }
+    }
+    if (matched == null) return;
+
+    double qty = widget.initialServiceQty ?? 1;
+    if (qty <= 0) qty = 1;
+    if (matched.unit == ServiceUnit.pcs) {
+      final rounded = qty.round();
+      qty = (rounded < 1 ? 1 : rounded).toDouble();
+    } else {
+      qty = double.parse(qty.toStringAsFixed(1));
+      if (qty <= 0) qty = 1;
+    }
+
+    _didApplyInitialService = true;
+    final alreadyExists = _items.any((e) => e.service.id == matched!.id);
+    if (!alreadyExists && mounted) {
+      setState(() {
+        _items.add(_OrderItemEntry(service: matched!, initialQuantity: qty));
+      });
     }
   }
 
@@ -975,7 +1026,12 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   }
 
   Widget _buildServiceSelector() {
-    return BlocBuilder<ServiceCubit, ServiceState>(
+    return BlocConsumer<ServiceCubit, ServiceState>(
+      listener: (context, state) {
+        if (!_didApplyInitialService) {
+          _tryApplyInitialService(context.read<ServiceCubit>().services);
+        }
+      },
       builder: (context, state) {
         final services = context.read<ServiceCubit>().services;
 
@@ -1267,8 +1323,9 @@ class _OrderItemEntry {
 
   _OrderItemEntry({
     required this.service,
-  })  : quantity = 1,
-        subtotal = service.price;
+    double initialQuantity = 1,
+  })  : quantity = initialQuantity > 0 ? initialQuantity : 1,
+        subtotal = (service.price * (initialQuantity > 0 ? initialQuantity : 1)).round();
 
   void updateSubtotal() {
     subtotal = (service.price * quantity).round();

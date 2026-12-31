@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_laundry_offline_app/core/constants/app_constants.dart';
+import 'package:flutter_laundry_offline_app/core/services/app_update_service.dart';
 import 'package:flutter_laundry_offline_app/core/services/tracking_sync_service.dart';
 import 'package:flutter_laundry_offline_app/core/theme/app_theme.dart';
 import 'package:flutter_laundry_offline_app/core/utils/currency_formatter.dart';
@@ -35,8 +36,10 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   late DashboardCubit _dashboardCubit;
   final SettingsRepository _settingsRepo = SettingsRepository();
   final TrackingSyncService _syncService = TrackingSyncService();
+  final AppUpdateService _updateService = AppUpdateService();
   bool _isPro = false;
   int _pickupCount = 0;
+  AppUpdateInfo? _availableUpdate;
   Timer? _pickupBadgeTimer;
 
   @override
@@ -45,12 +48,26 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     WidgetsBinding.instance.addObserver(this);
     _dashboardCubit = DashboardCubit()..loadDashboard();
     _loadPlanStatus();
+    _checkUpdateBanner();
+  }
+
+  Future<void> _checkUpdateBanner() async {
+    try {
+      final info = await _updateService.fetchAvailableUpdate();
+      if (!mounted) return;
+      if (info?.buildNumber != _availableUpdate?.buildNumber) {
+        setState(() => _availableUpdate = info);
+      }
+    } catch (_) {
+      // Offline / gagal jaringan: abaikan diam-diam.
+    }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _loadPlanStatus();
+      _checkUpdateBanner();
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive) {
       _stopPickupBadgeTimer();
@@ -134,7 +151,10 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
               return RefreshIndicator(
                 onRefresh: () async {
                   _dashboardCubit.loadDashboard();
-                  await _loadPlanStatus();
+                  await Future.wait([
+                    _loadPlanStatus(),
+                    _checkUpdateBanner(),
+                  ]);
                 },
                 color: AppThemeColors.primary,
                 child: SingleChildScrollView(
@@ -151,6 +171,10 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            if (_availableUpdate != null) ...[
+                              _buildUpdateBanner(_availableUpdate!),
+                              const SizedBox(height: AppSpacing.lg),
+                            ],
                             // Quick Actions
                             _buildQuickActions(),
 
@@ -176,6 +200,60 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
           ),
         );
       },
+    );
+  }
+
+  Widget _buildUpdateBanner(AppUpdateInfo info) {
+    return Material(
+      color: AppThemeColors.primarySurface,
+      borderRadius: AppRadius.mdRadius,
+      child: InkWell(
+        onTap: () => _updateService.showUpdateDialog(context, info),
+        borderRadius: AppRadius.mdRadius,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: AppRadius.mdRadius,
+            border: Border.all(color: AppThemeColors.primary.withValues(alpha: 0.4)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppThemeColors.primary,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(Icons.system_update, color: Colors.white, size: 20),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Pembaruan Tersedia v${info.latestVersion}',
+                      style: AppTypography.labelMedium.copyWith(
+                        color: AppThemeColors.primary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Ketuk untuk lihat detail Changelog & tombol update aplikasi.',
+                      style: AppTypography.bodySmall.copyWith(
+                        color: AppThemeColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right, color: AppThemeColors.primary),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

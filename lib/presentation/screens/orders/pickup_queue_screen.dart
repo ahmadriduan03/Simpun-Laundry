@@ -106,8 +106,29 @@ class _PickupQueueScreenState extends State<PickupQueueScreen> {
     final date = (req['pickup_date'] ?? '').toString();
     final slot = (req['pickup_slot'] ?? '').toString();
     final notes = (req['notes'] ?? '').toString().trim();
+    final estWeight = (req['estimated_weight_kg'] as num?)?.toDouble() ?? 0;
     final estShip = (req['estimated_shipping_fee'] as num?)?.toInt() ?? 0;
     final estTotal = (req['estimated_total_price'] as num?)?.toInt() ?? 0;
+
+    // Ekstrak nama layanan & estimasi qty dari format catatan Form Jemput web:
+    // "Layanan: Cuci Setrika (±3 kg × Rp 10.000 = Rp 30.000)"
+    String? initialServiceName;
+    double? initialServiceQty;
+    final svcMatch = RegExp(
+      r'Layanan:\s*(.+?)\s*\(±?([0-9]+(?:[.,][0-9]+)?)\s*[^)×]+\)',
+      caseSensitive: false,
+    ).firstMatch(notes);
+    if (svcMatch != null) {
+      initialServiceName = svcMatch.group(1)?.trim();
+      final rawQty = (svcMatch.group(2) ?? '').replaceAll(',', '.');
+      final parsedQty = double.tryParse(rawQty);
+      if (parsedQty != null && parsedQty > 0) {
+        initialServiceQty = parsedQty;
+      }
+    }
+    if ((initialServiceQty == null || initialServiceQty <= 0) && estWeight > 0) {
+      initialServiceQty = estWeight;
+    }
 
     final noteParts = <String>[
       if (refCode.isNotEmpty) '[$refCode]',
@@ -133,6 +154,8 @@ class _PickupQueueScreenState extends State<PickupQueueScreen> {
             initialPickupAddress: address,
             initialDeliveryFee: estShip,
             initialNotes: noteParts.join(' | '),
+            initialServiceName: initialServiceName,
+            initialServiceQty: initialServiceQty,
             pickupRequestId: id > 0 ? id : null,
           ),
         ),

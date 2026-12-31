@@ -61,6 +61,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       _syncService.triggerBackgroundSync(refreshPlan: true);
       _startAutoSyncTimer();
+      AppUpdateService().checkAndPromptUpdate(context, silent: true);
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive) {
       _stopAutoSyncTimer();
