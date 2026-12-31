@@ -1,4 +1,4 @@
-package com.jagoflutter.laundryoffline
+package id.biz.simpun.app
 
 import io.flutter.embedding.android.FlutterActivity
 

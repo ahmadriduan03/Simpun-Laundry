@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_laundry_offline_app/presentation/widgets/owner_only.dart';
 import 'package:flutter_laundry_offline_app/core/constants/app_constants.dart';
 import 'package:flutter_laundry_offline_app/core/theme/app_theme.dart';
+import 'package:flutter_laundry_offline_app/core/utils/password_helper.dart';
 import 'package:flutter_laundry_offline_app/data/models/user.dart';
 import 'package:flutter_laundry_offline_app/logic/cubits/auth/auth_cubit.dart';
 import 'package:flutter_laundry_offline_app/logic/cubits/auth/auth_state.dart';
@@ -147,11 +148,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   border: OutlineInputBorder(borderRadius: AppRadius.mdRadius),
                 ),
                 obscureText: true,
-                validator: (v) {
-                  if (v?.isEmpty == true) return 'Password tidak boleh kosong';
-                  if (v!.length < 6) return 'Minimal 6 karakter';
-                  return null;
-                },
+                validator: (v) => PasswordHelper.validatePassword(v ?? ''),
               ),
               const SizedBox(height: AppSpacing.md),
               TextFormField(

@@ -390,10 +390,14 @@ class DatabaseHelper {
     if (oldVersion < 6) {
       await _createV6Schema(db);
     }
+    if (oldVersion < 7) {
+      await _addColumnIfMissing(db, 'users', 'last_synced_at', 'TEXT');
+    }
   }
 
   Future<void> _createV6Schema(Database db) async {
     // Kolom sync pada tabel eksisting (aman jika dipanggil ulang)
+    await _addColumnIfMissing(db, 'users', 'last_synced_at', 'TEXT');
     await _addColumnIfMissing(db, 'orders', 'entity_uuid', 'TEXT');
     await _addColumnIfMissing(db, 'orders', 'tracking_token', 'TEXT');
     await _addColumnIfMissing(db, 'orders', 'last_synced_at', 'TEXT');

@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import 'package:flutter_laundry_offline_app/core/utils/date_formatter.dart';
 import 'package:flutter_laundry_offline_app/data/models/order_item.dart';
 import 'package:flutter_laundry_offline_app/data/models/payment.dart';
 
@@ -245,7 +246,7 @@ class Order extends Equatable {
   }
 
   // Helper methods
-  int get remainingPayment => totalPrice - paid;
+  int get remainingPayment => (totalPrice - paid).clamp(0, totalPrice);
   bool get isPaid => paid >= totalPrice;
   bool get hasDeposit => paid > 0 && paid < totalPrice;
 
@@ -258,7 +259,7 @@ class Order extends Equatable {
   bool get isOverdue {
     if (dueDate == null) return false;
     if (status == OrderStatus.done) return false;
-    return DateTime.now().isAfter(dueDate!);
+    return DateFormatter.isOverdue(dueDate);
   }
 
   // Get available next status transitions (flexible workflow)

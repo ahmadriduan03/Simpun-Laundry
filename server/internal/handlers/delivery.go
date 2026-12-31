@@ -3,6 +3,7 @@ package handlers
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -34,7 +35,10 @@ func (s *Server) HandlePublicBranches(w http.ResponseWriter, r *http.Request) {
 		FROM outlets o
 		JOIN tenants t ON t.id = o.tenant_id
 		WHERE o.tenant_id = $1 AND ($2 = 0 OR o.id = $2)
-		  AND o.is_active = TRUE AND t.subscription_status <> 'suspended'
+		  AND o.is_active = TRUE
+		  AND t.plan = 'pro'
+		  AND t.subscription_status <> 'suspended'
+		  AND (t.expires_at IS NULL OR t.expires_at > NOW())
 		ORDER BY o.id ASC
 		LIMIT 100
 	`, tenantID, outletID)
@@ -60,22 +64,24 @@ func (s *Server) HandlePublicBranches(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	services := make([]map[string]any, 0)
-	sRows, err := s.DB.Query(r.Context(), `
-		SELECT name, unit, price, duration_days
-		FROM services
-		WHERE tenant_id = $1 AND is_active = TRUE AND deleted_at IS NULL
-		ORDER BY name ASC
-		LIMIT 200
-	`, tenantID)
-	if err == nil {
-		defer sRows.Close()
-		for sRows.Next() {
-			var sname, sunit string
-			var sprice, sdur int
-			if sRows.Scan(&sname, &sunit, &sprice, &sdur) == nil {
-				services = append(services, map[string]any{
-					"name": sname, "unit": sunit, "price": sprice, "duration_days": sdur,
-				})
+	if len(branches) > 0 {
+		sRows, err := s.DB.Query(r.Context(), `
+			SELECT name, unit, price, duration_days
+			FROM services
+			WHERE tenant_id = $1 AND is_active = TRUE AND deleted_at IS NULL
+			ORDER BY name ASC
+			LIMIT 200
+		`, tenantID)
+		if err == nil {
+			defer sRows.Close()
+			for sRows.Next() {
+				var sname, sunit string
+				var sprice, sdur int
+				if sRows.Scan(&sname, &sunit, &sprice, &sdur) == nil {
+					services = append(services, map[string]any{
+						"name": sname, "unit": sunit, "price": sprice, "duration_days": sdur,
+					})
+				}
 			}
 		}
 	}
@@ -127,21 +133,39 @@ func (s *Server) HandlePickupRequests(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "nilai estimasi tidak boleh negatif"})
 		return
 	}
+	req.MapsURL = strings.TrimSpace(req.MapsURL)
+	if req.MapsURL != "" {
+		u, err := url.Parse(req.MapsURL)
+		if err != nil || len(req.MapsURL) > 500 || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "maps_url harus berupa tautan http:// atau https:// yang valid"})
+			return
+		}
+	}
 	req.Notes = strings.TrimSpace(req.Notes)
 	if len(req.Notes) > 1000 {
 		req.Notes = req.Notes[:1000]
 	}
 
 	var tenantID int64
-	var outletName, outletPhone string
+	var outletName, outletPhone, shippingMode string
+	var shippingMaxKm float64
 	err := s.DB.QueryRow(r.Context(), `
-		SELECT o.tenant_id, o.name, COALESCE(o.phone,'')
+		SELECT o.tenant_id, o.name, COALESCE(o.phone,''), COALESCE(o.shipping_mode,'free'), COALESCE(o.shipping_max_km, 10)
 		FROM outlets o
 		JOIN tenants t ON t.id = o.tenant_id
-		WHERE o.id = $1 AND o.is_active = TRUE AND t.subscription_status <> 'suspended'
-	`, req.OutletID).Scan(&tenantID, &outletName, &outletPhone)
+		WHERE o.id = $1 AND o.is_active = TRUE
+		  AND t.plan = 'pro'
+		  AND t.subscription_status <> 'suspended'
+		  AND (t.expires_at IS NULL OR t.expires_at > NOW())
+	`, req.OutletID).Scan(&tenantID, &outletName, &outletPhone, &shippingMode, &shippingMaxKm)
 	if err != nil {
-		WriteJSON(w, http.StatusNotFound, map[string]string{"error": "cabang tidak ditemukan atau tidak aktif"})
+		WriteJSON(w, http.StatusNotFound, map[string]string{"error": "cabang tidak ditemukan atau layanan jemput belum aktif"})
+		return
+	}
+	if shippingMode == "distance" && shippingMaxKm > 0 && req.EstimatedDistanceKm > shippingMaxKm {
+		WriteJSON(w, http.StatusBadRequest, map[string]string{
+			"error": fmt.Sprintf("jarak lokasi Anda (%.1f km) melebihi batas maksimal penjemputan cabang (%.1f km)", req.EstimatedDistanceKm, shippingMaxKm),
+		})
 		return
 	}
 
@@ -174,6 +198,10 @@ func (s *Server) HandleSyncPickupRequests(w http.ResponseWriter, r *http.Request
 	oc, err := s.ResolveStoreKey(r.Context(), r.Header.Get("x-store-key"))
 	if err != nil {
 		WriteJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
+		return
+	}
+	if oc.Plan != "pro" {
+		WriteJSON(w, http.StatusPaymentRequired, map[string]string{"error": "Antrean jemput hanya aktif pada paket Pro"})
 		return
 	}
 	rows, err := s.DB.Query(r.Context(), `
@@ -222,6 +250,10 @@ func (s *Server) HandleSyncPickupRequestStatus(w http.ResponseWriter, r *http.Re
 	oc, err := s.ResolveStoreKey(r.Context(), r.Header.Get("x-store-key"))
 	if err != nil {
 		WriteJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
+		return
+	}
+	if oc.Plan != "pro" {
+		WriteJSON(w, http.StatusPaymentRequired, map[string]string{"error": "Antrean jemput hanya aktif pada paket Pro"})
 		return
 	}
 	var req struct {

@@ -100,6 +100,14 @@ class ExportService {
     }
   }
 
+  /// Netralkan awalan formula Excel (=, +, -, @, tab, CR) agar aman dibuka.
+  String _safeText(String input) {
+    if (input.isNotEmpty && RegExp(r'^[=+\-@\t\r]').hasMatch(input)) {
+      return "'$input";
+    }
+    return input;
+  }
+
   void _createOrdersSheet(Excel excel, List<Order> orders) {
     final sheet = excel['Daftar Order'];
 
@@ -115,12 +123,12 @@ class ExportService {
 
     int row = 2;
     for (final order in orders) {
-      sheet.cell(CellIndex.indexByString('A$row')).value = TextCellValue(order.invoiceNo);
+      sheet.cell(CellIndex.indexByString('A$row')).value = TextCellValue(_safeText(order.invoiceNo));
       sheet.cell(CellIndex.indexByString('B$row')).value =
           TextCellValue(DateFormatter.formatDateTime(order.orderDate));
-      sheet.cell(CellIndex.indexByString('C$row')).value = TextCellValue(order.customerName);
+      sheet.cell(CellIndex.indexByString('C$row')).value = TextCellValue(_safeText(order.customerName));
       sheet.cell(CellIndex.indexByString('D$row')).value =
-          TextCellValue(order.customerPhone ?? '-');
+          TextCellValue(_safeText(order.customerPhone ?? '-'));
       sheet.cell(CellIndex.indexByString('E$row')).value =
           TextCellValue(order.status.displayName);
       sheet.cell(CellIndex.indexByString('F$row')).value =
@@ -144,7 +152,7 @@ class ExportService {
 
     int row = 2;
     for (final service in reportData.topServices) {
-      sheet.cell(CellIndex.indexByString('A$row')).value = TextCellValue(service.serviceName);
+      sheet.cell(CellIndex.indexByString('A$row')).value = TextCellValue(_safeText(service.serviceName));
       sheet.cell(CellIndex.indexByString('B$row')).value = IntCellValue(service.orderCount);
       sheet.cell(CellIndex.indexByString('C$row')).value = DoubleCellValue(service.totalQuantity);
       sheet.cell(CellIndex.indexByString('D$row')).value =

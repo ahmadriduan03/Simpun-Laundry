@@ -132,6 +132,83 @@ class _B2bInvoiceScreenState extends State<B2bInvoiceScreen> {
     );
   }
 
+  Future<void> _confirmMarkAsPaid(B2bInvoice inv) async {
+    if (inv.id == null) return;
+    String selectedMethod = 'transfer';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (_, setDlg) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.lgRadius),
+          title: const Text('Tandai Tagihan Lunas?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Melunasi ${inv.invoiceNo} (${inv.customerName}) akan mencatat pembayaran otomatis ke laporan keuangan dan melunasi order periode ${inv.periodLabel}.',
+              ),
+              const SizedBox(height: AppSpacing.md),
+              DropdownButtonFormField<String>(
+                initialValue: selectedMethod,
+                decoration: InputDecoration(
+                  labelText: 'Metode Pembayaran',
+                  border: OutlineInputBorder(borderRadius: AppRadius.mdRadius),
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'transfer', child: Text('Transfer Bank')),
+                  DropdownMenuItem(value: 'cash', child: Text('Tunai')),
+                  DropdownMenuItem(value: 'qris', child: Text('QRIS')),
+                ],
+                onChanged: (v) {
+                  if (v != null) setDlg(() => selectedMethod = v);
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppThemeColors.success,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Ya, Lunasi'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await _b2bRepo.markAsPaid(
+        inv.id!,
+        inv.totalAmount,
+        paymentMethod: selectedMethod,
+      );
+      await _loadData();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Tagihan ${inv.invoiceNo} berhasil ditandai lunas'),
+          backgroundColor: AppThemeColors.success,
+        ),
+      );
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: AppThemeColors.error,
+        ),
+      );
+    }
+  }
+
   Future<void> _sendWa(B2bInvoice inv) async {
     final messenger = ScaffoldMessenger.of(context);
     try {
@@ -252,11 +329,7 @@ class _B2bInvoiceScreenState extends State<B2bInvoiceScreen> {
                                 const SizedBox(width: AppSpacing.sm),
                                 Expanded(
                                   child: ElevatedButton(
-                                    onPressed: () async {
-                                      if (inv.id == null) return;
-                                      await _b2bRepo.markAsPaid(inv.id!, inv.totalAmount);
-                                      await _loadData();
-                                    },
+                                    onPressed: () => _confirmMarkAsPaid(inv),
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: AppThemeColors.success,
                                       foregroundColor: Colors.white,

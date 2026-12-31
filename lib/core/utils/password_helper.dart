@@ -95,8 +95,8 @@ class PasswordHelper {
     if (password.length < 6) {
       return 'Password minimal 6 karakter';
     }
-    if (password.length > 20) {
-      return 'Password maksimal 20 karakter';
+    if (password.length > 128) {
+      return 'Password maksimal 128 karakter';
     }
     return null;
   }

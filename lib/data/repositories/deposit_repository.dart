@@ -1,4 +1,6 @@
 import 'package:flutter_laundry_offline_app/core/services/session_service.dart';
+import 'package:flutter_laundry_offline_app/core/services/tracking_sync_service.dart';
+import 'package:flutter_laundry_offline_app/core/utils/uuid_helper.dart';
 import 'package:flutter_laundry_offline_app/data/database/database_helper.dart';
 import 'package:flutter_laundry_offline_app/data/models/deposit_transaction.dart';
 import 'package:flutter_laundry_offline_app/data/repositories/audit_repository.dart';
@@ -64,12 +66,17 @@ class DepositRepository {
       final nextBalance = isTopUp ? current + amount : current - amount;
       await txn.update(
         'customers',
-        {'deposit_balance': nextBalance, 'updated_at': now},
+        {
+          'deposit_balance': nextBalance,
+          'updated_at': now,
+          'last_synced_at': null,
+        },
         where: 'id = ?',
         whereArgs: [customerId],
       );
 
       await txn.insert('deposit_transactions', {
+        'entity_uuid': UuidHelper.generateUuid(),
         'customer_id': customerId,
         'type': isTopUp ? 'topup' : 'usage',
         'amount': amount,
@@ -88,6 +95,7 @@ class DepositRepository {
       details:
           '${isTopUp ? 'Top-up' : 'Pakai'} saldo Rp $amount${notes != null ? ' ($notes)' : ''}',
     );
+    TrackingSyncService().triggerBackgroundSync();
   }
 
   /// Top-up or deduct customer prepaid quota (kg) atomically
@@ -128,12 +136,17 @@ class DepositRepository {
       final nextQuota = isTopUp ? current + quotaKg : current - quotaKg;
       await txn.update(
         'customers',
-        {'quota_kg': nextQuota, 'updated_at': now},
+        {
+          'quota_kg': nextQuota,
+          'updated_at': now,
+          'last_synced_at': null,
+        },
         where: 'id = ?',
         whereArgs: [customerId],
       );
 
       await txn.insert('deposit_transactions', {
+        'entity_uuid': UuidHelper.generateUuid(),
         'customer_id': customerId,
         'type': isTopUp ? 'quota_topup' : 'quota_usage',
         'amount': 0,
@@ -166,9 +179,11 @@ class DepositRepository {
         'loyalty_points': loyaltyPoints < 0 ? 0 : loyaltyPoints,
         'preferences': preferences?.trim(),
         'updated_at': DateTime.now().toIso8601String(),
+        'last_synced_at': null,
       },
       where: 'id = ?',
       whereArgs: [customerId],
     );
+    TrackingSyncService().triggerBackgroundSync();
   }
 }

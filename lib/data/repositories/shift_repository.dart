@@ -1,4 +1,5 @@
 import 'package:flutter_laundry_offline_app/core/services/session_service.dart';
+import 'package:flutter_laundry_offline_app/core/services/tracking_sync_service.dart';
 import 'package:flutter_laundry_offline_app/data/database/database_helper.dart';
 import 'package:flutter_laundry_offline_app/data/models/cashier_shift.dart';
 import 'package:flutter_laundry_offline_app/data/repositories/audit_repository.dart';
@@ -84,6 +85,7 @@ class ShiftRepository {
       entityId: id.toString(),
       details: 'Buka shift oleh @$username dengan kas awal Rp $openingCash',
     );
+    TrackingSyncService().triggerBackgroundSync();
 
     return CashierShift(
       id: id,
@@ -113,6 +115,12 @@ class ShiftRepository {
     }
 
     final shift = CashierShift.fromMap(result.first);
+    if (!shift.isOpen) {
+      throw Exception('Shift ini sudah ditutup sebelumnya');
+    }
+    if (closingCash < 0) {
+      throw Exception('Uang fisik di laci tidak boleh negatif');
+    }
     final cashSales = await getCashPaymentsSince(shift.openedAt);
     final expectedCash = shift.openingCash + cashSales;
     final difference = closingCash - expectedCash;
@@ -140,6 +148,7 @@ class ShiftRepository {
       details:
           'Tutup shift: harap Rp $expectedCash, fisik Rp $closingCash, selisih Rp $difference',
     );
+    TrackingSyncService().triggerBackgroundSync();
 
     return CashierShift(
       id: shift.id,

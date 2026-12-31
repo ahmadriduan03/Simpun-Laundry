@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_laundry_offline_app/core/services/app_update_service.dart';
 import 'package:flutter_laundry_offline_app/core/services/tracking_sync_service.dart';
 import 'package:flutter_laundry_offline_app/core/theme/app_theme.dart';
 import 'package:flutter_laundry_offline_app/data/models/user.dart';
@@ -26,37 +28,48 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   late OrderCubit _orderCubit;
   final ReportCubit _reportCubit = ReportCubit();
   final TrackingSyncService _syncService = TrackingSyncService();
-  bool _isSyncing = false;
+  Timer? _autoSyncTimer;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _orderCubit = OrderCubit()..loadOrders();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _silentAutoSync());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _syncService.triggerBackgroundSync(refreshPlan: true);
+      _startAutoSyncTimer();
+      AppUpdateService().checkAndPromptUpdate(context, silent: true);
+    });
+  }
+
+  void _startAutoSyncTimer() {
+    _autoSyncTimer?.cancel();
+    _autoSyncTimer = Timer.periodic(
+      const Duration(minutes: 2),
+      (_) => _syncService.triggerBackgroundSync(refreshPlan: true),
+    );
+  }
+
+  void _stopAutoSyncTimer() {
+    _autoSyncTimer?.cancel();
+    _autoSyncTimer = null;
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _silentAutoSync();
-    }
-  }
-
-  Future<void> _silentAutoSync() async {
-    if (_isSyncing) return;
-    _isSyncing = true;
-    try {
-      await _syncService.syncNow();
-    } catch (_) {
-      // Mode offline / jaringan tidak tersedia: abaikan agar alur kasir tetap lancar.
-    } finally {
-      _isSyncing = false;
+      _syncService.triggerBackgroundSync(refreshPlan: true);
+      _startAutoSyncTimer();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      _stopAutoSyncTimer();
     }
   }
 
   @override
   void dispose() {
+    _stopAutoSyncTimer();
     WidgetsBinding.instance.removeObserver(this);
     _orderCubit.close();
     _reportCubit.close();

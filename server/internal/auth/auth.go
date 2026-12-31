@@ -165,7 +165,7 @@ func SignJWT(claims Claims, secret string) (string, error) {
 	return signingInput + "." + signHS256(signingInput, secret), nil
 }
 
-// VerifyJWT validates HS256 signature and expiration.
+// VerifyJWT validates HS256 header, signature, and expiration.
 func VerifyJWT(token, secret string) (*Claims, error) {
 	if secret == "" {
 		return nil, errors.New("JWT_SECRET belum dikonfigurasi")
@@ -173,6 +173,17 @@ func VerifyJWT(token, secret string) (*Claims, error) {
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
 		return nil, errors.New("token tidak valid")
+	}
+	headerBytes, err := base64.RawURLEncoding.DecodeString(parts[0])
+	if err != nil {
+		return nil, errors.New("header token rusak")
+	}
+	var hdr struct {
+		Alg string `json:"alg"`
+		Typ string `json:"typ"`
+	}
+	if err := json.Unmarshal(headerBytes, &hdr); err != nil || hdr.Alg != "HS256" {
+		return nil, errors.New("algoritma token tidak didukung")
 	}
 	signingInput := parts[0] + "." + parts[1]
 	expectedSig := signHS256(signingInput, secret)
@@ -187,7 +198,7 @@ func VerifyJWT(token, secret string) (*Claims, error) {
 	if err := json.Unmarshal(payloadBytes, &c); err != nil {
 		return nil, errors.New("claims token rusak")
 	}
-	if time.Now().Unix() > c.Exp {
+	if c.Exp <= 0 || time.Now().Unix() > c.Exp {
 		return nil, errors.New("token sudah kedaluwarsa")
 	}
 	return &c, nil

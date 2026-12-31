@@ -111,16 +111,44 @@ class _CommissionScreenState extends State<CommissionScreen> {
                 foregroundColor: Colors.white,
               ),
               onPressed: () async {
-                if (nameCtrl.text.trim().isEmpty) return;
+                final messenger = ScaffoldMessenger.of(context);
+                if (nameCtrl.text.trim().isEmpty) {
+                  messenger.showSnackBar(
+                    const SnackBar(
+                      content: Text('Nama karyawan wajib diisi'),
+                      backgroundColor: AppThemeColors.error,
+                    ),
+                  );
+                  return;
+                }
+                final rate = int.tryParse(rateCtrl.text.trim());
+                if (rate == null || rate < 0) {
+                  messenger.showSnackBar(
+                    const SnackBar(
+                      content: Text('Nominal komisi harus angka >= 0'),
+                      backgroundColor: AppThemeColors.error,
+                    ),
+                  );
+                  return;
+                }
                 final nav = Navigator.of(ctx);
-                await _repo.addEmployee(
-                  name: nameCtrl.text,
-                  role: role,
-                  commissionRate: int.tryParse(rateCtrl.text.trim()) ?? 0,
-                  rateType: rateType,
-                );
-                nav.pop();
-                await _loadData();
+                try {
+                  await _repo.addEmployee(
+                    name: nameCtrl.text,
+                    role: role,
+                    commissionRate: rate,
+                    rateType: rateType,
+                  );
+                  nav.pop();
+                  await _loadData();
+                } catch (e) {
+                  messenger.showSnackBar(
+                    SnackBar(
+                      content: Text(e.toString().replaceFirst('Exception: ', '')),
+                      backgroundColor: AppThemeColors.error,
+                    ),
+                  );
+                }
               },
               child: const Text('Simpan'),
             ),
@@ -167,16 +195,34 @@ class _CommissionScreenState extends State<CommissionScreen> {
               foregroundColor: Colors.white,
             ),
             onPressed: () async {
+              final messenger = ScaffoldMessenger.of(context);
               final qty = double.tryParse(qtyCtrl.text.trim()) ?? 0;
-              if (qty <= 0) return;
+              if (qty <= 0) {
+                messenger.showSnackBar(
+                  const SnackBar(
+                    content: Text('Jumlah harus lebih dari 0'),
+                    backgroundColor: AppThemeColors.error,
+                  ),
+                );
+                return;
+              }
               final nav = Navigator.of(ctx);
-              await _repo.addCommission(
-                employee: emp,
-                quantity: qty,
-                invoiceNo: invCtrl.text.trim().isEmpty ? null : invCtrl.text,
-              );
-              nav.pop();
-              await _loadData();
+              try {
+                await _repo.addCommission(
+                  employee: emp,
+                  quantity: qty,
+                  invoiceNo: invCtrl.text.trim().isEmpty ? null : invCtrl.text,
+                );
+                nav.pop();
+                await _loadData();
+              } catch (e) {
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text(e.toString().replaceFirst('Exception: ', '')),
+                    backgroundColor: AppThemeColors.error,
+                  ),
+                );
+              }
             },
             child: const Text('Catat'),
           ),

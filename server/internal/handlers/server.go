@@ -10,11 +10,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"simpun-laundry-api/internal/auth"
 	"simpun-laundry-api/internal/config"
@@ -92,7 +95,10 @@ func (s *Server) ResolveStoreKey(ctx context.Context, rawKey string) (*OutletCon
 		&oc.MustChangePassword,
 	)
 	if err != nil {
-		return nil, err
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, errors.New("Store Key tidak ditemukan atau cabang tidak aktif")
+		}
+		return nil, errors.New("gagal memverifikasi Store Key")
 	}
 	// Jika masa aktif Pro lewat, turunkan respons plan ke 'free' secara halus.
 	if oc.Plan == "pro" && oc.ExpiresAt != nil && time.Now().After(*oc.ExpiresAt) {
@@ -121,9 +127,20 @@ func (s *Server) RequireRole(w http.ResponseWriter, r *http.Request, allowed ...
 	}
 	for _, role := range allowed {
 		if claims.Role == role {
-			if claims.Role != "super_admin" && s.DB != nil && claims.TenantID > 0 {
+			if s.DB != nil && claims.UserID > 0 {
+				var userActive bool
 				var subStatus string
-				if err := s.DB.QueryRow(r.Context(), `SELECT subscription_status FROM tenants WHERE id = $1`, claims.TenantID).Scan(&subStatus); err == nil && subStatus == "suspended" {
+				err := s.DB.QueryRow(r.Context(), `
+					SELECT u.is_active, COALESCE(t.subscription_status, 'active')
+					FROM owner_users u
+					JOIN tenants t ON t.id = u.tenant_id
+					WHERE u.id = $1 AND u.tenant_id = $2
+				`, claims.UserID, claims.TenantID).Scan(&userActive, &subStatus)
+				if err != nil || !userActive {
+					WriteJSON(w, http.StatusUnauthorized, map[string]string{"error": "akun tidak aktif atau sesi tidak valid"})
+					return nil
+				}
+				if claims.Role != "super_admin" && subStatus == "suspended" {
 					WriteJSON(w, http.StatusForbidden, map[string]string{"error": "akun usaha Anda sedang ditangguhkan (suspended). Hubungi Admin Simpun."})
 					return nil
 				}
@@ -133,6 +150,24 @@ func (s *Server) RequireRole(w http.ResponseWriter, r *http.Request, allowed ...
 	}
 	WriteJSON(w, http.StatusForbidden, map[string]string{"error": "akses ditolak"})
 	return nil
+}
+
+// isSafeExternalHTTPSURL prevents SSRF by requiring HTTPS and rejecting loopback/private/local hosts.
+func isSafeExternalHTTPSURL(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Scheme != "https" {
+		return false
+	}
+	host := strings.ToLower(strings.TrimSpace(u.Hostname()))
+	if host == "" || host == "localhost" || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".internal") {
+		return false
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() || ip.IsMulticast() {
+			return false
+		}
+	}
+	return true
 }
 
 // VerifyDoitSignature memverifikasi PayBridge-Signature: t=<ts>,v1=<hex>

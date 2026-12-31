@@ -171,13 +171,15 @@
         <input id="notes" type="text" placeholder="Contoh: 2 kantong cuci komplit, 1 sprei" />
       </div>
 
+      <div id="formErrorBox" style="display:none;margin:10px 0;padding:11px 13px;border-radius:11px;background:#FEE2E2;border:1px solid #FECACA;color:#B91C1C;font-size:12.5px;font-weight:500;"></div>
+
       <button type="submit" class="submit-btn">Kirim Permintaan Jemput</button>
     </form>
 
     <section class="result" id="resultBox">
       <h3>✅ Permintaan Jemput Diterima!</h3>
       <p id="resultSummary"></p>
-      <p style="font-size:12px;"><em>Catatan prototype: pada versi live, data ini otomatis masuk ke antrean jemput di HP kasir cabang &amp; halaman kurir saat online.</em></p>
+      <p id="resultNote" style="font-size:12px;"></p>
       <a class="wa-btn" id="waConfirm" href="#" target="_blank" rel="noopener">💬 Konfirmasi ke WhatsApp Cabang</a>
     </section>
 
@@ -284,6 +286,8 @@
       let dist = 0;
       let ship = 0;
       let shipLabel = 'Free Ongkir (Rp 0)';
+      let outOfRange = false;
+      const maxKm = Number(b.shipping_max_km || 0);
       if (b.shipping_mode === 'flat') {
         ship = b.shipping_flat_fee || 0;
         shipLabel = `Tetap (Rp ${ship.toLocaleString('id-ID')})`;
@@ -292,9 +296,32 @@
           dist = Number((haversineKm(b.lat, b.lng, customerLat, customerLng) * 1.2).toFixed(1));
           const rawFee = Math.round(dist * (b.shipping_per_km || 2000));
           ship = Math.max(rawFee, b.shipping_min_fee || 0);
-          shipLabel = `±${dist} km (Rp ${ship.toLocaleString('id-ID')})`;
+          if (maxKm > 0 && dist > maxKm) {
+            outOfRange = true;
+            shipLabel = `<span style="color:#B91C1C;">±${dist} km (Di luar jangkauan maks. ${maxKm} km)</span>`;
+          } else {
+            shipLabel = `±${dist} km (Rp ${ship.toLocaleString('id-ID')})`;
+          }
         } else {
           shipLabel = 'Klik "Ambil GPS" untuk hitung jarak';
+        }
+      }
+
+      const submitBtn = document.querySelector('.submit-btn');
+      const errBox = document.getElementById('formErrorBox');
+      if (submitBtn && !document.getElementById('branch').disabled) {
+        submitBtn.disabled = outOfRange;
+        submitBtn.style.opacity = outOfRange ? '0.5' : '1';
+        submitBtn.textContent = outOfRange
+          ? `Lokasi di Luar Jangkauan (Maks. ${maxKm} km)`
+          : 'Kirim Permintaan Jemput';
+      }
+      if (errBox) {
+        if (outOfRange) {
+          errBox.textContent = `Jarak lokasi Anda (±${dist} km) melebihi batas maksimal penjemputan cabang (${maxKm} km). Silakan pilih cabang yang lebih dekat.`;
+          errBox.style.display = 'block';
+        } else {
+          errBox.style.display = 'none';
         }
       }
 
@@ -308,7 +335,8 @@
         weight: sv.unit === 'kg' ? qty : 0,
         distance: dist,
         shipping: ship,
-        total
+        total,
+        outOfRange
       };
       document.getElementById('estDetail').innerHTML =
         `<div>${escapeHtml(sv.name)} (±${qty} ${unitLabel} × Rp ${unitPrice.toLocaleString('id-ID')}) = <strong>Rp ${subtotal.toLocaleString('id-ID')}</strong></div>` +
@@ -346,13 +374,25 @@
               BRANCH_MAP[String(b.id)] = b;
               const label = b.address ? `${b.name} (${b.address})` : b.name;
               const val = `${b.id}|${b.name}|${b.phone || '6285248481527'}`;
-              return `<option value="${val}">${escapeHtml(label)}</option>`;
+              return `<option value="${escapeHtml(val)}">${escapeHtml(label)}</option>`;
             }).join('');
             if (data.branches[0].tenant_name) {
               const heroTitle = document.querySelector('.hero h1');
               if (heroTitle) heroTitle.textContent = `Jemput Cucian — ${data.branches[0].tenant_name}`;
             }
             recalcEstimate();
+          } else {
+            const sel = document.getElementById('branch');
+            if (sel) {
+              sel.innerHTML = '<option value="">Layanan jemput belum aktif untuk usaha ini</option>';
+              sel.disabled = true;
+            }
+            const submitBtn = document.querySelector('.submit-btn');
+            if (submitBtn) {
+              submitBtn.disabled = true;
+              submitBtn.style.opacity = '0.5';
+              submitBtn.textContent = 'Layanan Jemput Tidak Aktif';
+            }
           }
         })
         .catch(() => { /* Mode prototype statis */ });
@@ -383,6 +423,15 @@
 
     document.getElementById('pickupForm').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const errBox = document.getElementById('formErrorBox');
+      if (errBox) errBox.style.display = 'none';
+      if (lastEst.outOfRange) {
+        if (errBox) {
+          errBox.textContent = 'Lokasi berada di luar jangkauan penjemputan cabang.';
+          errBox.style.display = 'block';
+        }
+        return;
+      }
       const parts = document.getElementById('branch').value.split('|');
       const hasOutletId = parts.length === 3;
       const outletId = hasOutletId ? Number(parts[0]) : 0;
@@ -421,24 +470,41 @@
               notes: fullNotes
             })
           });
-          if (res.ok) {
-            const data = await res.json();
-            if (data.ref_code) {
-              ref = data.ref_code;
-              isLive = true;
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            if (errBox) {
+              errBox.textContent = data.error || `Gagal mengirim permintaan jemput (HTTP ${res.status}).`;
+              errBox.style.display = 'block';
             }
+            return;
           }
-        } catch (_) { /* Fallback ke konfirmasi WA manual jika offline */ }
+          if (data.ref_code) {
+            ref = data.ref_code;
+            isLive = true;
+          }
+        } catch (_) {
+          if (errBox) {
+            errBox.textContent = 'Gagal terhubung ke server. Periksa koneksi internet Anda lalu coba kirim ulang.';
+            errBox.style.display = 'block';
+          }
+          return;
+        }
       }
 
       document.getElementById('resultSummary').innerHTML =
-        `Kode: <strong>${ref}</strong>${isLive ? ' (Tersimpan ke Antrean Cabang)' : ''}<br>` +
+        `Kode: <strong>${escapeHtml(ref)}</strong>${isLive ? ' (Tersimpan ke Antrean Cabang)' : ''}<br>` +
         `Cabang: <strong>${escapeHtml(branchName)}</strong><br>` +
         `Layanan: <strong>${escapeHtml(lastEst.serviceName)}</strong> (±${lastEst.qty} ${lastEst.unit} × Rp ${lastEst.unitPrice.toLocaleString('id-ID')} = Rp ${lastEst.subtotal.toLocaleString('id-ID')})<br>` +
-        `Jadwal: <strong>${date} (${slot})</strong><br>` +
+        `Jadwal: <strong>${escapeHtml(date)} (${escapeHtml(slot)})</strong><br>` +
         `Estimasi Ongkir: <strong>Rp ${lastEst.shipping.toLocaleString('id-ID')}</strong>${lastEst.distance > 0 ? ` (±${lastEst.distance} km)` : ''}<br>` +
         `Total Sementara: <strong>Rp ${lastEst.total.toLocaleString('id-ID')}</strong><br>` +
         `Alamat: ${escapeHtml(address)}`;
+      const noteEl = document.getElementById('resultNote');
+      if (noteEl) {
+        noteEl.textContent = isLive
+          ? 'Permintaan Anda sudah masuk otomatis ke antrean HP kasir cabang. Anda juga dapat mengirim konfirmasi cepat via WhatsApp di bawah.'
+          : 'Mode preview: pada halaman cabang live, permintaan ini otomatis tersimpan ke antrean HP kasir cabang.';
+      }
 
       const msg = [
         `Halo ${branchName}, saya mau Request Jemput Laundry (${ref}):`,

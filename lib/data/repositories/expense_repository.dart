@@ -1,4 +1,7 @@
 import 'package:flutter_laundry_offline_app/core/services/session_service.dart';
+import 'package:flutter_laundry_offline_app/core/services/tracking_sync_service.dart';
+import 'package:flutter_laundry_offline_app/core/utils/date_formatter.dart';
+import 'package:flutter_laundry_offline_app/core/utils/uuid_helper.dart';
 import 'package:flutter_laundry_offline_app/data/database/database_helper.dart';
 import 'package:flutter_laundry_offline_app/data/models/expense.dart';
 import 'package:flutter_laundry_offline_app/data/repositories/audit_repository.dart';
@@ -18,15 +21,12 @@ class ExpenseRepository {
     DateTime end,
   ) async {
     final db = await _databaseHelper.database;
-    final startStr =
-        DateTime(start.year, start.month, start.day).toIso8601String();
-    final endStr = DateTime(end.year, end.month, end.day, 23, 59, 59)
-        .toIso8601String();
+    final range = DateFormatter.dayRangeArgs(start, end);
 
     final result = await db.query(
       'expenses',
-      where: 'expense_date >= ? AND expense_date <= ?',
-      whereArgs: [startStr, endStr],
+      where: 'expense_date >= ? AND expense_date < ? AND deleted_at IS NULL',
+      whereArgs: range,
       orderBy: 'expense_date DESC, id DESC',
     );
 
@@ -38,14 +38,11 @@ class ExpenseRepository {
     DateTime end,
   ) async {
     final db = await _databaseHelper.database;
-    final startStr =
-        DateTime(start.year, start.month, start.day).toIso8601String();
-    final endStr = DateTime(end.year, end.month, end.day, 23, 59, 59)
-        .toIso8601String();
+    final range = DateFormatter.dayRangeArgs(start, end);
 
     final result = await db.rawQuery(
-      'SELECT COALESCE(SUM(amount), 0) as total FROM expenses WHERE expense_date >= ? AND expense_date <= ?',
-      [startStr, endStr],
+      'SELECT COALESCE(SUM(amount), 0) as total FROM expenses WHERE expense_date >= ? AND expense_date < ? AND deleted_at IS NULL',
+      range,
     );
 
     return (result.first['total'] as int?) ?? 0;
@@ -56,14 +53,11 @@ class ExpenseRepository {
     DateTime end,
   ) async {
     final db = await _databaseHelper.database;
-    final startStr =
-        DateTime(start.year, start.month, start.day).toIso8601String();
-    final endStr = DateTime(end.year, end.month, end.day, 23, 59, 59)
-        .toIso8601String();
+    final range = DateFormatter.dayRangeArgs(start, end);
 
     final result = await db.rawQuery(
-      'SELECT category, COALESCE(SUM(amount), 0) as total FROM expenses WHERE expense_date >= ? AND expense_date <= ? GROUP BY category',
-      [startStr, endStr],
+      'SELECT category, COALESCE(SUM(amount), 0) as total FROM expenses WHERE expense_date >= ? AND expense_date < ? AND deleted_at IS NULL GROUP BY category',
+      range,
     );
 
     final map = <String, int>{};
@@ -93,6 +87,7 @@ class ExpenseRepository {
     final now = DateTime.now();
 
     final id = await db.insert('expenses', {
+      'entity_uuid': UuidHelper.generateUuid(),
       'category': category,
       'description': description.trim(),
       'amount': amount,
@@ -108,6 +103,7 @@ class ExpenseRepository {
       entityId: id.toString(),
       details: '$category - ${description.trim()} (Rp $amount)',
     );
+    TrackingSyncService().triggerBackgroundSync();
 
     return Expense(
       id: id,
@@ -123,7 +119,13 @@ class ExpenseRepository {
 
   Future<void> deleteExpense(int id, {String? description}) async {
     final db = await _databaseHelper.database;
-    await db.delete('expenses', where: 'id = ?', whereArgs: [id]);
+    final nowUtc = DateTime.now().toUtc().toIso8601String();
+    await db.update(
+      'expenses',
+      {'deleted_at': nowUtc, 'last_synced_at': null},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
 
     await _auditRepository.log(
       action: 'DELETE_EXPENSE',
@@ -131,5 +133,6 @@ class ExpenseRepository {
       entityId: id.toString(),
       details: description ?? 'Menghapus catatan pengeluaran',
     );
+    TrackingSyncService().triggerBackgroundSync();
   }
 }

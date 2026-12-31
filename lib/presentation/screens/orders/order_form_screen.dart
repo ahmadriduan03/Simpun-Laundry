@@ -136,7 +136,8 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   }
 
   void _showQuantityInputDialog(int index, _OrderItemEntry item) {
-    final isKg = item.service.unit == ServiceUnit.kg;
+    final allowsDecimal = item.service.unit == ServiceUnit.kg ||
+        item.service.unit == ServiceUnit.m2;
     final controller = TextEditingController(text: item.quantityDisplay);
 
     showDialog(
@@ -162,12 +163,12 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
             TextField(
               controller: controller,
               autofocus: true,
-              keyboardType: isKg
+              keyboardType: allowsDecimal
                   ? const TextInputType.numberWithOptions(decimal: true)
                   : TextInputType.number,
               decoration: InputDecoration(
                 suffixText: item.service.unit.value,
-                hintText: isKg ? 'Contoh: 1.5' : 'Contoh: 3',
+                hintText: allowsDecimal ? 'Contoh: 1.5' : 'Contoh: 3',
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
                 ),
@@ -176,7 +177,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                 _submitQuantityInput(dialogContext, controller.text, index, item);
               },
             ),
-            if (isKg)
+            if (allowsDecimal)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
@@ -219,7 +220,8 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
 
   void _submitQuantityInput(
       BuildContext dialogContext, String input, int index, _OrderItemEntry item) {
-    final isKg = item.service.unit == ServiceUnit.kg;
+    final allowsDecimal = item.service.unit == ServiceUnit.kg ||
+        item.service.unit == ServiceUnit.m2;
     // Replace comma with dot for decimal parsing
     final normalizedInput = input.replaceAll(',', '.');
     final parsed = double.tryParse(normalizedInput);
@@ -235,8 +237,8 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     }
 
     double finalQuantity;
-    if (isKg) {
-      // For kg: allow decimal, round to 1 decimal place
+    if (allowsDecimal) {
+      // For kg & m2: allow decimal, round to 1 decimal place
       finalQuantity = double.parse(parsed.toStringAsFixed(1));
     } else {
       // For pcs: only integer
@@ -254,7 +256,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       firstDate: DateTime.now(),
       lastDate: DateTime.now().add(const Duration(days: 365)),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() => _dueDate = picked);
     }
   }
@@ -477,7 +479,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   @override
   Widget build(BuildContext context) {
     return BlocListener<OrderCubit, OrderState>(
-      listener: (context, state) {
+      listener: (context, state) async {
         if (state is OrderLoading) {
           setState(() => _isLoading = true);
         } else {
@@ -486,8 +488,12 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
 
         if (state is OrderCreated) {
           if (widget.pickupRequestId != null && widget.pickupRequestId! > 0) {
-            TrackingSyncService().updatePickupRequestStatus(widget.pickupRequestId!, 'picked_up');
+            await TrackingSyncService().updatePickupRequestStatus(
+              widget.pickupRequestId!,
+              'picked_up',
+            );
           }
+          if (!context.mounted) return;
           Navigator.pop(context, true);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -1180,9 +1186,10 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   }
 
   Widget _buildQuantityControls(int index, _OrderItemEntry item) {
-    final isKg = item.service.unit == ServiceUnit.kg;
-    final step = isKg ? 0.5 : 1.0;
-    final minQuantity = isKg ? 0.5 : 1.0;
+    final allowsDecimal = item.service.unit == ServiceUnit.kg ||
+        item.service.unit == ServiceUnit.m2;
+    final step = allowsDecimal ? 0.5 : 1.0;
+    final minQuantity = allowsDecimal ? 0.5 : 1.0;
 
     return Container(
       decoration: BoxDecoration(

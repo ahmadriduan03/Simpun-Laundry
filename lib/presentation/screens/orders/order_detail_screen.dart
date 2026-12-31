@@ -239,56 +239,67 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   void _printReceipt(Order order) async {
     final printerCubit = PrinterCubit();
 
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => BlocProvider.value(
-        value: printerCubit,
-        child: BlocListener<PrinterCubit, PrinterState>(
-          listener: (context, state) {
-            if (state is PrinterPrintSuccess) {
-              Navigator.pop(dialogContext);
-              ScaffoldMessenger.of(this.context).showSnackBar(
-                SnackBar(
-                  content: Text(state.message),
-                  backgroundColor: AppThemeColors.success,
-                ),
-              );
-            } else if (state is PrinterError) {
-              Navigator.pop(dialogContext);
-              ScaffoldMessenger.of(this.context).showSnackBar(
-                SnackBar(
-                  content: Text(state.message),
-                  backgroundColor: AppThemeColors.error,
-                ),
-              );
-            }
-          },
-          child: AlertDialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: AppRadius.lgRadius,
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const CircularProgressIndicator(
-                  color: AppThemeColors.primary,
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                Text(
-                  'Mencetak struk...',
-                  style: AppTypography.bodyMedium,
-                ),
-              ],
+    try {
+      final dialogFuture = showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => BlocProvider.value(
+          value: printerCubit,
+          child: BlocListener<PrinterCubit, PrinterState>(
+            listener: (context, state) {
+              if (state is PrinterPrintSuccess) {
+                Navigator.pop(dialogContext);
+                if (mounted) {
+                  ScaffoldMessenger.of(this.context).showSnackBar(
+                    SnackBar(
+                      content: Text(state.message),
+                      backgroundColor: AppThemeColors.success,
+                    ),
+                  );
+                }
+              } else if (state is PrinterError) {
+                Navigator.pop(dialogContext);
+                if (mounted) {
+                  ScaffoldMessenger.of(this.context).showSnackBar(
+                    SnackBar(
+                      content: Text(state.message),
+                      backgroundColor: AppThemeColors.error,
+                    ),
+                  );
+                }
+              }
+            },
+            child: AlertDialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: AppRadius.lgRadius,
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const CircularProgressIndicator(
+                    color: AppThemeColors.primary,
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  Text(
+                    'Mencetak struk...',
+                    style: AppTypography.bodyMedium,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-      ),
-    );
+      );
 
-    // Panggil print setelah dialog ditampilkan
-    await Future.delayed(const Duration(milliseconds: 100));
-    printerCubit.printReceipt(order);
+      // Panggil print setelah dialog ditampilkan
+      await Future.delayed(const Duration(milliseconds: 100));
+      if (!printerCubit.isClosed) {
+        await printerCubit.printReceipt(order);
+      }
+      await dialogFuture;
+    } finally {
+      await printerCubit.close();
+    }
   }
 
   void _showAddPaymentDialog(Order order) {
@@ -1115,7 +1126,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               color: AppThemeColors.divider,
               margin: const EdgeInsets.symmetric(vertical: AppSpacing.md),
             ),
-            if (order.discount > 0) ...[
+            if (order.discount > 0 || order.deliveryFee > 0) ...[
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -1124,18 +1135,33 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       style: AppTypography.bodyMedium),
                 ],
               ),
-              const SizedBox(height: AppSpacing.xs),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('Diskon', style: AppTypography.bodyMedium),
-                  Text(
-                    '- ${CurrencyFormatter.format(order.discount)}',
-                    style: AppTypography.bodyMedium
-                        .copyWith(color: AppThemeColors.error),
-                  ),
-                ],
-              ),
+              if (order.deliveryFee > 0) ...[
+                const SizedBox(height: AppSpacing.xs),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('Ongkir Jemput', style: AppTypography.bodyMedium),
+                    Text(
+                      CurrencyFormatter.format(order.deliveryFee),
+                      style: AppTypography.bodyMedium,
+                    ),
+                  ],
+                ),
+              ],
+              if (order.discount > 0) ...[
+                const SizedBox(height: AppSpacing.xs),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('Diskon', style: AppTypography.bodyMedium),
+                    Text(
+                      '- ${CurrencyFormatter.format(order.discount)}',
+                      style: AppTypography.bodyMedium
+                          .copyWith(color: AppThemeColors.error),
+                    ),
+                  ],
+                ),
+              ],
               const SizedBox(height: AppSpacing.sm),
             ],
             Row(

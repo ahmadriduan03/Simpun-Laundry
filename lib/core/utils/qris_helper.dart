@@ -38,8 +38,10 @@ class QrisHelper {
     final crcIndex = trimmed.lastIndexOf('6304');
     var body = crcIndex != -1 ? trimmed.substring(0, crcIndex) : trimmed;
 
-    // Switch Point of Initiation Method from static (010211) to dynamic (010212)
-    body = body.replaceFirst('010211', '010212');
+    // Switch Point of Initiation Method from static (010211) to dynamic (010212) at exact EMVCo header position
+    if (body.startsWith('000201010211')) {
+      body = '000201010212${body.substring(12)}';
+    }
 
     // Strip any existing Tag 54 (Transaction Amount) before inserting new one
     body = _removeTag(body, '54');

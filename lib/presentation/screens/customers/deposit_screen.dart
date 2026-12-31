@@ -151,14 +151,32 @@ class _DepositScreenState extends State<DepositScreen> {
                   onPressed: () async {
                     if (customer.id == null) return;
                     final navigator = Navigator.of(sheetContext);
-                    await _depositRepo.updateLoyaltyAndPreferences(
-                      customerId: customer.id!,
-                      loyaltyPoints:
-                          int.tryParse(pointsController.text.trim()) ?? 0,
-                      preferences: prefController.text,
-                    );
-                    navigator.pop();
-                    await _loadCustomers();
+                    final messenger = ScaffoldMessenger.of(context);
+                    try {
+                      await _depositRepo.updateLoyaltyAndPreferences(
+                        customerId: customer.id!,
+                        loyaltyPoints:
+                            int.tryParse(pointsController.text.trim()) ?? 0,
+                        preferences: prefController.text,
+                      );
+                      navigator.pop();
+                      await _loadCustomers();
+                      messenger.showSnackBar(
+                        const SnackBar(
+                          content: Text('Poin & preferensi berhasil disimpan'),
+                          backgroundColor: AppThemeColors.success,
+                        ),
+                      );
+                    } catch (e) {
+                      messenger.showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            e.toString().replaceFirst('Exception: ', ''),
+                          ),
+                          backgroundColor: AppThemeColors.error,
+                        ),
+                      );
+                    }
                   },
                   child: const Text('Simpan Poin & Preferensi'),
                 ),
@@ -170,7 +188,7 @@ class _DepositScreenState extends State<DepositScreen> {
                     Navigator.pop(sheetContext);
                     _showHistoryDialog(customer);
                   },
-                  child: const Text('Lihat Riwayat Deposit / Kuota'),
+                  child: const Text('Lihat Riwayat Saldo Deposit'),
                 ),
               ),
             ],
@@ -186,11 +204,20 @@ class _DepositScreenState extends State<DepositScreen> {
     String rawAmount, {
     required bool isTopUp,
   }) async {
+    final messenger = ScaffoldMessenger.of(context);
     final amount = int.tryParse(rawAmount.trim());
-    if (amount == null || amount <= 0 || customer.id == null) return;
+    if (customer.id == null) return;
+    if (amount == null || amount <= 0) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Masukkan nominal saldo yang valid (lebih dari 0)'),
+          backgroundColor: AppThemeColors.error,
+        ),
+      );
+      return;
+    }
 
     final navigator = Navigator.of(sheetContext);
-    final messenger = ScaffoldMessenger.of(context);
     try {
       await _depositRepo.adjustBalance(
         customerId: customer.id!,
@@ -210,7 +237,7 @@ class _DepositScreenState extends State<DepositScreen> {
     } catch (e) {
       messenger.showSnackBar(
         SnackBar(
-          content: Text('$e'),
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
           backgroundColor: AppThemeColors.error,
         ),
       );
@@ -231,7 +258,7 @@ class _DepositScreenState extends State<DepositScreen> {
         content: SizedBox(
           width: double.maxFinite,
           child: history.isEmpty
-              ? const Text('Belum ada transaksi deposit atau kuota.')
+              ? const Text('Belum ada transaksi saldo deposit.')
               : ListView.builder(
                   shrinkWrap: true,
                   itemCount: history.length,

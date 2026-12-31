@@ -48,12 +48,46 @@ class _CloudConnectionScreenState extends State<CloudConnectionScreen> {
       context,
       MaterialPageRoute(
         builder: (ctx) => StoreKeyOnboardingScreen(
+          createOwnerAccount: false,
           onComplete: () => Navigator.pop(ctx),
         ),
       ),
     );
     if (mounted) {
       await _loadCurrent();
+    }
+  }
+
+  Future<void> _syncNow() async {
+    setState(() => _busy = true);
+    try {
+      final res = await _syncService.syncNow();
+      await _loadCurrent();
+      if (!mounted) return;
+      final pushed = res['pushed'] ?? 0;
+      final pulled = res['pulled'] ?? 0;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _plan == 'pro'
+                ? 'Sinkronisasi selesai (Kirim: $pushed, Tarik: $pulled • Paket PRO)'
+                : 'Status paket diperbarui (${_plan.toUpperCase()})',
+          ),
+          backgroundColor: AppThemeColors.success,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Gagal sinkronisasi: ${e.toString().replaceFirst('Exception: ', '')}',
+          ),
+          backgroundColor: AppThemeColors.error,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -184,7 +218,7 @@ class _CloudConnectionScreenState extends State<CloudConnectionScreen> {
                 ),
                 const SizedBox(height: AppSpacing.lg),
 
-                // Jika belum terhubung, buka onboarding Store Key
+                // Jika belum terhubung, buka onboarding Store Key; jika sudah terhubung, sediakan sync & ganti Store Key
                 if (!_enabled) ...[
                   ElevatedButton.icon(
                     onPressed: _busy ? null : _openOnboardingConnect,
@@ -193,6 +227,38 @@ class _CloudConnectionScreenState extends State<CloudConnectionScreen> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppThemeColors.primary,
                       foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(borderRadius: AppRadius.mdRadius),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                ] else ...[
+                  ElevatedButton.icon(
+                    onPressed: _busy ? null : _syncNow,
+                    icon: _busy
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.sync),
+                    label: const Text('Sinkronkan & Cek Status Paket'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppThemeColors.primary,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(borderRadius: AppRadius.mdRadius),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : _openOnboardingConnect,
+                    icon: const Icon(Icons.vpn_key_outlined),
+                    label: const Text('Ganti Store Key'),
+                    style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(borderRadius: AppRadius.mdRadius),
                     ),

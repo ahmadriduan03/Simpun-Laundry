@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart' show SharePlus, ShareParams, XFile;
 import 'package:sqflite/sqflite.dart';
 import 'package:flutter_laundry_offline_app/core/constants/app_constants.dart';
+import 'package:flutter_laundry_offline_app/core/services/tracking_sync_service.dart';
 import 'package:flutter_laundry_offline_app/data/database/database_helper.dart';
 
 /// Ringkasan isi file backup (untuk ditampilkan sebelum dipulihkan).
@@ -73,34 +74,39 @@ class BackupService {
 
   /// Buat file backup baru. Melempar Exception bila gagal/isi tidak valid.
   Future<BackupInfo> createBackup({DateTime? now}) async {
+    await TrackingSyncService.pauseBackgroundSync();
     final dbPath = await _db.databasePath;
     final source = File(dbPath);
 
-    // Pastikan database sudah ada & berisi (buka sekali bila belum).
-    await _db.database;
-    // Tutup supaya semua perubahan tertulis ke file utama.
-    await _db.close();
-
-    final dir = await backupDirectory();
-    final stamp = DateFormat('yyyyMMdd-HHmmss').format(now ?? DateTime.now());
-    final target = File(p.join(dir.path, '$filePrefix$stamp.db'));
-
     try {
-      if (!await source.exists()) {
-        throw Exception('Database belum ada, tidak ada yang bisa di-backup');
-      }
-      await source.copy(target.path);
-      final info = await inspect(target);
-      if (info.users == 0) {
-        throw Exception('Backup kosong (tidak ada akun pengguna)');
-      }
-      return info;
-    } catch (e) {
-      if (await target.exists()) await target.delete();
-      rethrow;
-    } finally {
-      // Buka lagi database untuk aplikasi.
+      // Pastikan database sudah ada & berisi (buka sekali bila belum).
       await _db.database;
+      // Tutup supaya semua perubahan tertulis ke file utama.
+      await _db.close();
+
+      final dir = await backupDirectory();
+      final stamp = DateFormat('yyyyMMdd-HHmmss').format(now ?? DateTime.now());
+      final target = File(p.join(dir.path, '$filePrefix$stamp.db'));
+
+      try {
+        if (!await source.exists()) {
+          throw Exception('Database belum ada, tidak ada yang bisa di-backup');
+        }
+        await source.copy(target.path);
+        final info = await inspect(target);
+        if (info.users == 0) {
+          throw Exception('Backup kosong (tidak ada akun pengguna)');
+        }
+        return info;
+      } catch (e) {
+        if (await target.exists()) await target.delete();
+        rethrow;
+      } finally {
+        // Buka lagi database untuk aplikasi.
+        await _db.database;
+      }
+    } finally {
+      TrackingSyncService.resumeBackgroundSync();
     }
   }
 
@@ -210,31 +216,36 @@ class BackupService {
       rethrow;
     }
 
-    // 3. Tukar file: database lama disimpan dulu.
-    await _db.close();
-    final current = File(dbPath);
-    if (await previous.exists()) await previous.delete();
-    if (await current.exists()) await current.rename(previous.path);
-    for (final suffix in ['-journal', '-wal', '-shm']) {
-      final f = File('$dbPath$suffix');
-      if (await f.exists()) await f.delete();
-    }
-
+    // 3. Tukar file: database lama disimpan dulu (jeda sync latar belakang agar DB tidak terbuka di tengah proses).
+    await TrackingSyncService.pauseBackgroundSync();
     try {
-      await tmp.rename(dbPath);
-      // 4. Buka (migrasi otomatis bila backup dari versi lama).
-      await _db.database;
-      return await inspect(File(dbPath));
-    } catch (e) {
-      // Gagal -> kembalikan database lama utuh.
       await _db.close();
-      final broken = File(dbPath);
-      if (await broken.exists()) await broken.delete();
-      if (await previous.exists()) await previous.rename(dbPath);
-      if (await tmp.exists()) await tmp.delete();
-      await _db.database;
-      throw Exception('Pemulihan gagal, data lama dikembalikan: '
-          '${e.toString().replaceAll('Exception: ', '')}');
+      final current = File(dbPath);
+      if (await previous.exists()) await previous.delete();
+      if (await current.exists()) await current.rename(previous.path);
+      for (final suffix in ['-journal', '-wal', '-shm']) {
+        final f = File('$dbPath$suffix');
+        if (await f.exists()) await f.delete();
+      }
+
+      try {
+        await tmp.rename(dbPath);
+        // 4. Buka (migrasi otomatis bila backup dari versi lama).
+        await _db.database;
+        return await inspect(File(dbPath));
+      } catch (e) {
+        // Gagal -> kembalikan database lama utuh.
+        await _db.close();
+        final broken = File(dbPath);
+        if (await broken.exists()) await broken.delete();
+        if (await previous.exists()) await previous.rename(dbPath);
+        if (await tmp.exists()) await tmp.delete();
+        await _db.database;
+        throw Exception('Pemulihan gagal, data lama dikembalikan: '
+            '${e.toString().replaceAll('Exception: ', '')}');
+      }
+    } finally {
+      TrackingSyncService.resumeBackgroundSync();
     }
   }
 

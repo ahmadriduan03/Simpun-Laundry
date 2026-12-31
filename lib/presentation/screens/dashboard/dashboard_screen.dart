@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_laundry_offline_app/core/constants/app_constants.dart';
 import 'package:flutter_laundry_offline_app/core/theme/app_theme.dart';
 import 'package:flutter_laundry_offline_app/core/utils/currency_formatter.dart';
 import 'package:flutter_laundry_offline_app/data/models/order.dart';
 import 'package:flutter_laundry_offline_app/data/models/user.dart';
+import 'package:flutter_laundry_offline_app/data/repositories/settings_repository.dart';
 import 'package:flutter_laundry_offline_app/logic/cubits/auth/auth_cubit.dart';
 import 'package:flutter_laundry_offline_app/logic/cubits/auth/auth_state.dart';
 import 'package:flutter_laundry_offline_app/logic/cubits/customer/customer_cubit.dart';
@@ -15,6 +17,7 @@ import 'package:flutter_laundry_offline_app/logic/cubits/printer/printer_cubit.d
 import 'package:flutter_laundry_offline_app/presentation/screens/orders/order_form_screen.dart';
 import 'package:flutter_laundry_offline_app/presentation/screens/orders/order_detail_screen.dart';
 import 'package:flutter_laundry_offline_app/presentation/screens/orders/order_list_screen.dart';
+import 'package:flutter_laundry_offline_app/presentation/screens/orders/pickup_queue_screen.dart';
 import 'package:flutter_laundry_offline_app/presentation/screens/services/service_list_screen.dart';
 import 'package:flutter_laundry_offline_app/presentation/screens/settings/printer_settings_screen.dart';
 import 'package:flutter_laundry_offline_app/presentation/widgets/order_card.dart';
@@ -26,17 +29,38 @@ class DashboardScreen extends StatefulWidget {
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
 
-class _DashboardScreenState extends State<DashboardScreen> {
+class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObserver {
   late DashboardCubit _dashboardCubit;
+  final SettingsRepository _settingsRepo = SettingsRepository();
+  bool _isPro = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _dashboardCubit = DashboardCubit()..loadDashboard();
+    _loadPlanStatus();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _loadPlanStatus();
+    }
+  }
+
+  Future<void> _loadPlanStatus() async {
+    final s = await _settingsRepo.getAllSettings();
+    final isPro = s[AppConstants.keySyncEnabled] == '1' &&
+        (s[AppConstants.keyCloudPlan] ?? 'free') == 'pro';
+    if (mounted && isPro != _isPro) {
+      setState(() => _isPro = isPro);
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _dashboardCubit.close();
     super.dispose();
   }
@@ -64,6 +88,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               return RefreshIndicator(
                 onRefresh: () async {
                   _dashboardCubit.loadDashboard();
+                  await _loadPlanStatus();
                 },
                 color: AppThemeColors.primary,
                 child: SingleChildScrollView(
@@ -417,6 +442,31 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 },
               ),
             ),
+            if (_isPro) ...[
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: _buildQuickActionItem(
+                  icon: Icons.local_shipping_outlined,
+                  label: 'Jemput',
+                  color: AppThemeColors.success,
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => MultiBlocProvider(
+                          providers: [
+                            BlocProvider(create: (_) => ServiceCubit()..loadServices()),
+                            BlocProvider(create: (_) => CustomerCubit()..loadCustomers()),
+                            BlocProvider.value(value: context.read<OrderCubit>()),
+                          ],
+                          child: const PickupQueueScreen(),
+                        ),
+                      ),
+                    ).then((_) => _dashboardCubit.loadDashboard());
+                  },
+                ),
+              ),
+            ],
           ],
         ),
       ],

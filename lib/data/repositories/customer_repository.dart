@@ -1,11 +1,19 @@
+import 'dart:convert';
+import 'package:flutter_laundry_offline_app/core/services/tracking_sync_service.dart';
+import 'package:flutter_laundry_offline_app/core/utils/currency_formatter.dart';
 import 'package:flutter_laundry_offline_app/data/database/database_helper.dart';
 import 'package:flutter_laundry_offline_app/data/models/customer.dart';
+import 'package:flutter_laundry_offline_app/data/repositories/audit_repository.dart';
 
 class CustomerRepository {
   final DatabaseHelper _databaseHelper;
+  final AuditRepository _auditRepository;
 
-  CustomerRepository({DatabaseHelper? databaseHelper})
-      : _databaseHelper = databaseHelper ?? DatabaseHelper.instance;
+  CustomerRepository({
+    DatabaseHelper? databaseHelper,
+    AuditRepository? auditRepository,
+  })  : _databaseHelper = databaseHelper ?? DatabaseHelper.instance,
+        _auditRepository = auditRepository ?? AuditRepository();
 
   /// Get all customers
   Future<List<Customer>> getAllCustomers() async {
@@ -68,6 +76,7 @@ class CustomerRepository {
       'created_at': now,
       'updated_at': now,
     });
+    TrackingSyncService().triggerBackgroundSync();
 
     return customer.copyWith(
       id: id,
@@ -112,19 +121,31 @@ class CustomerRepository {
       where: 'id = ?',
       whereArgs: [customer.id],
     );
+    TrackingSyncService().triggerBackgroundSync();
 
     return customer.copyWith(updatedAt: DateTime.now());
   }
 
-  /// Get customer by phone
+  /// Get customer by phone (normalisasi format 08..., 628..., dan +62 8...)
   Future<Customer?> getCustomerByPhone(String phone) async {
     final db = await _databaseHelper.database;
-    final cleaned = phone.replaceAll(RegExp(r'[^0-9]'), '');
+    var cleaned = phone.replaceAll(RegExp(r'[^0-9]'), '');
     if (cleaned.isEmpty) return null;
+    if (cleaned.startsWith('0')) {
+      cleaned = '62${cleaned.substring(1)}';
+    } else if (cleaned.startsWith('8')) {
+      cleaned = '62$cleaned';
+    }
+    final localVariant =
+        cleaned.startsWith('62') ? '0${cleaned.substring(2)}' : cleaned;
+    final bareVariant =
+        cleaned.startsWith('62') ? cleaned.substring(2) : cleaned;
     final result = await db.query(
       'customers',
-      where: "REPLACE(REPLACE(REPLACE(phone, '-', ''), ' ', ''), '+', '') = ?",
-      whereArgs: [cleaned],
+      where:
+          "REPLACE(REPLACE(REPLACE(phone, '-', ''), ' ', ''), '+', '') IN (?, ?, ?)",
+      whereArgs: [cleaned, localVariant, bareVariant],
+      limit: 1,
     );
     if (result.isEmpty) return null;
     return Customer.fromMap(result.first);
@@ -228,14 +249,67 @@ class CustomerRepository {
     );
   }
 
-  /// Delete customer
+  /// Delete customer (blokir jika masih memiliki saldo deposit, catat audit & antrekan sync cloud)
   Future<void> deleteCustomer(int id) async {
     final db = await _databaseHelper.database;
-    await db.delete(
-      'customers',
-      where: 'id = ?',
-      whereArgs: [id],
+    String deletedName = 'ID #$id';
+
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        'customers',
+        where: 'id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+      if (rows.isEmpty) {
+        throw Exception('Pelanggan tidak ditemukan');
+      }
+      final row = rows.first;
+      deletedName = (row['name'] as String?) ?? deletedName;
+      final depositBalance = (row['deposit_balance'] as num?)?.toInt() ?? 0;
+      if (depositBalance > 0) {
+        throw Exception(
+          'Pelanggan "$deletedName" masih memiliki saldo deposit ${CurrencyFormatter.format(depositBalance)}. Gunakan atau kembalikan saldo terlebih dahulu sebelum menghapus.',
+        );
+      }
+
+      final entityUuid = (row['entity_uuid'] as String?) ?? '';
+      if (entityUuid.isNotEmpty) {
+        final nowUtc = DateTime.now().toUtc().toIso8601String();
+        await txn.insert('sync_queue', {
+          'entity_type': 'customers',
+          'entity_uuid': entityUuid,
+          'op': 'delete',
+          'payload_json': jsonEncode({
+            'entity_uuid': entityUuid,
+            'name': deletedName,
+            'phone': (row['phone'] ?? '').toString(),
+            'address': (row['address'] ?? '').toString(),
+            'loyalty_points': (row['loyalty_points'] as num?)?.toInt() ?? 0,
+            'preferences': (row['preferences'] ?? '').toString(),
+            'total_orders': (row['total_orders'] as num?)?.toInt() ?? 0,
+            'total_spent': (row['total_spent'] as num?)?.toInt() ?? 0,
+            'updated_at': nowUtc,
+            'deleted_at': nowUtc,
+          }),
+          'created_at': nowUtc,
+        });
+      }
+
+      await txn.delete(
+        'customers',
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    });
+
+    await _auditRepository.log(
+      action: 'DELETE_CUSTOMER',
+      entityType: 'customer',
+      entityId: id.toString(),
+      details: 'Hapus pelanggan: $deletedName',
     );
+    TrackingSyncService().triggerBackgroundSync();
   }
 
   /// Update customer order stats (called after order creation)
@@ -255,6 +329,7 @@ class CustomerRepository {
         'total_spent': customer.totalSpent + orderAmount,
         'last_order_date': DateTime.now().toIso8601String(),
         'updated_at': DateTime.now().toIso8601String(),
+        'last_synced_at': null,
       },
       where: 'id = ?',
       whereArgs: [customerId],

@@ -154,15 +154,34 @@ class _ShiftScreenState extends State<ShiftScreen> {
               foregroundColor: Colors.white,
             ),
             onPressed: () async {
-              final closing = int.tryParse(cashCtrl.text.trim()) ?? 0;
+              final messenger = ScaffoldMessenger.of(context);
+              final closing = int.tryParse(cashCtrl.text.trim());
+              if (closing == null || closing < 0) {
+                messenger.showSnackBar(
+                  const SnackBar(
+                    content: Text('Uang fisik di laci harus angka >= 0'),
+                    backgroundColor: AppThemeColors.error,
+                  ),
+                );
+                return;
+              }
               final nav = Navigator.of(ctx);
-              await _repo.closeShift(
-                shiftId: shift.id!,
-                closingCash: closing,
-                notes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text,
-              );
-              nav.pop();
-              await _loadData();
+              try {
+                await _repo.closeShift(
+                  shiftId: shift.id!,
+                  closingCash: closing,
+                  notes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text,
+                );
+                nav.pop();
+                await _loadData();
+              } catch (e) {
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text(e.toString().replaceFirst('Exception: ', '')),
+                    backgroundColor: AppThemeColors.error,
+                  ),
+                );
+              }
             },
             child: const Text('Tutup Shift'),
           ),

@@ -21,12 +21,11 @@ class _PrinterSettingsScreenState extends State<PrinterSettingsScreen> {
   }
 
   Future<void> _requestPermissionsAndLoad() async {
-    // Request Bluetooth permissions
+    // Request Bluetooth permissions (tanpa izin lokasi — Android 12+ memakai neverForLocation)
     await [
       Permission.bluetooth,
       Permission.bluetoothScan,
       Permission.bluetoothConnect,
-      Permission.locationWhenInUse,
     ].request();
 
     if (mounted) {

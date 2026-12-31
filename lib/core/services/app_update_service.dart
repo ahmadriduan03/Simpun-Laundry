@@ -69,53 +69,58 @@ class AppUpdateService {
       await showDialog<void>(
         context: context,
         barrierDismissible: !forceUpdate,
-        builder: (dialogCtx) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: AppRadius.lgRadius),
-          title: Row(
-            children: [
-              const Icon(Icons.system_update, color: AppThemeColors.primary),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(child: Text('Update Tersedia v$latestVersion', style: AppTypography.titleMedium)),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Versi Anda: v${AppConstants.appVersion} (build ${AppConstants.appBuildNumber})\nVersi terbaru: v$latestVersion (build $buildNumber)',
-                style: AppTypography.bodySmall.copyWith(color: AppThemeColors.textSecondary),
-              ),
-              if (changelog.isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.md),
-                Text('Catatan Perubahan:', style: AppTypography.labelMedium),
-                const SizedBox(height: AppSpacing.xs),
-                Text(changelog, style: AppTypography.bodySmall),
+        builder: (dialogCtx) => PopScope(
+          canPop: !forceUpdate,
+          child: AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: AppRadius.lgRadius),
+            title: Row(
+              children: [
+                const Icon(Icons.system_update, color: AppThemeColors.primary),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(child: Text('Update Tersedia v$latestVersion', style: AppTypography.titleMedium)),
               ],
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Versi Anda: v${AppConstants.appVersion} (build ${AppConstants.appBuildNumber})\nVersi terbaru: v$latestVersion (build $buildNumber)',
+                  style: AppTypography.bodySmall.copyWith(color: AppThemeColors.textSecondary),
+                ),
+                if (changelog.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  Text('Catatan Perubahan:', style: AppTypography.labelMedium),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(changelog, style: AppTypography.bodySmall),
+                ],
+              ],
+            ),
+            actions: [
+              if (!forceUpdate)
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogCtx),
+                  child: const Text('Nanti'),
+                ),
+              ElevatedButton.icon(
+                onPressed: () async {
+                  final uri = Uri.tryParse(downloadUrl);
+                  if (uri != null &&
+                      (uri.scheme == 'https' || uri.scheme == 'http') &&
+                      uri.host.isNotEmpty) {
+                    await launchUrl(uri, mode: LaunchMode.externalApplication);
+                  }
+                  if (!forceUpdate && dialogCtx.mounted) Navigator.pop(dialogCtx);
+                },
+                icon: const Icon(Icons.download, size: 18),
+                label: const Text('Download Update'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppThemeColors.primary,
+                  foregroundColor: Colors.white,
+                ),
+              ),
             ],
           ),
-          actions: [
-            if (!forceUpdate)
-              TextButton(
-                onPressed: () => Navigator.pop(dialogCtx),
-                child: const Text('Nanti'),
-              ),
-            ElevatedButton.icon(
-              onPressed: () async {
-                final uri = Uri.tryParse(downloadUrl);
-                if (uri != null) {
-                  await launchUrl(uri, mode: LaunchMode.externalApplication);
-                }
-                if (!forceUpdate && dialogCtx.mounted) Navigator.pop(dialogCtx);
-              },
-              icon: const Icon(Icons.download, size: 18),
-              label: const Text('Download Update'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppThemeColors.primary,
-                foregroundColor: Colors.white,
-              ),
-            ),
-          ],
         ),
       );
     } catch (_) {

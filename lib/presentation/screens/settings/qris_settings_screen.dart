@@ -126,7 +126,7 @@ class _QrisSettingsScreenState extends State<QrisSettingsScreen> {
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('$e'),
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
           backgroundColor: AppThemeColors.error,
         ),
       );

@@ -66,7 +66,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: laundry-jagoflutter-apk
+          name: simpun-testing-apk
           path: build/app/outputs/flutter-apk/*.apk
           retention-days: 14
           if-no-files-found: error

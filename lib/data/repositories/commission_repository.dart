@@ -1,3 +1,4 @@
+import 'package:flutter_laundry_offline_app/core/utils/date_formatter.dart';
 import 'package:flutter_laundry_offline_app/data/database/database_helper.dart';
 import 'package:flutter_laundry_offline_app/data/models/commission.dart';
 import 'package:flutter_laundry_offline_app/data/repositories/audit_repository.dart';
@@ -29,6 +30,7 @@ class CommissionRepository {
     required String rateType,
   }) async {
     if (name.trim().isEmpty) throw Exception('Nama karyawan wajib diisi');
+    if (commissionRate < 0) throw Exception('Tarif komisi tidak boleh negatif');
     final db = await _databaseHelper.database;
     final id = await db.insert('employees', {
       'name': name.trim(),
@@ -82,18 +84,20 @@ class CommissionRepository {
 
   Future<List<CommissionEntry>> getCommissionsByMonth(DateTime month) async {
     final db = await _databaseHelper.database;
-    final start = DateTime(month.year, month.month, 1).toIso8601String();
-    final end = DateTime(month.year, month.month + 1, 0, 23, 59, 59).toIso8601String();
+    final range = DateFormatter.dayRangeArgs(
+      DateTime(month.year, month.month, 1),
+      DateTime(month.year, month.month + 1, 0),
+    );
 
     final result = await db.rawQuery(
       '''
       SELECT c.*, e.name as employee_name
       FROM commissions c
       LEFT JOIN employees e ON e.id = c.employee_id
-      WHERE c.commission_date >= ? AND c.commission_date <= ?
+      WHERE c.commission_date >= ? AND c.commission_date < ?
       ORDER BY c.commission_date DESC
       ''',
-      [start, end],
+      range,
     );
     return result.map((m) => CommissionEntry.fromMap(m)).toList();
   }

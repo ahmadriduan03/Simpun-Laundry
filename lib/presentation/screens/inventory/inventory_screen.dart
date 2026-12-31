@@ -105,6 +105,13 @@ class _InventoryScreenState extends State<InventoryScreen> {
                         borderRadius: AppRadius.mdRadius,
                       ),
                     ),
+                    validator: (v) {
+                      final parsed = double.tryParse(v?.trim() ?? '');
+                      if (parsed == null || parsed < 0) {
+                        return 'Stok awal harus angka >= 0';
+                      }
+                      return null;
+                    },
                   ),
                   const SizedBox(height: AppSpacing.md),
                   TextFormField(
@@ -118,6 +125,13 @@ class _InventoryScreenState extends State<InventoryScreen> {
                         borderRadius: AppRadius.mdRadius,
                       ),
                     ),
+                    validator: (v) {
+                      final parsed = double.tryParse(v?.trim() ?? '');
+                      if (parsed == null || parsed < 0) {
+                        return 'Batas minimum harus angka >= 0';
+                      }
+                      return null;
+                    },
                   ),
                   const SizedBox(height: AppSpacing.md),
                   TextFormField(
@@ -129,6 +143,13 @@ class _InventoryScreenState extends State<InventoryScreen> {
                         borderRadius: AppRadius.mdRadius,
                       ),
                     ),
+                    validator: (v) {
+                      final parsed = int.tryParse(v?.trim() ?? '');
+                      if (parsed == null || parsed < 0) {
+                        return 'Harga harus angka >= 0';
+                      }
+                      return null;
+                    },
                   ),
                 ],
               ),
@@ -146,16 +167,26 @@ class _InventoryScreenState extends State<InventoryScreen> {
               onPressed: () async {
                 if (!formKey.currentState!.validate()) return;
                 final navigator = Navigator.of(dialogContext);
-                await _inventoryRepo.addItem(
-                  name: nameController.text,
-                  unit: selectedUnit,
-                  stock: double.tryParse(stockController.text.trim()) ?? 0,
-                  minStock:
-                      double.tryParse(minStockController.text.trim()) ?? 0,
-                  costPerUnit: int.tryParse(costController.text.trim()) ?? 0,
-                );
-                navigator.pop();
-                await _loadItems();
+                final messenger = ScaffoldMessenger.of(context);
+                try {
+                  await _inventoryRepo.addItem(
+                    name: nameController.text,
+                    unit: selectedUnit,
+                    stock: double.tryParse(stockController.text.trim()) ?? 0,
+                    minStock:
+                        double.tryParse(minStockController.text.trim()) ?? 0,
+                    costPerUnit: int.tryParse(costController.text.trim()) ?? 0,
+                  );
+                  navigator.pop();
+                  await _loadItems();
+                } catch (e) {
+                  messenger.showSnackBar(
+                    SnackBar(
+                      content: Text(e.toString().replaceFirst('Exception: ', '')),
+                      backgroundColor: AppThemeColors.error,
+                    ),
+                  );
+                }
               },
               child: const Text(
                 'Simpan',
@@ -227,16 +258,26 @@ class _InventoryScreenState extends State<InventoryScreen> {
             onPressed: () async {
               if (!formKey.currentState!.validate() || item.id == null) return;
               final navigator = Navigator.of(dialogContext);
-              await _inventoryRepo.adjustStock(
-                itemId: item.id!,
-                amount: double.parse(amountController.text.trim()),
-                type: isStockIn ? 'in' : 'out',
-                notes: notesController.text.trim().isEmpty
-                    ? null
-                    : notesController.text.trim(),
-              );
-              navigator.pop();
-              await _loadItems();
+              final messenger = ScaffoldMessenger.of(context);
+              try {
+                await _inventoryRepo.adjustStock(
+                  itemId: item.id!,
+                  amount: double.parse(amountController.text.trim()),
+                  type: isStockIn ? 'in' : 'out',
+                  notes: notesController.text.trim().isEmpty
+                      ? null
+                      : notesController.text.trim(),
+                );
+                navigator.pop();
+                await _loadItems();
+              } catch (e) {
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text(e.toString().replaceFirst('Exception: ', '')),
+                    backgroundColor: AppThemeColors.error,
+                  ),
+                );
+              }
             },
             child: const Text('Simpan', style: TextStyle(color: Colors.white)),
           ),

@@ -1,6 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_laundry_offline_app/core/constants/app_constants.dart';
 import 'package:flutter_laundry_offline_app/core/services/session_service.dart';
+import 'package:flutter_laundry_offline_app/core/services/tracking_sync_service.dart';
 import 'package:flutter_laundry_offline_app/core/utils/password_helper.dart';
 import 'package:flutter_laundry_offline_app/data/database/database_helper.dart';
 import 'package:flutter_laundry_offline_app/data/models/user.dart';
@@ -197,15 +198,17 @@ class AuthRepository {
     // Hash new password
     final newHash = PasswordHelper.hashPassword(newPassword);
 
-    // Update password
+    // Update password (reset last_synced_at agar perubahan password kasir ikut tersinkron di Pro)
     await db.update(
       'users',
       {
         'password_hash': newHash,
         'updated_at': DateTime.now().toIso8601String(),
+        'last_synced_at': null,
       },
       where: 'id = ?',
       whereArgs: [userId],
     );
+    TrackingSyncService().triggerBackgroundSync();
   }
 }

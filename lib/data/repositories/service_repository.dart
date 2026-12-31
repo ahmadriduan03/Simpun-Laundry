@@ -1,3 +1,4 @@
+import 'package:flutter_laundry_offline_app/core/services/tracking_sync_service.dart';
 import 'package:flutter_laundry_offline_app/data/database/database_helper.dart';
 import 'package:flutter_laundry_offline_app/data/models/service.dart';
 
@@ -61,6 +62,7 @@ class ServiceRepository {
       'is_active': 1,
       'created_at': now,
     });
+    TrackingSyncService().triggerBackgroundSync();
 
     return service.copyWith(
       id: id,
@@ -97,6 +99,7 @@ class ServiceRepository {
       where: 'id = ?',
       whereArgs: [service.id],
     );
+    TrackingSyncService().triggerBackgroundSync();
 
     return service;
   }
@@ -111,6 +114,7 @@ class ServiceRepository {
       where: 'id = ?',
       whereArgs: [id],
     );
+    TrackingSyncService().triggerBackgroundSync();
   }
 
   /// Restore deleted service
@@ -123,6 +127,7 @@ class ServiceRepository {
       where: 'id = ?',
       whereArgs: [id],
     );
+    TrackingSyncService().triggerBackgroundSync();
   }
 
   /// Check if service name exists (for validation)

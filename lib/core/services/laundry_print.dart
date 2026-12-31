@@ -491,6 +491,7 @@ class LaundryPrint {
     final separator = paperSizeMm == '80' ? '------------------------------------------------' : '--------------------------------';
     List<int> bytes = [];
 
+    bytes += generator.reset();
     bytes += generator.text(
       separator,
       styles: const PosStyles(align: PosAlign.center),

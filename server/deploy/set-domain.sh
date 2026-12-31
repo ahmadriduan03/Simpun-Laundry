@@ -19,8 +19,8 @@ echo "Mengganti domain '$OLD_DOMAIN' -> '$NEW_DOMAIN' di $ROOT_DIR ..."
 # Update Caddyfile
 sed -i "s/${OLD_DOMAIN}/${NEW_DOMAIN}/g" "$ROOT_DIR/deploy/Caddyfile"
 
-# Update semua HTML statis & SEO fallback di public/landing
-find "$ROOT_DIR/public/landing" -type f \( -name "*.html" -o -name "robots.txt" -o -name "sitemap.xml" \) \
+# Update semua HTML statis & SEO fallback di seluruh public/ (landing, owner, admin, track)
+find "$ROOT_DIR/public" -type f \( -name "*.html" -o -name "robots.txt" -o -name "sitemap.xml" \) \
   -exec sed -i "s/${OLD_DOMAIN}/${NEW_DOMAIN}/g" {} +
 
 # Update APP_DOMAIN di .env jika file .env sudah ada

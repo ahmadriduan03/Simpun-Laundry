@@ -20,26 +20,13 @@ class SettingsRepository {
     return result.first['value'] as String;
   }
 
-  /// Set setting value
+  /// Set setting value atomically
   Future<void> setSetting(String key, String value) async {
     final db = await _databaseHelper.database;
-
-    // Check if exists
-    final existing = await getSetting(key);
-
-    if (existing != null) {
-      await db.update(
-        'app_settings',
-        {'value': value},
-        where: 'key = ?',
-        whereArgs: [key],
-      );
-    } else {
-      await db.insert('app_settings', {
-        'key': key,
-        'value': value,
-      });
-    }
+    await db.rawInsert(
+      'INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)',
+      [key, value],
+    );
   }
 
   /// Get all settings

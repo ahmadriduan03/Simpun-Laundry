@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_laundry_offline_app/core/services/session_service.dart';
+import 'package:flutter_laundry_offline_app/core/services/tracking_sync_service.dart';
+import 'package:flutter_laundry_offline_app/core/utils/uuid_helper.dart';
 import 'package:flutter_laundry_offline_app/data/database/database_helper.dart';
 import 'package:flutter_laundry_offline_app/data/models/audit_log.dart';
 
@@ -23,6 +25,7 @@ class AuditRepository {
       final username = session.getUsername() ?? 'system';
 
       await db.insert('audit_logs', {
+        'entity_uuid': UuidHelper.generateUuid(),
         'user_id': userId,
         'username': username,
         'action': action,
@@ -31,6 +34,7 @@ class AuditRepository {
         'details': details,
         'created_at': DateTime.now().toIso8601String(),
       });
+      TrackingSyncService().triggerBackgroundSync();
     } catch (e) {
       debugPrint('AuditRepository.log failed: $e');
     }

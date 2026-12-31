@@ -199,7 +199,7 @@
     </div>
 
     <div class="foot">
-      <a href="../landing/index.html">← Kembali ke Beranda Simpun</a>
+      <a href="https://simpun.biz.id/">← Kembali ke Beranda Simpun</a>
     </div>
   </div>
 
@@ -274,6 +274,10 @@
           showErr(data.error || `Login gagal (HTTP ${res.status})`);
           return;
         }
+        if (data.user && data.user.role === 'super_admin') {
+          showErr('Akun ini adalah Super Admin. Silakan masuk melalui Panel Super Admin.');
+          return;
+        }
         localStorage.setItem('simpun_owner_token', data.token);
         sessionStorage.removeItem('simpun_owner_demo');
         window.location.href = 'index.html';
@@ -309,7 +313,10 @@
           showErr(data.error || `Pendaftaran gagal (HTTP ${res.status})`);
           return;
         }
-        if (data.token) localStorage.setItem('simpun_owner_token', data.token);
+        if (data.token) {
+          localStorage.setItem('simpun_owner_token', data.token);
+          sessionStorage.removeItem('simpun_owner_demo');
+        }
         const chosenPlan = document.getElementById('regPlan').value;
         document.getElementById('storeKeyValue').textContent = data.store_key || '-';
         document.getElementById('keyBox').classList.add('show');

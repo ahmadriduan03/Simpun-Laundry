@@ -60,6 +60,11 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
           : _notesController.text.trim(),
       totalOrders: widget.customer?.totalOrders ?? 0,
       totalSpent: widget.customer?.totalSpent ?? 0,
+      depositBalance: widget.customer?.depositBalance ?? 0,
+      quotaKg: widget.customer?.quotaKg ?? 0,
+      loyaltyPoints: widget.customer?.loyaltyPoints ?? 0,
+      preferences: widget.customer?.preferences,
+      lastOrderDate: widget.customer?.lastOrderDate,
       createdAt: widget.customer?.createdAt,
       updatedAt: widget.customer?.updatedAt,
     );

@@ -1,12 +1,18 @@
 import 'package:flutter_laundry_offline_app/core/utils/date_formatter.dart';
+import 'package:flutter_laundry_offline_app/core/utils/uuid_helper.dart';
 import 'package:flutter_laundry_offline_app/data/database/database_helper.dart';
 import 'package:flutter_laundry_offline_app/data/models/payment.dart';
+import 'package:flutter_laundry_offline_app/data/repositories/audit_repository.dart';
 
 class PaymentRepository {
   final DatabaseHelper _databaseHelper;
+  final AuditRepository _auditRepository;
 
-  PaymentRepository({DatabaseHelper? databaseHelper})
-      : _databaseHelper = databaseHelper ?? DatabaseHelper.instance;
+  PaymentRepository({
+    DatabaseHelper? databaseHelper,
+    AuditRepository? auditRepository,
+  })  : _databaseHelper = databaseHelper ?? DatabaseHelper.instance,
+        _auditRepository = auditRepository ?? AuditRepository();
 
   /// Get all payments for an order
   Future<List<Payment>> getPaymentsByOrderId(int orderId) async {
@@ -34,10 +40,14 @@ class PaymentRepository {
 
     final db = await _databaseHelper.database;
 
-    return await db.transaction((txn) async {
+    int? depositCustomerId;
+    int depositDeducted = 0;
+    String depositInvoiceNo = '';
+
+    final savedPayment = await db.transaction((txn) async {
       final orderResult = await txn.query(
         'orders',
-        columns: ['paid', 'total_price'],
+        columns: ['paid', 'total_price', 'customer_id', 'invoice_no'],
         where: 'id = ?',
         whereArgs: [payment.orderId],
       );
@@ -47,6 +57,8 @@ class PaymentRepository {
 
       final currentPaid = orderResult.first['paid'] as int;
       final totalPrice = orderResult.first['total_price'] as int;
+      final customerId = orderResult.first['customer_id'] as int?;
+      final invoiceNo = (orderResult.first['invoice_no'] ?? '').toString();
       final remaining = totalPrice - currentPaid;
       if (remaining <= 0) {
         throw Exception('Order sudah lunas');
@@ -57,7 +69,57 @@ class PaymentRepository {
       final change = payment.amount - applied;
 
       final now = DateTime.now().toIso8601String();
+
+      // Jika metode bayar Deposit, validasi & potong saldo atomik di transaksi yang sama.
+      if (payment.paymentMethod == PaymentMethod.deposit && applied > 0) {
+        if (customerId == null) {
+          throw Exception(
+            'Order ini belum terhubung ke pelanggan terdaftar untuk pembayaran Deposit',
+          );
+        }
+        final custRows = await txn.query(
+          'customers',
+          columns: ['deposit_balance'],
+          where: 'id = ?',
+          whereArgs: [customerId],
+        );
+        if (custRows.isEmpty) {
+          throw Exception('Pelanggan tidak ditemukan');
+        }
+        final currentBalance = (custRows.first['deposit_balance'] as int?) ?? 0;
+        if (currentBalance < applied) {
+          throw Exception(
+            'Saldo deposit pelanggan tidak mencukupi (Rp $currentBalance)',
+          );
+        }
+        await txn.update(
+          'customers',
+          {
+            'deposit_balance': currentBalance - applied,
+            'updated_at': now,
+            'last_synced_at': null,
+          },
+          where: 'id = ?',
+          whereArgs: [customerId],
+        );
+        await txn.insert('deposit_transactions', {
+          'entity_uuid': UuidHelper.generateUuid(),
+          'customer_id': customerId,
+          'type': 'usage',
+          'amount': applied,
+          'quota_kg': 0,
+          'order_id': payment.orderId,
+          'notes': 'Pelunasan $invoiceNo',
+          'created_by': payment.receivedBy,
+          'created_at': now,
+        });
+        depositCustomerId = customerId;
+        depositDeducted = applied;
+        depositInvoiceNo = invoiceNo;
+      }
+
       final paymentId = await txn.insert('payments', {
+        'entity_uuid': UuidHelper.generateUuid(),
         'order_id': payment.orderId,
         'amount': payment.amount,
         'change': change,
@@ -81,6 +143,17 @@ class PaymentRepository {
 
       return payment.copyWith(id: paymentId, change: change);
     });
+
+    if (depositCustomerId != null && depositDeducted > 0) {
+      await _auditRepository.log(
+        action: 'DEPOSIT_USAGE',
+        entityType: 'customer',
+        entityId: depositCustomerId.toString(),
+        details: 'Pakai saldo Rp $depositDeducted (Pelunasan $depositInvoiceNo)',
+      );
+    }
+
+    return savedPayment;
   }
 
   /// Get total paid amount for an order
@@ -165,7 +238,7 @@ class PaymentRepository {
     );
 
     final result = await db.rawQuery(
-      'SELECT COUNT(*) as count FROM orders WHERE created_at >= ? AND created_at < ?',
+      'SELECT COUNT(*) as count FROM orders WHERE order_date >= ? AND order_date < ?',
       range,
     );
 

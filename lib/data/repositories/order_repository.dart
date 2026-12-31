@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:sqflite/sqflite.dart';
 import 'package:flutter_laundry_offline_app/core/utils/date_formatter.dart';
 import 'package:flutter_laundry_offline_app/core/utils/invoice_generator.dart';
@@ -185,6 +186,47 @@ class OrderRepository {
 
       // Insert initial payment if provided
       if (initialPayment != null && initialPayment.amount > 0) {
+        // Jika metode bayar Deposit, validasi & potong saldo atomik di dalam transaksi yang sama
+        if (initialPayment.paymentMethod == PaymentMethod.deposit && paid > 0) {
+          if (customerId == null) {
+            throw Exception('Pilih pelanggan terdaftar untuk pembayaran Deposit');
+          }
+          final custRows = await txn.query(
+            'customers',
+            columns: ['deposit_balance'],
+            where: 'id = ?',
+            whereArgs: [customerId],
+          );
+          if (custRows.isEmpty) {
+            throw Exception('Pelanggan tidak ditemukan');
+          }
+          final currentBalance = (custRows.first['deposit_balance'] as int?) ?? 0;
+          if (currentBalance < paid) {
+            throw Exception('Saldo deposit pelanggan tidak mencukupi (Rp $currentBalance)');
+          }
+          await txn.update(
+            'customers',
+            {
+              'deposit_balance': currentBalance - paid,
+              'updated_at': now,
+              'last_synced_at': null,
+            },
+            where: 'id = ?',
+            whereArgs: [customerId],
+          );
+          await txn.insert('deposit_transactions', {
+            'entity_uuid': UuidHelper.generateUuid(),
+            'customer_id': customerId,
+            'type': 'usage',
+            'amount': paid,
+            'quota_kg': 0,
+            'order_id': orderId,
+            'notes': 'Bayar $invoiceNo',
+            'created_by': initialPayment.receivedBy,
+            'created_at': now,
+          });
+        }
+
         await txn.insert('payments', {
           'order_id': orderId,
           'amount': initialPayment.amount,
@@ -207,6 +249,19 @@ class OrderRepository {
         trackingToken: trackingToken,
       );
     });
+
+    // Catat log audit pemakaian saldo deposit setelah transaksi sukses
+    if (initialPayment != null &&
+        initialPayment.paymentMethod == PaymentMethod.deposit &&
+        paid > 0 &&
+        customerId != null) {
+      await _auditRepository.log(
+        action: 'DEPOSIT_USAGE',
+        entityType: 'customer',
+        entityId: customerId.toString(),
+        details: 'Pakai saldo Rp $paid (Bayar ${createdOrder.invoiceNo})',
+      );
+    }
 
     // Update customer stats AFTER transaction completes (to avoid deadlock)
     if (customerId != null) {
@@ -249,7 +304,17 @@ class OrderRepository {
     await db.transaction((txn) async {
       final rows = await txn.query(
         'orders',
-        columns: ['customer_id', 'total_price'],
+        columns: [
+          'customer_id',
+          'total_price',
+          'entity_uuid',
+          'tracking_token',
+          'invoice_no',
+          'customer_name',
+          'status',
+          'paid',
+          'order_date',
+        ],
         where: 'id = ?',
         whereArgs: [id],
       );
@@ -265,6 +330,33 @@ class OrderRepository {
             'Order sudah ada pembayaran, tidak bisa dihapus agar laporan uang tetap benar');
       }
 
+      // Antrekan tombstone deleted_at agar order yang dihapus lokal ikut ditandai hapus di cloud.
+      final row = rows.first;
+      final entityUuid = (row['entity_uuid'] as String?) ?? '';
+      final trackingToken = (row['tracking_token'] as String?) ?? '';
+      if (entityUuid.isNotEmpty && trackingToken.isNotEmpty) {
+        final nowUtc = DateTime.now().toUtc().toIso8601String();
+        final orderDateParsed = DateTime.tryParse((row['order_date'] ?? '').toString())?.toUtc().toIso8601String() ?? nowUtc;
+        await txn.insert('sync_queue', {
+          'entity_type': 'orders',
+          'entity_uuid': entityUuid,
+          'op': 'delete',
+          'payload_json': jsonEncode({
+            'entity_uuid': entityUuid,
+            'tracking_token': trackingToken,
+            'invoice_no': (row['invoice_no'] ?? '').toString(),
+            'customer_name': (row['customer_name'] ?? '-').toString(),
+            'status': (row['status'] ?? 'pending').toString(),
+            'total_price': (row['total_price'] as num?)?.toInt() ?? 0,
+            'paid': (row['paid'] as num?)?.toInt() ?? 0,
+            'order_date': orderDateParsed,
+            'updated_at': nowUtc,
+            'deleted_at': nowUtc,
+          }),
+          'created_at': nowUtc,
+        });
+      }
+
       // Items will be cascade deleted
       await txn.delete('orders', where: 'id = ?', whereArgs: [id]);
 
@@ -275,7 +367,8 @@ class OrderRepository {
           UPDATE customers SET
             total_orders = MAX(total_orders - 1, 0),
             total_spent = MAX(total_spent - ?, 0),
-            updated_at = ?
+            updated_at = ?,
+            last_synced_at = NULL
           WHERE id = ?
         ''', [rows.first['total_price'], DateTime.now().toIso8601String(), customerId]);
       }
@@ -328,14 +421,21 @@ class OrderRepository {
     return result.map((map) => Order.fromMap(map)).toList();
   }
 
-  /// Search orders
-  Future<List<Order>> searchOrders(String query) async {
+  /// Search orders (menghormati filter status bila dipilih)
+  Future<List<Order>> searchOrders(String query, {OrderStatus? status}) async {
     final db = await _databaseHelper.database;
+    final pattern = '%${query.trim()}%';
+    final where = status != null
+        ? '(customer_name LIKE ? OR customer_phone LIKE ? OR invoice_no LIKE ?) AND status = ?'
+        : 'customer_name LIKE ? OR customer_phone LIKE ? OR invoice_no LIKE ?';
+    final args = status != null
+        ? [pattern, pattern, pattern, status.value]
+        : [pattern, pattern, pattern];
 
     final result = await db.query(
       'orders',
-      where: 'customer_name LIKE ? OR customer_phone LIKE ? OR invoice_no LIKE ?',
-      whereArgs: ['%$query%', '%$query%', '%$query%'],
+      where: where,
+      whereArgs: args,
       orderBy: 'created_at DESC',
     );
 
@@ -381,7 +481,7 @@ class OrderRepository {
     final counts = <OrderStatus, int>{};
     for (final status in OrderStatus.values) {
       final result = await db.rawQuery(
-        'SELECT COUNT(*) as count FROM orders WHERE status = ? AND created_at >= ? AND created_at < ?',
+        'SELECT COUNT(*) as count FROM orders WHERE status = ? AND order_date >= ? AND order_date < ?',
         [status.value, ...range],
       );
       counts[status] = result.first['count'] as int;

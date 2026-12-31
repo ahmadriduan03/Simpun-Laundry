@@ -571,6 +571,10 @@
   </div>
 
   <script>
+    if (location.protocol !== 'file:' && !localStorage.getItem('simpun_owner_token') && !sessionStorage.getItem('simpun_owner_demo')) {
+      window.location.replace('login.html');
+    }
+
     const DATA = {
       outlets: [
         { id: 'pusat', name: 'Cabang Utama', address: 'Jl. Ahmad Yani No. 12', phone: '085248481527', cashiers: 2, syncText: '2 menit lalu', online: true, key: 'sk_live_pusat_9f8c...2a1b' },
@@ -636,9 +640,38 @@
       cashiers: 'Kelola Kasir (Lintas Cabang)'
     };
 
-    const state = { page: 'summary', outlet: 'all', period: 'month', search: '' };
+    const state = { page: 'summary', outlet: 'all', period: 'month', search: '', lastOutletKeyMsg: '', shipOutletId: 0 };
+    const isLiveOwner = () => Boolean(window.simpunOwnerApi && window.simpunOwnerApi.token() && window.SIMPUN_OWNER_LIVE);
     const rupiah = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
-    const outletName = (id) => (DATA.outlets.find((o) => o.id === id) || {}).name || id;
+    const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    function decodeJwtPayload(token) {
+      try {
+        const part = String(token || '').split('.')[1] || '';
+        const b64 = part.replace(/-/g, '+').replace(/_/g, '/');
+        const pad = b64.length % 4 ? '='.repeat(4 - (b64.length % 4)) : '';
+        return JSON.parse(atob(b64 + pad));
+      } catch (_) {
+        return null;
+      }
+    }
+    function isProActive() {
+      const sub = window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.sub;
+      if (!sub) return true;
+      if (sub.plan !== 'pro' || sub.subscription_status === 'suspended') return false;
+      if (sub.expires_at) {
+        const expMs = new Date(sub.expires_at).getTime();
+        if (!isNaN(expMs) && expMs <= Date.now()) return false;
+      }
+      return true;
+    }
+    function liveOutletNameById(id) {
+      const liveOutlets = window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.outlets && Array.isArray(window.SIMPUN_OWNER_LIVE.outlets.outlets)
+        ? window.SIMPUN_OWNER_LIVE.outlets.outlets
+        : [];
+      const found = liveOutlets.find((o) => Number(o.id) === Number(id));
+      return found ? found.name : ('Cabang #' + id);
+    }
+    const outletName = (id) => (DATA.outlets.find((o) => o.id === id) || {}).name || liveOutletNameById(id);
     const matchOutlet = (id) => state.outlet === 'all' || id === state.outlet;
 
     function getFinanceTotals() {
@@ -655,9 +688,12 @@
     }
 
     function renderSummary() {
-      const fin = getFinanceTotals();
-      const profit = fin.paid - fin.expense;
-      const unpaid = fin.revenue - fin.paid;
+      const liveSum = window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.summary;
+      const fin = liveSum
+        ? { revenue: Number(liveSum.revenue || 0), paid: Number(liveSum.payments_in || 0), expense: Number(liveSum.expenses || 0) }
+        : getFinanceTotals();
+      const profit = liveSum ? Number(liveSum.net_profit ?? (fin.paid - fin.expense)) : (fin.paid - fin.expense);
+      const unpaid = Math.max(fin.revenue - fin.paid, 0);
       const orders = DATA.orders.filter((o) => matchOutlet(o.outlet));
       const lowStock = DATA.inventory.filter((i) => matchOutlet(i.outlet) && i.stock <= i.min);
       const countStatus = (s) => orders.filter((o) => o.status === s).length;
@@ -676,6 +712,10 @@
       const badgeCls = isExpired ? 'chip-danger' : (isPro ? 'chip-done' : 'chip-pending');
       const badgeText = isExpired ? 'EXPIRED' : (isPro ? 'PRO AKTIF' : 'FREE (OFFLINE)');
 
+      const liveOutlets = window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.outlets && Array.isArray(window.SIMPUN_OWNER_LIVE.outlets.outlets)
+        ? window.SIMPUN_OWNER_LIVE.outlets.outlets
+        : null;
+
       return `
         <div class="card" style="margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border-color:${isExpired ? '#FECACA' : (isPro ? '#BFDBFE' : '#E5E7EB')};background:${isExpired ? '#FEF2F2' : (isPro ? '#EFF5FF' : '#FFFFFF')};">
           <div style="min-width:220px;">
@@ -685,7 +725,7 @@
               <span class="chip" style="background:#F3F4F6;color:#374151;">${isBypass ? 'Bypass Admin' : 'Daftar Mandiri'}</span>
             </div>
             <div style="font-size:12.5px;color:var(--text-secondary);line-height:1.5;">
-              Masa aktif sampai: <strong>${expText}</strong>${daysLeft !== null ? (daysLeft < 0 ? ` (lewat ${Math.abs(daysLeft)} hari)` : ` (sisa ${daysLeft} hari)`) : ''}
+              Masa aktif sampai: <strong>${escHtml(expText)}</strong>${daysLeft !== null ? (daysLeft < 0 ? ` (lewat ${Math.abs(daysLeft)} hari)` : ` (sisa ${daysLeft} hari)`) : ''}
               ${isBypass
                 ? '<br/>Akun Anda terdaftar melalui Admin Simpun. Untuk perpanjangan atau perubahan paket, silakan hubungi Admin.'
                 : (isPro ? '<br/>Perpanjang sebelum habis — sisa hari otomatis ditambahkan.' : '<br/>Upgrade ke Pro untuk mengaktifkan multi-cabang, tracking publik, form jemput &amp; cloud restore.')}
@@ -723,41 +763,66 @@
 
         <div class="grid-2">
           <div class="card">
-            <div class="card-title">Perbandingan Omzet Antar Cabang</div>
-            <div class="bar-list">
-              ${DATA.outlets.map((o) => {
-                const rev = p[o.id].revenue;
-                const pct = Math.round((rev / maxRev) * 100);
-                return `
-                  <div>
-                    <div class="bar-row-top">
-                      <span><strong>${o.name}</strong></span>
-                      <span>${rupiah(rev)}</span>
+            <div class="card-title">${liveSum ? 'Status Cabang Terhubung' : 'Perbandingan Omzet Antar Cabang'}</div>
+            ${liveOutlets
+              ? `<div class="bar-list">
+                  ${liveOutlets.map((o) => `
+                    <div class="bar-row-top" style="padding:8px 10px;border-radius:8px;background:var(--surface-subtle);margin-bottom:0;">
+                      <span><strong>${escHtml(o.name)}</strong> (${escHtml(o.code)})</span>
+                      <span class="chip ${o.last_sync_at ? 'chip-ready' : 'chip-pending'}">${o.last_sync_at ? 'Sync: ' + escHtml(String(o.last_sync_at).slice(0, 16).replace('T', ' ')) : 'Belum Sync'}</span>
                     </div>
-                    <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
+                  `).join('')}
+                </div>`
+              : `<div class="bar-list">
+                  ${DATA.outlets.map((o) => {
+                    const rev = p[o.id].revenue;
+                    const pct = Math.round((rev / maxRev) * 100);
+                    return `
+                      <div>
+                        <div class="bar-row-top">
+                          <span><strong>${escHtml(o.name)}</strong></span>
+                          <span>${rupiah(rev)}</span>
+                        </div>
+                        <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>`}
           </div>
 
           <div class="card">
-            <div class="card-title">Peringatan Stok & Anti-Fraud</div>
-            ${lowStock.length === 0
-              ? '<div style="font-size:13px;color:var(--muted)">Semua stok bahan baku aman.</div>'
-              : lowStock.map((i) => `
-                <div class="alert-item">
-                  <span>${i.name} (${outletName(i.outlet)})</span>
-                  <strong>${i.stock} / min ${i.min} ${i.unit}</strong>
+            <div class="card-title">Peringatan Stok &amp; Anti-Fraud</div>
+            ${liveSum
+              ? `
+                <div class="alert-item" style="background:${Number(liveSum.low_stock || 0) > 0 ? 'var(--danger-bg)' : 'var(--success-bg)'};color:${Number(liveSum.low_stock || 0) > 0 ? 'var(--danger)' : 'var(--success)'};">
+                  <span>Bahan baku stok menipis</span>
+                  <strong>${Number(liveSum.low_stock || 0)} item</strong>
                 </div>
-              `).join('')}
-            <div class="alert-item" style="background:var(--warning-bg);color:var(--warning);margin-bottom:0;">
-              <span>Alert Shift: Selisih kas minus</span>
-              <strong>-Rp 15.000 (Bjb)</strong>
-            </div>
+                <div class="alert-item" style="background:${Number(liveSum.shift_alerts || 0) > 0 ? 'var(--warning-bg)' : 'var(--success-bg)'};color:${Number(liveSum.shift_alerts || 0) > 0 ? 'var(--warning)' : 'var(--success)'};">
+                  <span>Alert Shift: Selisih kas minus</span>
+                  <strong>${Number(liveSum.shift_alerts || 0)} shift</strong>
+                </div>
+                <div class="alert-item" style="background:var(--primary-surface);color:var(--primary);margin-bottom:0;">
+                  <span>Order aktif belum selesai</span>
+                  <strong>${Number(liveSum.pending_orders || 0)} order</strong>
+                </div>
+              `
+              : `${lowStock.length === 0
+                  ? '<div style="font-size:13px;color:var(--muted)">Semua stok bahan baku aman.</div>'
+                  : lowStock.map((i) => `
+                    <div class="alert-item">
+                      <span>${escHtml(i.name)} (${escHtml(outletName(i.outlet))})</span>
+                      <strong>${i.stock} / min ${i.min} ${escHtml(i.unit)}</strong>
+                    </div>
+                  `).join('')}
+                <div class="alert-item" style="background:var(--warning-bg);color:var(--warning);margin-bottom:0;">
+                  <span>Alert Shift: Selisih kas minus</span>
+                  <strong>-Rp 15.000 (Bjb)</strong>
+                </div>`}
           </div>
         </div>
 
+        ${liveSum ? '' : `
         <div class="card">
           <div class="card-title">
             <span>Status Order</span>
@@ -770,23 +835,40 @@
             <div class="status-mini"><div class="num">${countStatus('done')}</div><div class="lbl">Selesai</div></div>
           </div>
         </div>
+        `}
 
       `;
     }
 
     function renderOrders() {
       const q = state.search.toLowerCase();
-      const rows = DATA.orders.filter((o) =>
-        matchOutlet(o.outlet) &&
-        (!q || o.invoice.toLowerCase().includes(q) || o.customer.toLowerCase().includes(q))
-      );
       const chipMap = { pending: 'chip-pending', process: 'chip-process', ready: 'chip-ready', done: 'chip-done' };
       const labelMap = { pending: 'Pending', process: 'Proses', ready: 'Siap Ambil', done: 'Selesai' };
+      const live = isLiveOwner();
+      const source = live
+        ? ((window.SIMPUN_OWNER_LIVE.orders && Array.isArray(window.SIMPUN_OWNER_LIVE.orders.orders))
+            ? window.SIMPUN_OWNER_LIVE.orders.orders.map((o) => ({
+                invoice: o.invoice_no || '-',
+                outlet: liveOutletNameById(o.outlet_id),
+                customer: o.customer_name || '-',
+                unit: o.qty_summary || '-',
+                status: o.status || 'pending',
+                rack: o.rack_location || '-',
+                delivery: o.is_delivery ? (o.courier_name ? 'Antar/Jemput (' + o.courier_name + ')' : 'Antar/Jemput') : '-',
+                total: Number(o.total_price || 0),
+                paid: Number(o.paid || 0),
+                overdue: Boolean(o.overdue)
+              }))
+            : [])
+        : DATA.orders.filter((o) => matchOutlet(o.outlet)).map((o) => ({ ...o, outlet: outletName(o.outlet) }));
+      const rows = source.filter((o) =>
+        !q || String(o.invoice).toLowerCase().includes(q) || String(o.customer).toLowerCase().includes(q)
+      );
 
       return `
         <div class="card">
           <div class="search-row">
-            <input class="search-input" id="orderSearch" placeholder="Cari no invoice atau nama pelanggan..." value="${state.search}" />
+            <input class="search-input" id="orderSearch" placeholder="Cari no invoice atau nama pelanggan..." value="${escHtml(state.search)}" />
           </div>
           <div class="table-wrap">
             <table>
@@ -797,19 +879,24 @@
                 </tr>
               </thead>
               <tbody>
-                ${rows.map((o) => `
-                  <tr>
-                    <td><strong>${o.invoice}</strong>${o.overdue ? ' <span class="chip chip-danger">Overdue</span>' : ''}</td>
-                    <td>${outletName(o.outlet)}</td>
-                    <td>${o.customer}</td>
-                    <td>${o.unit}</td>
-                    <td><span class="chip ${chipMap[o.status]}">${labelMap[o.status]}</span></td>
-                    <td>${o.rack}</td>
-                    <td>${o.delivery}</td>
-                    <td>${rupiah(o.total)}</td>
-                    <td class="${o.total - o.paid > 0 ? 'text-danger' : 'text-success'}">${o.total - o.paid > 0 ? rupiah(o.total - o.paid) : 'Lunas'}</td>
-                  </tr>
-                `).join('')}
+                ${rows.length === 0
+                  ? '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:20px;">Belum ada order tersinkron pada filter ini.</td></tr>'
+                  : rows.map((o) => {
+                      const sisa = Math.max(Number(o.total) - Number(o.paid), 0);
+                      return `
+                        <tr>
+                          <td><strong>${escHtml(o.invoice)}</strong>${o.overdue ? ' <span class="chip chip-danger">Overdue</span>' : ''}</td>
+                          <td>${escHtml(o.outlet)}</td>
+                          <td>${escHtml(o.customer)}</td>
+                          <td>${escHtml(o.unit)}</td>
+                          <td><span class="chip ${chipMap[o.status] || 'chip-pending'}">${escHtml(labelMap[o.status] || o.status)}</span></td>
+                          <td>${escHtml(o.rack)}</td>
+                          <td>${escHtml(o.delivery)}</td>
+                          <td>${rupiah(o.total)}</td>
+                          <td class="${sisa > 0 ? 'text-danger' : 'text-success'}">${sisa > 0 ? rupiah(sisa) : 'Lunas'}</td>
+                        </tr>
+                      `;
+                    }).join('')}
               </tbody>
             </table>
           </div>
@@ -819,9 +906,27 @@
     }
 
     function renderFinance() {
-      const fin = getFinanceTotals();
-      const maxM = Math.max(...Object.values(fin.methods), 1);
-      const exps = DATA.expenses.filter((e) => matchOutlet(e.outlet));
+      const live = isLiveOwner();
+      const liveFin = live ? window.SIMPUN_OWNER_LIVE.finance : null;
+      const fin = live
+        ? {
+            paid: Number((liveFin && liveFin.paid) || 0),
+            expense: Number((liveFin && liveFin.expenses) || 0),
+            methods: (liveFin && liveFin.methods) || { Cash: 0, Transfer: 0, QRIS: 0, Deposit: 0 }
+          }
+        : getFinanceTotals();
+      const maxM = Math.max(...Object.values(fin.methods).map((v) => Number(v || 0)), 1);
+      const exps = live
+        ? ((liveFin && Array.isArray(liveFin.items))
+            ? liveFin.items.map((e) => ({
+                date: e.expense_date ? String(e.expense_date).slice(0, 10) : '-',
+                outlet: liveOutletNameById(e.outlet_id),
+                category: e.category || '-',
+                desc: e.description || '-',
+                amount: Number(e.amount || 0)
+              }))
+            : [])
+        : DATA.expenses.filter((e) => matchOutlet(e.outlet)).map((e) => ({ ...e, outlet: outletName(e.outlet) }));
 
       return `
         <div class="grid-2">
@@ -833,8 +938,8 @@
             <div class="bar-list">
               ${Object.entries(fin.methods).map(([k, v]) => `
                 <div>
-                  <div class="bar-row-top"><span><strong>${k}</strong></span><span>${rupiah(v)}</span></div>
-                  <div class="bar-track"><div class="bar-fill" style="width:${Math.round((v / maxM) * 100)}%"></div></div>
+                  <div class="bar-row-top"><span><strong>${escHtml(k)}</strong></span><span>${rupiah(v)}</span></div>
+                  <div class="bar-track"><div class="bar-fill" style="width:${Math.round((Number(v || 0) / maxM) * 100)}%"></div></div>
                 </div>
               `).join('')}
             </div>
@@ -855,9 +960,11 @@
             <table>
               <thead><tr><th>Tanggal</th><th>Cabang</th><th>Kategori</th><th>Deskripsi</th><th>Nominal</th></tr></thead>
               <tbody>
-                ${exps.map((e) => `
-                  <tr><td>${e.date}</td><td>${outletName(e.outlet)}</td><td>${e.category}</td><td>${e.desc}</td><td class="text-danger">${rupiah(e.amount)}</td></tr>
-                `).join('')}
+                ${exps.length === 0
+                  ? '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:20px;">Belum ada pengeluaran tersinkron pada periode ini.</td></tr>'
+                  : exps.map((e) => `
+                    <tr><td>${escHtml(e.date)}</td><td>${escHtml(e.outlet)}</td><td>${escHtml(e.category)}</td><td>${escHtml(e.desc)}</td><td class="text-danger">${rupiah(e.amount)}</td></tr>
+                  `).join('')}
               </tbody>
             </table>
           </div>
@@ -867,7 +974,21 @@
     }
 
     function renderCustomers() {
-      const list = DATA.customers.filter((c) => matchOutlet(c.outlet));
+      const live = isLiveOwner();
+      const list = live
+        ? ((window.SIMPUN_OWNER_LIVE.customers && Array.isArray(window.SIMPUN_OWNER_LIVE.customers.customers))
+            ? window.SIMPUN_OWNER_LIVE.customers.customers.map((c) => ({
+                name: c.name || '-',
+                outlet: liveOutletNameById(c.outlet_id),
+                phone: c.phone || '-',
+                orders: Number(c.total_orders || 0),
+                spent: Number(c.total_spent || 0),
+                deposit: Number(c.deposit_balance || 0),
+                points: Number(c.loyalty_points || 0),
+                pref: c.preferences || '-'
+              }))
+            : [])
+        : DATA.customers.filter((c) => matchOutlet(c.outlet)).map((c) => ({ ...c, outlet: outletName(c.outlet) }));
       return `
         <div class="card">
           <div class="card-title">Pelanggan, Saldo Deposit &amp; Loyalitas</div>
@@ -875,18 +996,20 @@
             <table>
               <thead><tr><th>Nama</th><th>Cabang</th><th>No HP</th><th>Order</th><th>Total Belanja</th><th>Saldo</th><th>Poin</th><th>Preferensi</th></tr></thead>
               <tbody>
-                ${list.map((c) => `
-                  <tr>
-                    <td><strong>${c.name}</strong></td>
-                    <td>${outletName(c.outlet)}</td>
-                    <td>${c.phone}</td>
-                    <td>${c.orders}</td>
-                    <td>${rupiah(c.spent)}</td>
-                    <td class="text-success">${rupiah(c.deposit)}</td>
-                    <td>${c.points}</td>
-                    <td>${c.pref}</td>
-                  </tr>
-                `).join('')}
+                ${list.length === 0
+                  ? '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:20px;">Belum ada data pelanggan tersinkron.</td></tr>'
+                  : list.map((c) => `
+                    <tr>
+                      <td><strong>${escHtml(c.name)}</strong></td>
+                      <td>${escHtml(c.outlet)}</td>
+                      <td>${escHtml(c.phone)}</td>
+                      <td>${Number(c.orders)}</td>
+                      <td>${rupiah(c.spent)}</td>
+                      <td class="text-success">${rupiah(c.deposit)}</td>
+                      <td>${Number(c.points)}</td>
+                      <td>${escHtml(c.pref)}</td>
+                    </tr>
+                  `).join('')}
               </tbody>
             </table>
           </div>
@@ -896,7 +1019,18 @@
     }
 
     function renderInventory() {
-      const list = DATA.inventory.filter((i) => matchOutlet(i.outlet));
+      const live = isLiveOwner();
+      const list = live
+        ? ((window.SIMPUN_OWNER_LIVE.inventory && Array.isArray(window.SIMPUN_OWNER_LIVE.inventory.items))
+            ? window.SIMPUN_OWNER_LIVE.inventory.items.map((i) => ({
+                name: i.name || '-',
+                outlet: liveOutletNameById(i.outlet_id),
+                stock: Number(i.stock || 0),
+                min: Number(i.min_stock || 0),
+                unit: i.unit || 'pcs'
+              }))
+            : [])
+        : DATA.inventory.filter((i) => matchOutlet(i.outlet)).map((i) => ({ ...i, outlet: outletName(i.outlet) }));
       return `
         <div class="card">
           <div class="card-title">Stok Bahan Baku Lintas Cabang</div>
@@ -904,18 +1038,20 @@
             <table>
               <thead><tr><th>Bahan Baku</th><th>Cabang</th><th>Stok</th><th>Minimum</th><th>Status</th></tr></thead>
               <tbody>
-                ${list.map((i) => {
-                  const low = i.stock <= i.min;
-                  return `
-                    <tr>
-                      <td><strong>${i.name}</strong></td>
-                      <td>${outletName(i.outlet)}</td>
-                      <td>${i.stock} ${i.unit}</td>
-                      <td>${i.min} ${i.unit}</td>
-                      <td><span class="chip ${low ? 'chip-danger' : 'chip-ready'}">${low ? 'Menipis' : 'Aman'}</span></td>
-                    </tr>
-                  `;
-                }).join('')}
+                ${list.length === 0
+                  ? '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:20px;">Belum ada data stok bahan baku tersinkron.</td></tr>'
+                  : list.map((i) => {
+                      const low = i.stock <= i.min;
+                      return `
+                        <tr>
+                          <td><strong>${escHtml(i.name)}</strong></td>
+                          <td>${escHtml(i.outlet)}</td>
+                          <td>${i.stock} ${escHtml(i.unit)}</td>
+                          <td>${i.min} ${escHtml(i.unit)}</td>
+                          <td><span class="chip ${low ? 'chip-danger' : 'chip-ready'}">${low ? 'Menipis' : 'Aman'}</span></td>
+                        </tr>
+                      `;
+                    }).join('')}
               </tbody>
             </table>
           </div>
@@ -925,7 +1061,24 @@
     }
 
     function renderAudit() {
-      const list = DATA.audit.filter((a) => matchOutlet(a.outlet));
+      const liveLogs = window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.audit && Array.isArray(window.SIMPUN_OWNER_LIVE.audit.logs)
+        ? window.SIMPUN_OWNER_LIVE.audit.logs
+        : null;
+      const list = liveLogs
+        ? liveLogs.map((a) => ({
+            time: a.created_at ? String(a.created_at).slice(0, 16).replace('T', ' ') : '-',
+            outlet: liveOutletNameById(a.outlet_id),
+            user: a.username || 'system',
+            action: a.action || '-',
+            detail: a.details || '-'
+          }))
+        : DATA.audit.filter((a) => matchOutlet(a.outlet)).map((a) => ({
+            time: a.time,
+            outlet: outletName(a.outlet),
+            user: a.user,
+            action: a.action,
+            detail: a.detail
+          }));
       return `
         <div class="card">
           <div class="card-title">Log Audit Aktivitas (Anti-Fraud)</div>
@@ -933,15 +1086,17 @@
             <table>
               <thead><tr><th>Waktu</th><th>Cabang</th><th>User</th><th>Aksi</th><th>Detail</th></tr></thead>
               <tbody>
-                ${list.map((a) => `
-                  <tr>
-                    <td>${a.time}</td>
-                    <td>${outletName(a.outlet)}</td>
-                    <td>@${a.user}</td>
-                    <td><span class="chip chip-process">${a.action}</span></td>
-                    <td>${a.detail}</td>
-                  </tr>
-                `).join('')}
+                ${list.length === 0
+                  ? '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:20px;">Belum ada log audit tersinkron.</td></tr>'
+                  : list.map((a) => `
+                    <tr>
+                      <td>${escHtml(a.time)}</td>
+                      <td>${escHtml(a.outlet)}</td>
+                      <td>@${escHtml(a.user)}</td>
+                      <td><span class="chip chip-process">${escHtml(a.action)}</span></td>
+                      <td>${escHtml(a.detail)}</td>
+                    </tr>
+                  `).join('')}
               </tbody>
             </table>
           </div>
@@ -951,42 +1106,68 @@
     }
 
     function renderOutlets() {
+      const liveOutlets = window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.outlets && Array.isArray(window.SIMPUN_OWNER_LIVE.outlets.outlets)
+        ? window.SIMPUN_OWNER_LIVE.outlets.outlets
+        : null;
+      const isLive = Boolean(window.simpunOwnerApi && window.simpunOwnerApi.token() && liveOutlets);
       return `
         <div class="card">
           <div class="card-title">
-            <span>Daftar Cabang & Koneksi HP Kasir</span>
-            ${(window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.sub && window.SIMPUN_OWNER_LIVE.sub.plan !== 'pro')
+            <span>Daftar Cabang &amp; Koneksi HP Kasir</span>
+            ${!isProActive()
               ? `<span class="chip chip-pending">Tambah cabang aktif di Pro</span>`
-              : `<button class="btn btn-primary btn-sm" onclick="openModal('Tambah Cabang Baru', 'Di versi produksi, form ini membuat outlet_id dan Store Key 8 karakter unik. Masukkan Store Key tersebut pada layar onboarding saat pertama kali membuka aplikasi HP cabang baru, lalu buat Username &amp; Password Owner HP itu sendiri.')">+ Tambah Cabang</button>`}
+              : `<button class="btn btn-primary btn-sm" type="button" onclick="const f=document.getElementById('addOutletWrap');if(f)f.style.display=f.style.display==='none'?'block':'none';">+ Tambah Cabang</button>`}
+          </div>
+          ${state.lastOutletKeyMsg ? `
+            <div style="margin-bottom:14px;padding:12px 14px;border-radius:10px;background:var(--success-bg);border:1px solid #86EFAC;color:var(--success);font-size:12.5px;line-height:1.5;">
+              ${state.lastOutletKeyMsg}
+            </div>
+          ` : ''}
+          <div id="addOutletWrap" style="display:none;margin-bottom:16px;padding-bottom:16px;border-bottom:1px solid var(--border);">
+            <div class="form-grid" style="margin-bottom:10px;">
+              <div class="field"><label>Kode Cabang (singkat)</label><input id="newOutletCode" placeholder="Contoh: BJB" /></div>
+              <div class="field"><label>Nama Cabang</label><input id="newOutletName" placeholder="Contoh: Cabang Banjarbaru" /></div>
+              <div class="field"><label>Alamat</label><input id="newOutletAddr" placeholder="Jl. Panglima Batur No. 45" /></div>
+              <div class="field"><label>No. WA Cabang</label><input id="newOutletPhone" placeholder="0812xxxxxxxx" /></div>
+            </div>
+            <button class="btn btn-primary btn-sm" type="button" onclick="createOwnerOutlet()">Buat Cabang &amp; Generate Store Key</button>
+            <span id="addOutletStatus" style="margin-left:10px;font-size:12px;color:var(--muted);"></span>
           </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Nama Cabang</th><th>Alamat</th><th>No. WA Cabang</th><th>Kasir Aktif</th><th>Status Sync</th><th>Store Key</th><th>Aksi</th></tr></thead>
+              <thead><tr><th>Nama Cabang</th><th>Alamat</th><th>No. WA Cabang</th><th>Status Sync</th><th>Aksi</th></tr></thead>
               <tbody>
-                ${DATA.outlets.map((o) => `
-                  <tr>
-                    <td><strong>${o.name}</strong></td>
-                    <td>${o.address}</td>
-                    <td>${o.phone}</td>
-                    <td>${o.cashiers} user</td>
-                    <td><span class="sync-dot" style="background:${o.online ? '#16A34A' : '#DC2626'}"></span>${o.syncText}</td>
-                    <td><span class="key-box">${o.key}</span></td>
-                    <td><button class="btn btn-sm" onclick="openModal('Rotasi Store Key?', 'Store key lama untuk ${o.name} akan dinonaktifkan. Pastikan memasukkan key baru ke HP kasir cabang tersebut.')">Rotasi Key</button></td>
-                  </tr>
-                `).join('')}
+                ${isLive
+                  ? liveOutlets.map((o) => `
+                    <tr>
+                      <td><strong>${escHtml(o.name)}</strong> <span class="chip chip-done">${escHtml(o.code)}</span></td>
+                      <td>${escHtml(o.address || '-')}</td>
+                      <td>${escHtml(o.phone || '-')}</td>
+                      <td><span class="sync-dot" style="background:${o.last_sync_at ? '#16A34A' : '#D97706'}"></span>${o.last_sync_at ? escHtml(String(o.last_sync_at).slice(0, 16).replace('T', ' ')) : 'Belum Sync'}</td>
+                      <td><button class="btn btn-sm" type="button" onclick="rotateOwnerOutletKey(${Number(o.id)})">Rotasi Key</button></td>
+                    </tr>
+                  `).join('')
+                  : DATA.outlets.map((o) => `
+                    <tr>
+                      <td><strong>${escHtml(o.name)}</strong></td>
+                      <td>${escHtml(o.address)}</td>
+                      <td>${escHtml(o.phone)}</td>
+                      <td><span class="sync-dot" style="background:${o.online ? '#16A34A' : '#DC2626'}"></span>${escHtml(o.syncText)}</td>
+                      <td><button class="btn btn-sm" type="button" onclick="openModal('Rotasi Store Key?', 'Mode demo: saat login live, tombol ini menerbitkan Store Key baru untuk ${escHtml(o.name)}.')">Rotasi Key</button></td>
+                    </tr>
+                  `).join('')}
               </tbody>
             </table>
           </div>
         </div>
 
         ${(() => {
-          const livePlan = window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.sub ? window.SIMPUN_OWNER_LIVE.sub.plan : 'pro';
-          if (livePlan !== 'pro') {
+          if (!isProActive()) {
             return `
               <div class="card" style="margin-top:16px;border-color:#BFDBFE;background:#EFF5FF;">
                 <div class="card-title" style="margin-bottom:8px;">
                   <span>Fitur Paket Pro Terkunci</span>
-                  <span class="chip chip-pending">Paket Free</span>
+                  <span class="chip chip-pending">Paket Free / Expired</span>
                 </div>
                 <p style="font-size:13px;color:var(--text-secondary);line-height:1.6;margin-bottom:12px;">
                   Fitur berikut akan aktif dan muncul otomatis setelah Anda upgrade ke paket <strong>Pro</strong>:
@@ -1029,13 +1210,12 @@
     }
 
     function renderBranding() {
-      const livePlan = window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.sub ? window.SIMPUN_OWNER_LIVE.sub.plan : 'pro';
-      if (livePlan !== 'pro') {
+      if (!isProActive()) {
         return `
           <div class="card" style="border-color:#BFDBFE;background:#EFF5FF;">
             <div class="card-title" style="margin-bottom:8px;">
               <span>Custom Branding &amp; Banner Promo Terkunci</span>
-              <span class="chip chip-pending">Paket Free</span>
+              <span class="chip chip-pending">Paket Free / Expired</span>
             </div>
             <p style="font-size:13px;color:var(--text-secondary);line-height:1.6;">
               Upload logo usaha dan teks banner promo di halaman <code>track.simpun.biz.id</code> setelah upgrade ke paket <strong>Pro</strong>.
@@ -1043,6 +1223,12 @@
           </div>
         `;
       }
+      const liveBrand = isLiveOwner() ? (window.SIMPUN_OWNER_LIVE.branding || {}) : null;
+      const rawLogo = liveBrand ? String(liveBrand.logo_url || '').trim() : '';
+      const logoSrc = (rawLogo.startsWith('/uploads/') || rawLogo.startsWith('https://') || rawLogo.startsWith('http://'))
+        ? rawLogo
+        : 'logo.png';
+      const promoVal = liveBrand ? String(liveBrand.tracking_promo_text || '') : 'Diskon 20% cuci karpet & bed cover minggu ini!';
       return `
         <div class="card">
           <div class="card-title">
@@ -1053,16 +1239,16 @@
             <div style="min-width:0;">
               <label style="display:block;font-size:12px;font-weight:600;margin-bottom:6px;">Logo Usaha (PNG/JPG/WebP, maks. 2 MB)</label>
               <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-                <img id="brandingLogoPreview" src="logo.png" alt="Preview Logo" width="56" height="56" style="border-radius:14px;object-fit:cover;border:1px solid var(--border);background:#fff;flex-shrink:0;" />
+                <img id="brandingLogoPreview" src="${escHtml(logoSrc)}" alt="Preview Logo" width="56" height="56" style="border-radius:14px;object-fit:cover;border:1px solid var(--border);background:#fff;flex-shrink:0;" />
                 <input id="brandingLogoInput" type="file" accept="image/png,image/jpeg,image/webp" onchange="previewBrandingLogo(event)" style="font-size:12px;max-width:100%;" />
               </div>
               <div style="font-size:11px;color:var(--muted);margin-top:6px;">Tampil di header halaman <code>track.simpun.biz.id</code> untuk semua cabang Anda.</div>
             </div>
             <div style="min-width:0;">
               <label for="brandingPromoInput" style="display:block;font-size:12px;font-weight:600;margin-bottom:6px;">Teks Banner Promo</label>
-              <input id="brandingPromoInput" type="text" value="Diskon 20% cuci karpet &amp; bed cover minggu ini!" oninput="updateBrandingPreview()" placeholder="Kosongkan jika tidak menampilkan banner" style="width:100%;padding:9px 11px;border:1px solid var(--border);border-radius:10px;font:inherit;font-size:13px;" />
-              <div id="brandingBannerPreview" style="margin-top:8px;padding:10px 12px;border-radius:12px;background:#E8F3FF;border:1px dashed rgba(11,99,229,0.35);font-size:12px;color:#0842A0;">
-                <strong>Promo:</strong> Diskon 20% cuci karpet &amp; bed cover minggu ini!
+              <input id="brandingPromoInput" type="text" value="${escHtml(promoVal)}" oninput="updateBrandingPreview()" placeholder="Kosongkan jika tidak menampilkan banner" style="width:100%;padding:9px 11px;border:1px solid var(--border);border-radius:10px;font:inherit;font-size:13px;" />
+              <div id="brandingBannerPreview" style="margin-top:8px;padding:10px 12px;border-radius:12px;background:#E8F3FF;border:1px dashed rgba(11,99,229,0.35);font-size:12px;color:#0842A0;display:${promoVal.trim() ? 'block' : 'none'};">
+                <strong>Promo:</strong> ${escHtml(promoVal)}
               </div>
             </div>
           </div>
@@ -1088,22 +1274,44 @@
             <table>
               <thead><tr><th>Kode</th><th>Diskon</th><th>Min. Order</th><th>Terpakai</th><th>Berlaku s/d</th><th>Status</th></tr></thead>
               <tbody>
-                <tr>
-                  <td><span class="key-box">HEMAT15</span></td>
-                  <td>15% (maks. Rp 15.000)</td>
-                  <td>Rp 40.000</td>
-                  <td>18 / 100</td>
-                  <td>31 Jan 2027</td>
-                  <td><span class="chip chip-ready">Aktif</span></td>
-                </tr>
-                <tr>
-                  <td><span class="key-box">KARPET20</span></td>
-                  <td>Rp 20.000</td>
-                  <td>Rp 75.000</td>
-                  <td>6 / 50</td>
-                  <td>15 Jan 2027</td>
-                  <td><span class="chip chip-ready">Aktif</span></td>
-                </tr>
+                ${(() => {
+                  const liveV = window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.vouchers && Array.isArray(window.SIMPUN_OWNER_LIVE.vouchers.vouchers)
+                    ? window.SIMPUN_OWNER_LIVE.vouchers.vouchers
+                    : null;
+                  if (liveV) {
+                    if (liveV.length === 0) {
+                      return '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:18px;">Belum ada voucher aktif. Tambahkan lewat tombol "+ Tambah Voucher".</td></tr>';
+                    }
+                    return liveV.map((v) => `
+                      <tr>
+                        <td><span class="key-box">${escHtml(v.code)}</span></td>
+                        <td>${v.discount_type === 'percent' ? `${Number(v.value || 0)}%` + (v.max_discount ? ` (maks. ${rupiah(v.max_discount)})` : '') : rupiah(v.value)}</td>
+                        <td>${rupiah(v.min_order)}</td>
+                        <td>${Number(v.used_count || 0)}${v.usage_limit ? ' / ' + Number(v.usage_limit) : ''}</td>
+                        <td>${v.valid_until ? escHtml(String(v.valid_until).slice(0, 10)) : 'Tanpa batas'}</td>
+                        <td><span class="chip ${v.is_active === false ? 'chip-done' : 'chip-ready'}">${v.is_active === false ? 'Nonaktif' : 'Aktif'}</span></td>
+                      </tr>
+                    `).join('');
+                  }
+                  return `
+                    <tr>
+                      <td><span class="key-box">HEMAT15</span></td>
+                      <td>15% (maks. Rp 15.000)</td>
+                      <td>Rp 40.000</td>
+                      <td>18 / 100</td>
+                      <td>31 Jan 2027</td>
+                      <td><span class="chip chip-ready">Aktif</span></td>
+                    </tr>
+                    <tr>
+                      <td><span class="key-box">KARPET20</span></td>
+                      <td>Rp 20.000</td>
+                      <td>Rp 75.000</td>
+                      <td>6 / 50</td>
+                      <td>15 Jan 2027</td>
+                      <td><span class="chip chip-ready">Aktif</span></td>
+                    </tr>
+                  `;
+                })()}
               </tbody>
             </table>
           </div>
@@ -1112,16 +1320,15 @@
     }
 
     function renderCashiers() {
-      const livePlan = window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.sub ? window.SIMPUN_OWNER_LIVE.sub.plan : 'pro';
-      if (livePlan !== 'pro') {
+      if (!isProActive()) {
         return `
           <div class="card" style="border-color:#BFDBFE;background:#EFF5FF;">
             <div class="card-title" style="margin-bottom:8px;">
               <span>Kelola Kasir Lintas Cabang Terkunci</span>
-              <span class="chip chip-pending">Paket Free</span>
+              <span class="chip chip-pending">Paket Free / Expired</span>
             </div>
             <p style="font-size:13px;color:var(--text-secondary);line-height:1.6;">
-              Buat &amp; sinkronkan akun kasir 1× dari Web untuk semua HP cabang setelah upgrade ke paket <strong>Pro</strong>. Pada paket Free, akun kasir tetap dikelola lokal di masing-masing HP.
+              Buat &amp; sinkronkan akun kasir 1× dari Web untuk semua HP cabang setelah upgrade / perpanjang paket <strong>Pro</strong>. Pada paket Free, akun kasir tetap dikelola lokal di masing-masing HP.
             </p>
           </div>
         `;
@@ -1129,10 +1336,13 @@
       const list = (window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.cashiers && Array.isArray(window.SIMPUN_OWNER_LIVE.cashiers.cashiers))
         ? window.SIMPUN_OWNER_LIVE.cashiers.cashiers
         : [];
-      const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-      const outletOpts = (window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.outlets && Array.isArray(window.SIMPUN_OWNER_LIVE.outlets.outlets) && window.SIMPUN_OWNER_LIVE.outlets.outlets.length)
-        ? window.SIMPUN_OWNER_LIVE.outlets.outlets.map((o) => `<option value="${o.id}">${escHtml(o.name)}</option>`).join('')
-        : '<option value="1">Cabang Utama</option><option value="2">Cabang Banjarbaru</option>';
+      const outletList = (window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.outlets && Array.isArray(window.SIMPUN_OWNER_LIVE.outlets.outlets) && window.SIMPUN_OWNER_LIVE.outlets.outlets.length)
+        ? window.SIMPUN_OWNER_LIVE.outlets.outlets
+        : [{ id: 1, name: 'Cabang Utama' }, { id: 2, name: 'Cabang Banjarbaru' }];
+      const outletOpts = outletList.map((o) => `<option value="${o.id}">${escHtml(o.name)}</option>`).join('');
+      const rowOutletOpts = (selectedId) =>
+        `<option value="0" ${Number(selectedId || 0) === 0 ? 'selected' : ''}>Semua Cabang</option>` +
+        outletList.map((o) => `<option value="${o.id}" ${Number(selectedId || 0) === Number(o.id) ? 'selected' : ''}>${escHtml(o.name)}</option>`).join('');
 
       return `
         <div class="card" style="margin-bottom:16px;">
@@ -1166,7 +1376,11 @@
                     <tr>
                       <td><strong>${escHtml(c.name)}</strong></td>
                       <td><code>${escHtml(c.username)}</code></td>
-                      <td>${escHtml(c.outlet_name || 'Semua Cabang')}</td>
+                      <td>
+                        <select class="select" style="min-height:32px;padding:4px 8px;font-size:12px;" onchange="reassignOwnerCashier('${escHtml(c.entity_uuid)}', Number(this.value))">
+                          ${rowOutletOpts(c.outlet_id)}
+                        </select>
+                      </td>
                       <td><span class="chip ${c.is_active ? 'chip-ready' : 'chip-danger'}">${c.is_active ? 'Aktif' : 'Nonaktif'}</span></td>
                       <td>
                         <button class="btn btn-sm" type="button" onclick="toggleOwnerCashier('${escHtml(c.entity_uuid)}', ${c.is_active ? 'false' : 'true'})">${c.is_active ? 'Nonaktifkan' : 'Aktifkan'}</button>
@@ -1181,16 +1395,15 @@
     }
 
     function renderServices() {
-      const livePlan = window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.sub ? window.SIMPUN_OWNER_LIVE.sub.plan : 'pro';
-      if (livePlan !== 'pro') {
+      if (!isProActive()) {
         return `
           <div class="card" style="border-color:#BFDBFE;background:#EFF5FF;">
             <div class="card-title" style="margin-bottom:8px;">
               <span>Update Harga &amp; Layanan Terpusat Terkunci</span>
-              <span class="chip chip-pending">Paket Free</span>
+              <span class="chip chip-pending">Paket Free / Expired</span>
             </div>
             <p style="font-size:13px;color:var(--text-secondary);line-height:1.6;">
-              Sinkronisasi harga &amp; layanan 2 arah antara Web dan seluruh HP cabang aktif setelah upgrade ke paket <strong>Pro</strong>.
+              Sinkronisasi harga &amp; layanan 2 arah antara Web dan seluruh HP cabang aktif setelah upgrade / perpanjang paket <strong>Pro</strong>.
             </p>
           </div>
         `;
@@ -1215,10 +1428,10 @@
               <tbody>
                 ${getOwnerServicesList().map((sv, idx) => `
                   <tr>
-                    <td><strong>${sv.name}</strong></td>
-                    <td>${sv.unit}</td>
+                    <td><strong>${escHtml(sv.name)}</strong></td>
+                    <td>${escHtml(sv.unit)}</td>
                     <td>${rupiah(sv.price)}</td>
-                    <td>${sv.duration_days || 3} hari</td>
+                    <td>${Number(sv.duration_days || 3)} hari</td>
                     <td><span class="chip ${sv.is_active === false ? 'chip-done' : 'chip-ready'}">${sv.is_active === false ? 'Nonaktif' : 'Aktif'}</span></td>
                     <td><button class="btn btn-sm" type="button" onclick="editOwnerService(${idx})">Edit Harga</button></td>
                   </tr>
@@ -1231,20 +1444,34 @@
     }
 
     function renderShipping() {
-      const livePlan = window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.sub ? window.SIMPUN_OWNER_LIVE.sub.plan : 'pro';
-      if (livePlan !== 'pro') {
+      if (!isProActive()) {
         return `
           <div class="card" style="border-color:#BFDBFE;background:#EFF5FF;">
             <div class="card-title" style="margin-bottom:8px;">
               <span>Pengaturan Ongkir Antar-Jemput Terkunci</span>
-              <span class="chip chip-pending">Paket Free</span>
+              <span class="chip chip-pending">Paket Free / Expired</span>
             </div>
             <p style="font-size:13px;color:var(--text-secondary);line-height:1.6;">
-              Atur tarif <strong>Free Ongkir</strong>, <strong>Ongkir Tetap</strong>, atau <strong>Ongkir Berdasarkan Jarak</strong> per cabang setelah upgrade ke paket <strong>Pro</strong>.
+              Atur tarif <strong>Free Ongkir</strong>, <strong>Ongkir Tetap</strong>, atau <strong>Ongkir Berdasarkan Jarak</strong> per cabang setelah upgrade / perpanjang paket <strong>Pro</strong>.
             </p>
           </div>
         `;
       }
+      const liveOutlets = (window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.outlets && Array.isArray(window.SIMPUN_OWNER_LIVE.outlets.outlets) && window.SIMPUN_OWNER_LIVE.outlets.outlets.length)
+        ? window.SIMPUN_OWNER_LIVE.outlets.outlets
+        : null;
+      const selectedOutlet = liveOutlets
+        ? (liveOutlets.find((o) => Number(o.id) === Number(state.shipOutletId)) || liveOutlets[0])
+        : { id: 1, shipping_mode: 'distance', shipping_flat_fee: 7000, shipping_per_km: 2000, shipping_min_fee: 5000, shipping_max_km: 10, lat: 0, lng: 0 };
+      const activeOid = Number(selectedOutlet.id || 1);
+      const mode = selectedOutlet.shipping_mode || 'free';
+      const flatFee = Number(selectedOutlet.shipping_flat_fee || 0);
+      const perKm = Number(selectedOutlet.shipping_per_km ?? 2000);
+      const minFee = Number(selectedOutlet.shipping_min_fee || 0);
+      const maxKm = Number(selectedOutlet.shipping_max_km || 10);
+      const latVal = Number(selectedOutlet.lat || 0) !== 0 ? String(selectedOutlet.lat) : '';
+      const lngVal = Number(selectedOutlet.lng || 0) !== 0 ? String(selectedOutlet.lng) : '';
+
       return `
         <div class="card">
           <div class="card-title">
@@ -1254,47 +1481,47 @@
           <div class="form-grid" style="margin-bottom:16px;">
             <div class="field">
               <label for="shipOutletId">Pilih Cabang</label>
-              <select id="shipOutletId">
-                ${(window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.outlets && Array.isArray(window.SIMPUN_OWNER_LIVE.outlets.outlets) && window.SIMPUN_OWNER_LIVE.outlets.outlets.length)
-                  ? window.SIMPUN_OWNER_LIVE.outlets.outlets.map((o) => `<option value="${o.id}">${o.name}</option>`).join('')
+              <select id="shipOutletId" onchange="onShippingOutletChange(this.value)">
+                ${liveOutlets
+                  ? liveOutlets.map((o) => `<option value="${Number(o.id)}" ${Number(o.id) === activeOid ? 'selected' : ''}>${escHtml(o.name)}</option>`).join('')
                   : '<option value="1">Cabang Utama</option><option value="2">Cabang Banjarbaru</option>'}
               </select>
             </div>
             <div class="field">
               <label for="shipMode">Mode Ongkir</label>
               <select id="shipMode" onchange="toggleShippingFields()">
-                <option value="free">Free Ongkir (Rp 0)</option>
-                <option value="flat">Ongkir Tetap (Nominal Flat)</option>
-                <option value="distance" selected>Ongkir Berdasarkan Jarak</option>
+                <option value="free" ${mode === 'free' ? 'selected' : ''}>Free Ongkir (Rp 0)</option>
+                <option value="flat" ${mode === 'flat' ? 'selected' : ''}>Ongkir Tetap (Nominal Flat)</option>
+                <option value="distance" ${mode === 'distance' ? 'selected' : ''}>Ongkir Berdasarkan Jarak</option>
               </select>
             </div>
           </div>
-          <div class="field" id="shipFlatWrap" style="display:none;max-width:320px;margin-bottom:16px;">
+          <div class="field" id="shipFlatWrap" style="display:${mode === 'flat' ? 'flex' : 'none'};max-width:320px;margin-bottom:16px;">
             <label for="shipFlatFee">Tarif Ongkir Tetap (Rp)</label>
-            <input id="shipFlatFee" type="number" min="0" value="7000" />
+            <input id="shipFlatFee" type="number" min="0" value="${flatFee}" />
           </div>
-          <div class="form-grid-3" id="shipDistRatesWrap" style="margin-bottom:16px;">
+          <div class="form-grid-3" id="shipDistRatesWrap" style="display:${mode === 'distance' ? 'grid' : 'none'};margin-bottom:16px;">
             <div class="field" id="shipPerKmWrap">
               <label for="shipPerKm">Tarif per km (Rp)</label>
-              <input id="shipPerKm" type="number" min="0" value="2000" />
+              <input id="shipPerKm" type="number" min="0" value="${perKm}" />
             </div>
             <div class="field" id="shipMinWrap">
               <label for="shipMinFee">Ongkir Minimal (Rp)</label>
-              <input id="shipMinFee" type="number" min="0" value="5000" />
+              <input id="shipMinFee" type="number" min="0" value="${minFee}" />
             </div>
             <div class="field" id="shipMaxWrap">
               <label for="shipMaxKm">Jarak Maksimal (km)</label>
-              <input id="shipMaxKm" type="number" step="0.5" min="1" value="10" />
+              <input id="shipMaxKm" type="number" step="0.5" min="1" value="${maxKm}" />
             </div>
           </div>
-          <div id="shipGpsWrap" style="padding:16px;border-radius:10px;background:var(--surface-subtle);border:1px solid var(--border);">
+          <div id="shipGpsWrap" style="display:${mode === 'distance' ? 'block' : 'none'};padding:16px;border-radius:10px;background:var(--surface-subtle);border:1px solid var(--border);">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
               <strong style="font-size:13px;font-weight:500;">Titik Koordinat GPS Cabang (berbeda per cabang)</strong>
               <button class="btn btn-sm" type="button" onclick="captureOutletGps()">Ambil GPS Cabang</button>
             </div>
             <div class="form-grid">
-              <div class="field"><label for="shipLat">Latitude</label><input id="shipLat" type="number" step="any" placeholder="-3.3292" /></div>
-              <div class="field"><label for="shipLng">Longitude</label><input id="shipLng" type="number" step="any" placeholder="114.6143" /></div>
+              <div class="field"><label for="shipLat">Latitude</label><input id="shipLat" type="number" step="any" value="${escHtml(latVal)}" placeholder="-3.3292" /></div>
+              <div class="field"><label for="shipLng">Longitude</label><input id="shipLng" type="number" step="any" value="${escHtml(lngVal)}" placeholder="114.6143" /></div>
             </div>
           </div>
           <div id="shipStatus" style="margin-top:12px;font-size:12px;color:var(--muted);">Estimasi ongkir dari form pelanggan bersifat sementara dan dapat diedit kasir di HP setelah pakaian ditimbang.</div>
@@ -1355,13 +1582,41 @@
       });
     });
 
-    document.getElementById('outletFilter').addEventListener('change', (e) => {
+    document.getElementById('outletFilter').addEventListener('change', async (e) => {
       state.outlet = e.target.value;
+      if (window.simpunOwnerApi && window.simpunOwnerApi.token() && window.SIMPUN_OWNER_LIVE) {
+        const oid = state.outlet === 'all' ? '' : state.outlet;
+        const [summary, orders, finance, customers, inventory, audit] = await Promise.all([
+          window.simpunOwnerApi.summary(oid, state.period),
+          window.simpunOwnerApi.orders(oid),
+          window.simpunOwnerApi.finance(oid, state.period),
+          window.simpunOwnerApi.customers(oid),
+          window.simpunOwnerApi.inventory(oid),
+          window.simpunOwnerApi.audit(oid)
+        ]);
+        if (summary) window.SIMPUN_OWNER_LIVE.summary = summary;
+        if (orders) window.SIMPUN_OWNER_LIVE.orders = orders;
+        if (finance) window.SIMPUN_OWNER_LIVE.finance = finance;
+        if (customers) window.SIMPUN_OWNER_LIVE.customers = customers;
+        if (inventory) window.SIMPUN_OWNER_LIVE.inventory = inventory;
+        if (audit) window.SIMPUN_OWNER_LIVE.audit = audit;
+        updateLiveSidebarChrome();
+      }
       render();
     });
 
-    document.getElementById('periodFilter').addEventListener('change', (e) => {
+    document.getElementById('periodFilter').addEventListener('change', async (e) => {
       state.period = e.target.value;
+      if (window.simpunOwnerApi && window.simpunOwnerApi.token() && window.SIMPUN_OWNER_LIVE) {
+        const oid = state.outlet === 'all' ? '' : state.outlet;
+        const [summary, finance] = await Promise.all([
+          window.simpunOwnerApi.summary(oid, state.period),
+          window.simpunOwnerApi.finance(oid, state.period)
+        ]);
+        if (summary) window.SIMPUN_OWNER_LIVE.summary = summary;
+        if (finance) window.SIMPUN_OWNER_LIVE.finance = finance;
+        updateLiveSidebarChrome();
+      }
       render();
     });
 
@@ -1389,13 +1644,40 @@
             ...(options.headers || {})
           }
         });
+        if (res.status === 401) {
+          localStorage.removeItem('simpun_owner_token');
+          window.location.replace('login.html');
+          return null;
+        }
         if (!res.ok) return null;
         return res.json();
       },
-      summary(outletId) {
-        const q = outletId ? `?outlet_id=${encodeURIComponent(outletId)}` : '';
-        return this.request('/api/v1/owner/summary' + q);
+      getPeriodFromIso(period) {
+        const now = new Date();
+        if (period === 'today') {
+          return new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
+        }
+        if (period === 'week') {
+          return new Date(now.getTime() - 7 * 86400000).toISOString();
+        }
+        return new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
       },
+      summary(outletId, period) {
+        const params = new URLSearchParams();
+        params.set('from', this.getPeriodFromIso(period || state.period));
+        if (outletId) params.set('outlet_id', String(outletId));
+        return this.request('/api/v1/owner/summary?' + params.toString());
+      },
+      orders: (outletId) => window.simpunOwnerApi.request('/api/v1/owner/orders' + (outletId ? `?outlet_id=${encodeURIComponent(outletId)}` : '')),
+      finance(outletId, period) {
+        const params = new URLSearchParams();
+        params.set('from', this.getPeriodFromIso(period || state.period));
+        if (outletId) params.set('outlet_id', String(outletId));
+        return this.request('/api/v1/owner/finance?' + params.toString());
+      },
+      customers: (outletId) => window.simpunOwnerApi.request('/api/v1/owner/customers' + (outletId ? `?outlet_id=${encodeURIComponent(outletId)}` : '')),
+      inventory: (outletId) => window.simpunOwnerApi.request('/api/v1/owner/inventory' + (outletId ? `?outlet_id=${encodeURIComponent(outletId)}` : '')),
+      branding: () => window.simpunOwnerApi.request('/api/v1/owner/branding'),
       outlets: () => window.simpunOwnerApi.request('/api/v1/owner/outlets'),
       audit: (outletId) => window.simpunOwnerApi.request('/api/v1/owner/audit' + (outletId ? `?outlet_id=${encodeURIComponent(outletId)}` : '')),
       services: () => window.simpunOwnerApi.request('/api/v1/owner/services'),
@@ -1436,6 +1718,11 @@
           method: 'PATCH',
           body: JSON.stringify({ entity_uuid: entityUuid, is_active: isActive })
         }),
+      reassignCashier: (entityUuid, outletId) =>
+        window.simpunOwnerApi.request('/api/v1/owner/cashiers', {
+          method: 'PATCH',
+          body: JSON.stringify({ entity_uuid: entityUuid, outlet_id: outletId })
+        }),
       async uploadBranding(file, promoText) {
         const token = this.token();
         if (!token) return null;
@@ -1452,7 +1739,12 @@
       exportCsv(rows, filename = 'laporan-simpun.csv') {
         if (!Array.isArray(rows) || !rows.length) return;
         const keys = Object.keys(rows[0]);
-        const csv = [keys.join(','), ...rows.map((r) => keys.map((k) => `"${String(r[k] ?? '').replace(/"/g, '""')}"`).join(','))].join('\n');
+        const safeCell = (val) => {
+          let s = String(val ?? '');
+          if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+          return `"${s.replace(/"/g, '""')}"`;
+        };
+        const csv = [keys.map(safeCell).join(','), ...rows.map((r) => keys.map((k) => safeCell(r[k])).join(','))].join('\n');
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
@@ -1546,6 +1838,12 @@
       try {
         const res = await window.simpunOwnerApi.uploadBranding(file, promoText);
         if (res && res.ok) {
+          if (window.SIMPUN_OWNER_LIVE) {
+            window.SIMPUN_OWNER_LIVE.branding = {
+              logo_url: res.logo_url || (window.SIMPUN_OWNER_LIVE.branding && window.SIMPUN_OWNER_LIVE.branding.logo_url) || '',
+              tracking_promo_text: promoText
+            };
+          }
           const sizeNote = rawFile && file ? ` (${Math.round(rawFile.size/1024)} KB → ${Math.round(file.size/1024)} KB)` : '';
           status.style.color = '#166534';
           status.textContent = `Logo${sizeNote} & banner promo berhasil disimpan dan aktif di halaman Tracking!`;
@@ -1557,6 +1855,11 @@
         status.style.color = '#DC2626';
         status.textContent = 'Tidak dapat terhubung ke server API.';
       }
+    }
+
+    function onShippingOutletChange(outletId) {
+      state.shipOutletId = Number(outletId) || 0;
+      render();
     }
 
     function toggleShippingFields() {
@@ -1613,6 +1916,18 @@
         body: JSON.stringify(payload)
       });
       if (res && res.ok) {
+        if (window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.outlets && Array.isArray(window.SIMPUN_OWNER_LIVE.outlets.outlets)) {
+          const target = window.SIMPUN_OWNER_LIVE.outlets.outlets.find((o) => Number(o.id) === Number(payload.outlet_id));
+          if (target) {
+            target.shipping_mode = payload.shipping_mode;
+            target.shipping_flat_fee = payload.shipping_flat_fee;
+            target.shipping_per_km = payload.shipping_per_km;
+            target.shipping_min_fee = payload.shipping_min_fee;
+            target.shipping_max_km = payload.shipping_max_km;
+            target.lat = payload.lat;
+            target.lng = payload.lng;
+          }
+        }
         status.style.color = '#15803D';
         status.textContent = 'Pengaturan ongkir & koordinat cabang berhasil disimpan!';
       } else {
@@ -1653,6 +1968,54 @@
       const res = await window.simpunOwnerApi.saveVoucher(payload);
       st.style.color = res && res.ok ? '#15803D' : '#B91C1C';
       st.textContent = res && res.ok ? `Voucher ${payload.code} tersimpan & siap disinkron!` : 'Gagal menyimpan voucher.';
+      if (res && res.ok && window.SIMPUN_OWNER_LIVE) {
+        const fresh = await window.simpunOwnerApi.vouchers();
+        if (fresh) {
+          window.SIMPUN_OWNER_LIVE.vouchers = fresh;
+          render();
+        }
+      }
+    }
+
+    async function createOwnerOutlet() {
+      const st = document.getElementById('addOutletStatus');
+      const code = (document.getElementById('newOutletCode').value || '').trim().toUpperCase();
+      const name = (document.getElementById('newOutletName').value || '').trim();
+      const address = (document.getElementById('newOutletAddr').value || '').trim();
+      const phone = (document.getElementById('newOutletPhone').value || '').trim();
+      if (!code || !name) {
+        if (st) { st.style.color = '#B91C1C'; st.textContent = 'Kode dan nama cabang wajib diisi.'; }
+        return;
+      }
+      if (!window.simpunOwnerApi.token()) {
+        if (st) { st.style.color = '#15803D'; st.textContent = `Preview cabang "${name}" (${code}) siap dibuat saat login live.`; }
+        return;
+      }
+      const res = await window.simpunOwnerApi.createOutlet(code, name, address, phone);
+      if (res && res.store_key) {
+        state.lastOutletKeyMsg = `Cabang <strong>${escHtml(name)}</strong> berhasil dibuat! Simpan <strong>Store Key</strong> cabang baru ini (hanya tampil sekali): <code>${escHtml(res.store_key)}</code>`;
+        const fresh = await window.simpunOwnerApi.outlets();
+        if (fresh && window.SIMPUN_OWNER_LIVE) {
+          window.SIMPUN_OWNER_LIVE.outlets = fresh;
+        }
+        render();
+      } else if (st) {
+        st.style.color = '#B91C1C';
+        st.textContent = 'Gagal membuat cabang (batas paket Pro tercapai atau kode cabang duplikat).';
+      }
+    }
+
+    async function rotateOwnerOutletKey(outletId) {
+      if (!window.simpunOwnerApi.token()) return;
+      const name = liveOutletNameById(outletId);
+      if (!confirm(`Rotasi Store Key untuk "${name}"? Store Key lama akan langsung nonaktif.`)) return;
+      const res = await window.simpunOwnerApi.rotateKey(outletId);
+      if (res && res.store_key) {
+        state.lastOutletKeyMsg = `Store Key baru untuk <strong>${escHtml(name)}</strong> (simpan sekarang, hanya tampil sekali): <code>${escHtml(res.store_key)}</code>`;
+        render();
+      } else {
+        alert('Gagal merotasi Store Key cabang.');
+      }
     }
 
     const DEFAULT_APK_SERVICES = [
@@ -1745,8 +2108,13 @@
       const nestedPay = (payObj.data && typeof payObj.data === 'object') ? payObj.data : {};
       const payUrl = res.checkout_url || payObj.checkout_url || payObj.payment_url || payObj.url || nestedPay.checkout_url || nestedPay.payment_url || nestedPay.url || '';
       if (payUrl) {
-        window.open(payUrl, '_blank', 'noopener');
-        return;
+        try {
+          const parsedUrl = new URL(payUrl);
+          if (parsedUrl.protocol === 'https:') {
+            window.open(parsedUrl.toString(), '_blank', 'noopener');
+            return;
+          }
+        } catch (_) { /* fallback ke info invoice */ }
       }
       alert(`Invoice perpanjangan dibuat: ${res.invoice_no || '-'} (Rp ${Number(res.amount || 0).toLocaleString('id-ID')}). Silakan selesaikan pembayaran.`);
     }
@@ -1794,29 +2162,78 @@
       }
     }
 
+    async function reassignOwnerCashier(uuid, outletId) {
+      if (!window.simpunOwnerApi.token()) return;
+      const res = await window.simpunOwnerApi.reassignCashier(uuid, outletId);
+      if (res && res.ok) {
+        const fresh = await window.simpunOwnerApi.cashiers();
+        if (fresh && window.SIMPUN_OWNER_LIVE) {
+          window.SIMPUN_OWNER_LIVE.cashiers = fresh;
+          render();
+        }
+      }
+    }
+
+    function updateLiveSidebarChrome() {
+      const live = window.SIMPUN_OWNER_LIVE;
+      if (!live) return;
+      const ovBadge = document.getElementById('overdueBadge');
+      const lsBadge = document.getElementById('lowStockBadge');
+      const ovCount = Number((live.summary && live.summary.overdue_orders) || 0);
+      const lsCount = Number((live.summary && live.summary.low_stock) || 0);
+      if (ovBadge) {
+        ovBadge.textContent = String(ovCount);
+        ovBadge.style.display = ovCount > 0 ? '' : 'none';
+      }
+      if (lsBadge) {
+        lsBadge.textContent = String(lsCount);
+        lsBadge.style.display = lsCount > 0 ? '' : 'none';
+      }
+      const ownerNameEl = document.querySelector('.sidebar-footer .owner-name');
+      if (ownerNameEl && live.sub && (live.sub.owner_name || live.sub.business_name)) {
+        ownerNameEl.textContent = live.sub.owner_name || live.sub.business_name;
+      }
+    }
+
     async function loadLiveOwnerData() {
       if (!window.simpunOwnerApi.token()) return;
-      const [summary, outlets, audit, services, vouchers, cashiers, sub] = await Promise.all([
+      const [summary, orders, finance, customers, inventory, outlets, audit, services, vouchers, cashiers, branding, sub] = await Promise.all([
         window.simpunOwnerApi.summary(),
+        window.simpunOwnerApi.orders(),
+        window.simpunOwnerApi.finance(),
+        window.simpunOwnerApi.customers(),
+        window.simpunOwnerApi.inventory(),
         window.simpunOwnerApi.outlets(),
         window.simpunOwnerApi.audit(),
         window.simpunOwnerApi.services(),
         window.simpunOwnerApi.vouchers(),
         window.simpunOwnerApi.cashiers(),
+        window.simpunOwnerApi.branding(),
         window.simpunOwnerApi.subscription()
       ]);
-      let tenantId = 1;
-      try {
-        const payload = JSON.parse(atob(window.simpunOwnerApi.token().split('.')[1]));
-        if (payload && payload.tid) tenantId = payload.tid;
-      } catch (_) {}
+      const payload = decodeJwtPayload(window.simpunOwnerApi.token());
+      const tenantId = (payload && payload.tid) ? payload.tid : 1;
+      if (payload && payload.email) {
+        const roleEl = document.querySelector('.sidebar-footer .owner-role');
+        if (roleEl) roleEl.textContent = payload.email;
+      }
       const firstOutletId = (outlets && Array.isArray(outlets.outlets) && outlets.outlets[0]) ? outlets.outlets[0].id : 1;
-      window.SIMPUN_OWNER_LIVE = { summary, outlets, audit, services, vouchers, cashiers, sub, tenantId, firstOutletId };
+      if (!state.shipOutletId) state.shipOutletId = firstOutletId;
+      window.SIMPUN_OWNER_LIVE = { summary, orders, finance, customers, inventory, outlets, audit, services, vouchers, cashiers, branding, sub, tenantId, firstOutletId };
+      if (outlets && Array.isArray(outlets.outlets) && outlets.outlets.length > 0) {
+        const sel = document.getElementById('outletFilter');
+        if (sel) {
+          sel.innerHTML = '<option value="all">Semua Cabang</option>' +
+            outlets.outlets.map((o) => `<option value="${Number(o.id)}">${escHtml(o.name)}</option>`).join('');
+          sel.value = state.outlet;
+        }
+      }
       if (summary || outlets) {
         const badge = document.querySelector('.topbar .badge, .topbar .chip');
         if (badge) badge.textContent = 'Live Connected';
       }
-      if (state.page === 'outlets' || state.page === 'summary' || state.page === 'cashiers') render();
+      updateLiveSidebarChrome();
+      render();
     }
 
     document.getElementById('logoutBtn').addEventListener('click', () => {

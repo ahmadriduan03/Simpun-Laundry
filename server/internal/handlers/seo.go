@@ -99,7 +99,12 @@ func (s *Server) HandleTracking(w http.ResponseWriter, r *http.Request) {
 		FROM orders ord
 		JOIN outlets o ON o.id = ord.outlet_id
 		JOIN tenants t ON t.id = ord.tenant_id
-		WHERE ord.tracking_token = $1 AND ord.deleted_at IS NULL
+		WHERE ord.tracking_token = $1
+		  AND ord.deleted_at IS NULL
+		  AND o.is_active = TRUE
+		  AND t.plan = 'pro'
+		  AND t.subscription_status <> 'suspended'
+		  AND (t.expires_at IS NULL OR t.expires_at > NOW())
 	`, token).Scan(
 		&invoiceNo, &customerName, &status, &rackLocation,
 		&deliveryFee, &discount, &totalPrice, &paid, &dueDate, &updatedAt,
@@ -113,7 +118,7 @@ func (s *Server) HandleTracking(w http.ResponseWriter, r *http.Request) {
 
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"invoice_no":     invoiceNo,
-		"customer_name":  customerName,
+		"customer_name":  maskPublicCustomerName(customerName),
 		"status":         status,
 		"rack_location":  rackLocation,
 		"delivery_fee":   deliveryFee,
@@ -129,4 +134,21 @@ func (s *Server) HandleTracking(w http.ResponseWriter, r *http.Request) {
 		"promo_text":     promoText,
 		"logo_url":       logoURL,
 	})
+}
+
+// maskPublicCustomerName menampilkan nama depan + inisial belakang (mis. "Budi Santoso" -> "Budi S.")
+// agar privasi pelanggan terjaga di halaman tracking publik sesuai Kebijakan Privasi.
+func maskPublicCustomerName(fullName string) string {
+	parts := strings.Fields(strings.TrimSpace(fullName))
+	if len(parts) == 0 {
+		return "-"
+	}
+	if len(parts) == 1 {
+		return parts[0]
+	}
+	second := []rune(parts[1])
+	if len(second) == 0 {
+		return parts[0]
+	}
+	return fmt.Sprintf("%s %s.", parts[0], strings.ToUpper(string(second[0])))
 }

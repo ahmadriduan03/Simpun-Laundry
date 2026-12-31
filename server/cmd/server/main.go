@@ -18,6 +18,9 @@ import (
 
 func main() {
 	cfg := config.Load()
+	if cfg.DatabaseURL != "" && len(cfg.JWTSecret) < 32 {
+		log.Fatalf("JWT_SECRET wajib diisi minimal 32 karakter saat DATABASE_URL aktif")
+	}
 	ctx := context.Background()
 
 	pool, err := db.Connect(ctx, cfg.DatabaseURL)
@@ -54,7 +57,7 @@ func main() {
 	mux.HandleFunc("/api/v1/sync/pickup-requests/status", syncLimiter.Wrap(srv.HandleSyncPickupRequestStatus))
 
 	// Webhook Payment Gateway doit.id
-	mux.HandleFunc("/api/v1/webhooks/doit", srv.HandleDoitWebhook)
+	mux.HandleFunc("/api/v1/webhooks/doit", publicLimiter.Wrap(srv.HandleDoitWebhook))
 
 	// Dashboard Owner (cabang.)
 	mux.HandleFunc("/api/v1/owner/register", authLimiter.Wrap(srv.HandleOwnerRegister))
@@ -73,11 +76,15 @@ func main() {
 		handlers.WriteJSON(w, http.StatusNotFound, map[string]string{"error": "endpoint tidak ditemukan"})
 	})
 	mux.HandleFunc("/api/v1/owner/summary", srv.HandleOwnerSummary)
+	mux.HandleFunc("/api/v1/owner/orders", srv.HandleOwnerOrders)
+	mux.HandleFunc("/api/v1/owner/finance", srv.HandleOwnerFinance)
+	mux.HandleFunc("/api/v1/owner/customers", srv.HandleOwnerCustomers)
+	mux.HandleFunc("/api/v1/owner/inventory", srv.HandleOwnerInventory)
 	mux.HandleFunc("/api/v1/owner/audit", srv.HandleOwnerAudit)
 	mux.HandleFunc("/api/v1/owner/services", srv.HandleOwnerServices)
 	mux.HandleFunc("/api/v1/owner/vouchers", srv.HandleOwnerVouchers)
 	mux.HandleFunc("/api/v1/owner/cashiers", srv.HandleOwnerCashiers)
-	mux.HandleFunc("/api/v1/owner/branding", srv.HandleOwnerBranding)
+	mux.HandleFunc("/api/v1/owner/branding", authLimiter.Wrap(srv.HandleOwnerBranding))
 
 	// Panel Super Admin (admin.)
 	mux.HandleFunc("/api/v1/admin/overview", srv.HandleAdminOverview)
@@ -95,10 +102,13 @@ func main() {
 	mux.HandleFunc("/api/v1/admin/plans", srv.HandleAdminPlans)
 	mux.HandleFunc("/api/v1/admin/settings/gateway", srv.HandleAdminSettingsGateway)
 	mux.HandleFunc("/api/v1/admin/settings/email", srv.HandleAdminSettingsEmail)
+	mux.HandleFunc("/api/v1/admin/settings/email/test", authLimiter.Wrap(srv.HandleAdminTestEmail))
 	mux.HandleFunc("/api/v1/admin/settings/app-version", srv.HandleAdminSettingsAppVersion)
+	mux.HandleFunc("/api/v1/admin/uploads/", srv.HandleAdminUploadFile)
 
+	listenAddr := cfg.BindAddr + ":" + cfg.Port
 	httpServer := &http.Server{
-		Addr:              ":" + cfg.Port,
+		Addr:              listenAddr,
 		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
@@ -107,7 +117,7 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("Simpun Go API aktif di :%s (domain=%s)", cfg.Port, cfg.AppDomain)
+		log.Printf("Simpun Go API aktif di %s (domain=%s)", listenAddr, cfg.AppDomain)
 		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("server error: %v", err)
 		}

@@ -14,6 +14,23 @@ class SettingsCubit extends Cubit<SettingsState> {
   LaundryInfo? _currentInfo;
   LaundryInfo? get currentInfo => _currentInfo;
 
+  Future<LaundryInfo> _ensureCurrentInfo() async {
+    if (_currentInfo != null) return _currentInfo!;
+    final settings = await _repository.getAllSettings();
+    final info = LaundryInfo(
+      name: settings[AppConstants.keyLaundryName] ??
+          AppConstants.defaultLaundryName,
+      address: settings[AppConstants.keyLaundryAddress] ??
+          AppConstants.defaultLaundryAddress,
+      phone: settings[AppConstants.keyLaundryPhone] ??
+          AppConstants.defaultLaundryPhone,
+      invoicePrefix: settings[AppConstants.keyInvoicePrefix] ??
+          AppConstants.defaultInvoicePrefix,
+    );
+    _currentInfo = info;
+    return info;
+  }
+
   Future<void> loadSettings() async {
     emit(SettingsLoading());
 
@@ -48,9 +65,10 @@ class SettingsCubit extends Cubit<SettingsState> {
 
     try {
       await AccessGuard.requireOwner();
+      final base = await _ensureCurrentInfo();
       await _repository.setSetting(AppConstants.keyLaundryName, name.trim());
 
-      final updatedInfo = _currentInfo!.copyWith(name: name.trim());
+      final updatedInfo = base.copyWith(name: name.trim());
       _currentInfo = updatedInfo;
 
       emit(SettingsUpdated(
@@ -72,10 +90,11 @@ class SettingsCubit extends Cubit<SettingsState> {
 
     try {
       await AccessGuard.requireOwner();
+      final base = await _ensureCurrentInfo();
       await _repository.setSetting(
           AppConstants.keyLaundryAddress, address.trim());
 
-      final updatedInfo = _currentInfo!.copyWith(address: address.trim());
+      final updatedInfo = base.copyWith(address: address.trim());
       _currentInfo = updatedInfo;
 
       emit(SettingsUpdated(
@@ -97,9 +116,10 @@ class SettingsCubit extends Cubit<SettingsState> {
 
     try {
       await AccessGuard.requireOwner();
+      final base = await _ensureCurrentInfo();
       await _repository.setSetting(AppConstants.keyLaundryPhone, phone.trim());
 
-      final updatedInfo = _currentInfo!.copyWith(phone: phone.trim());
+      final updatedInfo = base.copyWith(phone: phone.trim());
       _currentInfo = updatedInfo;
 
       emit(SettingsUpdated(
@@ -127,11 +147,12 @@ class SettingsCubit extends Cubit<SettingsState> {
 
     try {
       await AccessGuard.requireOwner();
+      final base = await _ensureCurrentInfo();
       await _repository.setSetting(
           AppConstants.keyInvoicePrefix, prefix.trim().toUpperCase());
 
       final updatedInfo =
-          _currentInfo!.copyWith(invoicePrefix: prefix.trim().toUpperCase());
+          base.copyWith(invoicePrefix: prefix.trim().toUpperCase());
       _currentInfo = updatedInfo;
 
       emit(SettingsUpdated(

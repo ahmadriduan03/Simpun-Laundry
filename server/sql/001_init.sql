@@ -238,7 +238,8 @@ CREATE TABLE IF NOT EXISTS expenses (
     category     TEXT NOT NULL,
     description  TEXT NOT NULL,
     amount       INTEGER NOT NULL,
-    expense_date TIMESTAMPTZ NOT NULL
+    expense_date TIMESTAMPTZ NOT NULL,
+    deleted_at   TIMESTAMPTZ
 );
 
 CREATE TABLE IF NOT EXISTS cashier_shifts (

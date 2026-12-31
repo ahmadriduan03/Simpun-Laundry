@@ -112,7 +112,7 @@ class Customer extends Equatable {
   }
 
   // Helper methods
-  bool get isLoyalCustomer => totalOrders >= 10;
+  bool get isLoyalCustomer => totalOrders >= 5;
 
   int get averageSpentPerOrder =>
       totalOrders > 0 ? (totalSpent / totalOrders).round() : 0;

@@ -213,7 +213,8 @@ class PrinterService {
         paperSize: getPaperSizeEnum(),
         paperSizeMm: _paperSize,
       );
-      final result = await PrintBluetoothThermal.writeBytes(bytes);
+      final result =
+          await PrintBluetoothThermal.writeBytes(bytes).timeout(pluginTimeout);
       return result;
     } catch (e) {
       throw Exception('Gagal mencetak: ${e.toString()}');

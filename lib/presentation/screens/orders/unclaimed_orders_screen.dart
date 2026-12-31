@@ -54,7 +54,10 @@ class _UnclaimedOrdersScreenState extends State<UnclaimedOrdersScreen> {
       await _waService.sendUnclaimedReminder(order, _daysWaiting(order));
     } catch (e) {
       messenger.showSnackBar(
-        SnackBar(content: Text('$e'), backgroundColor: AppThemeColors.error),
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: AppThemeColors.error,
+        ),
       );
     }
   }
@@ -71,7 +74,10 @@ class _UnclaimedOrdersScreenState extends State<UnclaimedOrdersScreen> {
       );
     } catch (e) {
       messenger.showSnackBar(
-        SnackBar(content: Text('$e'), backgroundColor: AppThemeColors.error),
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: AppThemeColors.error,
+        ),
       );
     }
   }

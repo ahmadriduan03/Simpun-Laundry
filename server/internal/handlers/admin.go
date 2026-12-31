@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -21,7 +23,7 @@ func (s *Server) HandleAdminOverview(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var totalTenants, proActive, totalOutlets, expiringSoon int
 	_ = s.DB.QueryRow(ctx, `SELECT COUNT(*) FROM tenants`).Scan(&totalTenants)
-	_ = s.DB.QueryRow(ctx, `SELECT COUNT(*) FROM tenants WHERE plan = 'pro' AND subscription_status = 'active'`).Scan(&proActive)
+	_ = s.DB.QueryRow(ctx, `SELECT COUNT(*) FROM tenants WHERE plan = 'pro' AND subscription_status = 'active' AND (expires_at IS NULL OR expires_at > NOW())`).Scan(&proActive)
 	_ = s.DB.QueryRow(ctx, `SELECT COUNT(*) FROM outlets WHERE is_active = TRUE`).Scan(&totalOutlets)
 	_ = s.DB.QueryRow(ctx, `SELECT COUNT(*) FROM tenants WHERE plan = 'pro' AND expires_at BETWEEN NOW() AND NOW() + INTERVAL '7 days'`).Scan(&expiringSoon)
 
@@ -56,8 +58,11 @@ func (s *Server) HandleAdminTenants(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		rows, err := s.DB.Query(r.Context(), `
-			SELECT id, name, owner_name, owner_email, COALESCE(owner_phone,''), plan, max_outlets, subscription_status, COALESCE(registration_source, 'self'), expires_at, created_at
-			FROM tenants ORDER BY created_at DESC LIMIT 200
+			SELECT t.id, t.name, t.owner_name, t.owner_email, COALESCE(t.owner_phone,''), t.plan,
+			       t.max_outlets,
+			       (SELECT COUNT(*) FROM outlets o WHERE o.tenant_id = t.id AND o.is_active = TRUE) AS outlet_count,
+			       t.subscription_status, COALESCE(t.registration_source, 'self'), t.expires_at, t.created_at
+			FROM tenants t ORDER BY t.created_at DESC LIMIT 200
 		`)
 		if err != nil {
 			WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal membaca tenants"})
@@ -68,13 +73,13 @@ func (s *Server) HandleAdminTenants(w http.ResponseWriter, r *http.Request) {
 		for rows.Next() {
 			var id int64
 			var name, oname, email, phone, plan, status, regSource string
-			var maxO int
+			var maxO, outletCount int
 			var exp *time.Time
 			var cAt time.Time
-			if rows.Scan(&id, &name, &oname, &email, &phone, &plan, &maxO, &status, &regSource, &exp, &cAt) == nil {
+			if rows.Scan(&id, &name, &oname, &email, &phone, &plan, &maxO, &outletCount, &status, &regSource, &exp, &cAt) == nil {
 				list = append(list, map[string]any{
 					"id": id, "name": name, "owner_name": oname, "owner_email": email, "owner_phone": phone,
-					"plan": plan, "max_outlets": maxO, "subscription_status": status,
+					"plan": plan, "max_outlets": maxO, "outlet_count": outletCount, "subscription_status": status,
 					"registration_source": regSource, "expires_at": exp, "created_at": cAt,
 				})
 			}
@@ -93,8 +98,26 @@ func (s *Server) HandleAdminTenants(w http.ResponseWriter, r *http.Request) {
 			WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "tenant_id wajib diisi"})
 			return
 		}
+		req.Plan = strings.ToLower(strings.TrimSpace(req.Plan))
+		req.SubscriptionStatus = strings.ToLower(strings.TrimSpace(req.SubscriptionStatus))
+		if req.Plan != "" && req.Plan != "free" && req.Plan != "pro" {
+			WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "plan hanya boleh free atau pro"})
+			return
+		}
+		if req.SubscriptionStatus != "" && req.SubscriptionStatus != "trial" && req.SubscriptionStatus != "active" && req.SubscriptionStatus != "pending_payment" && req.SubscriptionStatus != "suspended" {
+			WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "subscription_status tidak valid"})
+			return
+		}
+		if req.ExtendDays < 0 || req.ExtendDays > 3650 {
+			WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "extend_days harus antara 0 sampai 3650 hari"})
+			return
+		}
+		if req.MaxOutlets < 0 {
+			WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "max_outlets tidak boleh negatif"})
+			return
+		}
 		if req.ExtendDays > 0 {
-			_, _ = s.DB.Exec(r.Context(), `
+			if _, err := s.DB.Exec(r.Context(), `
 				UPDATE tenants SET
 					plan = 'pro',
 					max_outlets = GREATEST(max_outlets, 5),
@@ -102,17 +125,23 @@ func (s *Server) HandleAdminTenants(w http.ResponseWriter, r *http.Request) {
 					expires_at = GREATEST(COALESCE(expires_at, NOW()), NOW()) + ($1 || ' days')::INTERVAL,
 					updated_at = NOW()
 				WHERE id = $2
-			`, fmt.Sprintf("%d", req.ExtendDays), req.TenantID)
+			`, fmt.Sprintf("%d", req.ExtendDays), req.TenantID); err != nil {
+				WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal memperpanjang masa aktif"})
+				return
+			}
 		}
 		if req.Plan != "" || req.SubscriptionStatus != "" || req.MaxOutlets > 0 {
-			_, _ = s.DB.Exec(r.Context(), `
+			if _, err := s.DB.Exec(r.Context(), `
 				UPDATE tenants SET
 					plan = COALESCE(NULLIF($1,''), plan),
 					subscription_status = COALESCE(NULLIF($2,''), subscription_status),
 					max_outlets = CASE WHEN $3 > 0 THEN $3 ELSE max_outlets END,
 					updated_at = NOW()
 				WHERE id = $4
-			`, req.Plan, req.SubscriptionStatus, req.MaxOutlets, req.TenantID)
+			`, req.Plan, req.SubscriptionStatus, req.MaxOutlets, req.TenantID); err != nil {
+				WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal memperbarui data tenant"})
+				return
+			}
 		}
 		WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
 
@@ -132,9 +161,15 @@ func (s *Server) HandleAdminCreateTenant(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	var bizName, ownerName, email, phone, password, plan, cycle, proofURL string
+	var bizName, ownerName, email, phone, password, plan, cycle, proofURL, savedProofPath string
 	var amount int
 	var markPaid bool
+	var txCommitted bool
+	defer func() {
+		if !txCommitted && savedProofPath != "" {
+			_ = os.Remove(savedProofPath)
+		}
+	}()
 
 	ct := strings.ToLower(r.Header.Get("Content-Type"))
 	if strings.HasPrefix(ct, "multipart/form-data") {
@@ -173,14 +208,17 @@ func (s *Server) HandleAdminCreateTenant(w http.ResponseWriter, r *http.Request)
 				WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "bukti bayar harus PNG, JPG, WebP, atau PDF"})
 				return
 			}
-			_ = os.MkdirAll(s.Cfg.UploadDir, 0755)
+			privateDir := filepath.Join(s.Cfg.UploadDir, "private")
+			_ = os.MkdirAll(privateDir, 0700)
 			randName, _ := auth.RandomHex(6)
 			fname := fmt.Sprintf("payment-%s%s", randName, ext)
-			if err := os.WriteFile(filepath.Join(s.Cfg.UploadDir, fname), data, 0644); err != nil {
+			fullProofPath := filepath.Join(privateDir, fname)
+			if err := os.WriteFile(fullProofPath, data, 0600); err != nil {
 				WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal menyimpan file bukti bayar"})
 				return
 			}
-			proofURL = "/uploads/" + fname
+			savedProofPath = fullProofPath
+			proofURL = "/api/v1/admin/uploads/" + fname
 		}
 	} else {
 		var req struct {
@@ -216,8 +254,8 @@ func (s *Server) HandleAdminCreateTenant(w http.ResponseWriter, r *http.Request)
 	if password == "" {
 		password, _ = auth.GenerateTempPassword(10)
 	}
-	if len(password) < 6 {
-		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "password minimal 6 karakter"})
+	if len(password) < 6 || len(password) > 128 {
+		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "password harus 6-128 karakter"})
 		return
 	}
 	if plan != "pro" {
@@ -335,6 +373,7 @@ func (s *Server) HandleAdminCreateTenant(w http.ResponseWriter, r *http.Request)
 		WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal menyimpan data pendaftaran"})
 		return
 	}
+	txCommitted = true
 
 	domain := s.ActiveDomain(r)
 	WriteJSON(w, http.StatusCreated, map[string]any{
@@ -450,8 +489,22 @@ func (s *Server) HandleAdminPlans(w http.ResponseWriter, r *http.Request) {
 			MaxOutlets   int    `json:"max_outlets"`
 			IsActive     bool   `json:"is_active"`
 		}
-		if err := ReadJSON(r, &req, 1<<20); err != nil || req.Code == "" {
-			WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "code paket wajib diisi"})
+		if err := ReadJSON(r, &req, 1<<20); err != nil {
+			WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "json tidak valid"})
+			return
+		}
+		req.Code = strings.ToLower(strings.TrimSpace(req.Code))
+		req.Name = strings.TrimSpace(req.Name)
+		if req.Code == "" || req.Name == "" {
+			WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "code dan name paket wajib diisi"})
+			return
+		}
+		if req.MonthlyPrice < 0 || req.YearlyPrice < 0 {
+			WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "harga paket tidak boleh negatif"})
+			return
+		}
+		if req.MaxOutlets < 1 {
+			WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "max_outlets minimal 1"})
 			return
 		}
 		_, err := s.DB.Exec(r.Context(), `
@@ -489,6 +542,10 @@ func (s *Server) HandleAdminSettingsGateway(w http.ResponseWriter, r *http.Reque
 			WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "json tidak valid"})
 			return
 		}
+		if v := strings.TrimSpace(req["doit_base_url"]); v != "" && !isSafeExternalHTTPSURL(v) {
+			WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "doit_base_url harus URL https:// publik yang valid"})
+			return
+		}
 		for _, k := range []string{"doit_base_url", "doit_api_key", "doit_webhook_secret"} {
 			if v := strings.TrimSpace(req[k]); v != "" {
 				_, _ = s.DB.Exec(r.Context(), `
@@ -522,6 +579,14 @@ func (s *Server) HandleAdminSettingsEmail(w http.ResponseWriter, r *http.Request
 			WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "json tidak valid"})
 			return
 		}
+		if v := strings.TrimSpace(req["brevo_base_url"]); v != "" && !isSafeExternalHTTPSURL(v) {
+			WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "brevo_base_url harus URL https:// publik yang valid"})
+			return
+		}
+		if v := strings.TrimSpace(req["apk_download_url"]); v != "" && !strings.HasPrefix(v, "https://") && !strings.HasPrefix(v, "http://") {
+			WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "apk_download_url harus diawali https:// atau http://"})
+			return
+		}
 		for _, k := range []string{"brevo_base_url", "brevo_api_key", "brevo_sender_email", "brevo_sender_name", "apk_download_url"} {
 			if v := strings.TrimSpace(req[k]); v != "" {
 				_, _ = s.DB.Exec(r.Context(), `
@@ -534,6 +599,35 @@ func (s *Server) HandleAdminSettingsEmail(w http.ResponseWriter, r *http.Request
 	default:
 		WriteJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method tidak diizinkan"})
 	}
+}
+
+// HandleAdminTestEmail sends a live test email using the configured Brevo API settings.
+func (s *Server) HandleAdminTestEmail(w http.ResponseWriter, r *http.Request) {
+	if s.RequireRole(w, r, "super_admin") == nil {
+		return
+	}
+	if r.Method != http.MethodPost {
+		WriteJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method tidak diizinkan"})
+		return
+	}
+	var req struct {
+		ToEmail string `json:"to_email"`
+	}
+	_ = ReadJSON(r, &req, 64<<10)
+	toEmail := strings.TrimSpace(req.ToEmail)
+	if toEmail == "" {
+		toEmail = strings.TrimSpace(s.GetSetting(r.Context(), "brevo_sender_email", s.Cfg.BrevoSenderEmail))
+	}
+	if toEmail == "" || !strings.Contains(toEmail, "@") {
+		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "alamat email tujuan tidak valid"})
+		return
+	}
+	htmlBody := "<p>Halo Admin,</p><p>Ini adalah email uji coba dari <strong>Panel Super Admin Simpun</strong>. Konfigurasi Brevo API Anda aktif dan siap mengirim email transaksional.</p>"
+	if err := s.SendBrevoEmail(r.Context(), toEmail, "Admin Simpun", "Test Koneksi Email Simpun (Brevo)", htmlBody); err != nil {
+		WriteJSON(w, http.StatusBadGateway, map[string]string{"error": "gagal mengirim email via Brevo: " + err.Error()})
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "to_email": toEmail})
 }
 
 // HandleAdminSettingsAppVersion manages APK release metadata stored in platform_settings.
@@ -595,6 +689,11 @@ func (s *Server) HandleAdminSettingsAppVersion(w http.ResponseWriter, r *http.Re
 			pairs["web_changelog"] = strings.TrimSpace(req.WebChangelog)
 		}
 		if u := strings.TrimSpace(req.DownloadURL); u != "" {
+			parsed, err := url.Parse(u)
+			if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
+				WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "download_url harus berupa URL https:// atau http:// yang valid"})
+				return
+			}
 			pairs["apk_download_url"] = u
 		}
 		for k, v := range pairs {
@@ -607,4 +706,44 @@ func (s *Server) HandleAdminSettingsAppVersion(w http.ResponseWriter, r *http.Re
 	default:
 		WriteJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method tidak diizinkan"})
 	}
+}
+
+var safePaymentProofRe = regexp.MustCompile(`^payment-[a-f0-9]{12}\.(png|jpg|webp|pdf)$`)
+
+// HandleAdminUploadFile serves private payment proof files exclusively to authenticated super_admin.
+func (s *Server) HandleAdminUploadFile(w http.ResponseWriter, r *http.Request) {
+	if s.RequireRole(w, r, "super_admin") == nil {
+		return
+	}
+	if r.Method != http.MethodGet {
+		WriteJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method tidak diizinkan"})
+		return
+	}
+	fname := strings.TrimPrefix(r.URL.Path, "/api/v1/admin/uploads/")
+	if !safePaymentProofRe.MatchString(fname) {
+		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "nama file tidak valid"})
+		return
+	}
+	fullPath := filepath.Join(s.Cfg.UploadDir, "private", fname)
+	data, err := os.ReadFile(fullPath)
+	if err != nil {
+		WriteJSON(w, http.StatusNotFound, map[string]string{"error": "file bukti bayar tidak ditemukan"})
+		return
+	}
+	ct := "application/octet-stream"
+	switch strings.ToLower(filepath.Ext(fname)) {
+	case ".png":
+		ct = "image/png"
+	case ".jpg":
+		ct = "image/jpeg"
+	case ".webp":
+		ct = "image/webp"
+	case ".pdf":
+		ct = "application/pdf"
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, fname))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
 }

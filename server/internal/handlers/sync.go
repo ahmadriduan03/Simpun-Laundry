@@ -3,9 +3,11 @@ package handlers
 import (
 	"context"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"simpun-laundry-api/internal/auth"
 )
 
 func (s *Server) HandleWhoAmI(w http.ResponseWriter, r *http.Request) {
@@ -29,6 +31,7 @@ func (s *Server) HandleWhoAmI(w http.ResponseWriter, r *http.Request) {
 
 type SyncPushRequest struct {
 	Services            []ServicePayload      `json:"services"`
+	Cashiers            []CashierPayload      `json:"cashiers"`
 	Orders              []OrderPayload        `json:"orders"`
 	OrderItems          []OrderItemPayload    `json:"order_items"`
 	Payments            []PaymentPayload      `json:"payments"`
@@ -51,6 +54,15 @@ type ServicePayload struct {
 	IsActive     bool       `json:"is_active"`
 	UpdatedAt    time.Time  `json:"updated_at"`
 	DeletedAt    *time.Time `json:"deleted_at"`
+}
+
+type CashierPayload struct {
+	EntityUUID   string    `json:"entity_uuid"`
+	Username     string    `json:"username"`
+	PasswordHash string    `json:"password_hash"`
+	Name         string    `json:"name"`
+	IsActive     bool      `json:"is_active"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 type OrderPayload struct {
@@ -95,11 +107,12 @@ type PaymentPayload struct {
 }
 
 type ExpensePayload struct {
-	EntityUUID  string    `json:"entity_uuid"`
-	Category    string    `json:"category"`
-	Description string    `json:"description"`
-	Amount      int       `json:"amount"`
-	ExpenseDate time.Time `json:"expense_date"`
+	EntityUUID  string     `json:"entity_uuid"`
+	Category    string     `json:"category"`
+	Description string     `json:"description"`
+	Amount      int        `json:"amount"`
+	ExpenseDate time.Time  `json:"expense_date"`
+	DeletedAt   *time.Time `json:"deleted_at"`
 }
 
 type ShiftPayload struct {
@@ -220,19 +233,48 @@ func (s *Server) HandleSyncPush(w http.ResponseWriter, r *http.Request) {
 		}
 		_, err = tx.Exec(ctx, `
 			INSERT INTO services (entity_uuid, tenant_id, name, unit, price, duration_days, is_active, updated_at, deleted_at)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,NOW(),$8)
 			ON CONFLICT (entity_uuid) DO UPDATE SET
 				name = EXCLUDED.name,
 				unit = EXCLUDED.unit,
 				price = EXCLUDED.price,
 				duration_days = EXCLUDED.duration_days,
 				is_active = EXCLUDED.is_active,
-				updated_at = EXCLUDED.updated_at,
+				updated_at = NOW(),
 				deleted_at = EXCLUDED.deleted_at
-			WHERE services.tenant_id = EXCLUDED.tenant_id AND EXCLUDED.updated_at >= services.updated_at
-		`, sv.EntityUUID, oc.TenantID, sv.Name, sv.Unit, sv.Price, sv.DurationDays, sv.IsActive, sv.UpdatedAt, sv.DeletedAt)
+			WHERE services.tenant_id = EXCLUDED.tenant_id
+		`, sv.EntityUUID, oc.TenantID, sv.Name, sv.Unit, sv.Price, sv.DurationDays, sv.IsActive, sv.DeletedAt)
 		if err != nil {
 			WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal sync services"})
+			return
+		}
+	}
+
+	// 0b. Cashiers (2-arah Last-Write-Wins by updated_at — hanya akun role kasir dari HP)
+	for _, cs := range req.Cashiers {
+		uname := strings.ToLower(strings.TrimSpace(cs.Username))
+		cname := strings.TrimSpace(cs.Name)
+		if uname == "" || len(uname) < 3 || cname == "" || cs.PasswordHash == "" {
+			continue
+		}
+		if cs.EntityUUID == "" {
+			cs.EntityUUID, _ = auth.RandomHex(12)
+		}
+		if cs.UpdatedAt.IsZero() {
+			cs.UpdatedAt = time.Now().UTC()
+		}
+		_, err = tx.Exec(ctx, `
+			INSERT INTO cashier_users (entity_uuid, tenant_id, outlet_id, username, password_hash, name, is_active, updated_at)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,NOW())
+			ON CONFLICT (tenant_id, username) DO UPDATE SET
+				name = EXCLUDED.name,
+				password_hash = EXCLUDED.password_hash,
+				is_active = EXCLUDED.is_active,
+				updated_at = NOW()
+			WHERE (cashier_users.outlet_id IS NULL OR cashier_users.outlet_id = $3)
+		`, cs.EntityUUID, oc.TenantID, oc.OutletID, uname, cs.PasswordHash, cname, cs.IsActive)
+		if err != nil {
+			WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal sync cashiers"})
 			return
 		}
 	}
@@ -244,7 +286,7 @@ func (s *Server) HandleSyncPush(w http.ResponseWriter, r *http.Request) {
 		}
 		_, err = tx.Exec(ctx, `
 			INSERT INTO customers (entity_uuid, tenant_id, outlet_id, name, phone, address, loyalty_points, preferences, total_orders, total_spent, last_order_date, updated_at, deleted_at)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NOW(),$12)
 			ON CONFLICT (entity_uuid) DO UPDATE SET
 				name = EXCLUDED.name,
 				phone = EXCLUDED.phone,
@@ -254,10 +296,10 @@ func (s *Server) HandleSyncPush(w http.ResponseWriter, r *http.Request) {
 				total_orders = EXCLUDED.total_orders,
 				total_spent = EXCLUDED.total_spent,
 				last_order_date = EXCLUDED.last_order_date,
-				updated_at = EXCLUDED.updated_at,
+				updated_at = NOW(),
 				deleted_at = EXCLUDED.deleted_at
-			WHERE customers.tenant_id = EXCLUDED.tenant_id AND EXCLUDED.updated_at >= customers.updated_at
-		`, c.EntityUUID, oc.TenantID, oc.OutletID, c.Name, c.Phone, c.Address, c.LoyaltyPoints, c.Preferences, c.TotalOrders, c.TotalSpent, c.LastOrderDate, c.UpdatedAt, c.DeletedAt)
+			WHERE customers.tenant_id = EXCLUDED.tenant_id
+		`, c.EntityUUID, oc.TenantID, oc.OutletID, c.Name, c.Phone, c.Address, c.LoyaltyPoints, c.Preferences, c.TotalOrders, c.TotalSpent, c.LastOrderDate, c.DeletedAt)
 		if err != nil {
 			WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal sync customers"})
 			return
@@ -319,6 +361,9 @@ func (s *Server) HandleSyncPush(w http.ResponseWriter, r *http.Request) {
 		if o.EntityUUID == "" || o.TrackingToken == "" {
 			continue
 		}
+		if o.TotalPrice < 0 || o.Paid < 0 || o.DeliveryFee < 0 || o.Discount < 0 {
+			continue
+		}
 		_, err = tx.Exec(ctx, `
 			INSERT INTO orders (entity_uuid, tenant_id, outlet_id, tracking_token, invoice_no, customer_uuid, customer_name, status, rack_location, is_delivery, courier_name, delivery_fee, discount, voucher_code, total_price, paid, order_date, due_date, updated_at, deleted_at)
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
@@ -345,14 +390,16 @@ func (s *Server) HandleSyncPush(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// 4. Order Items (Replace/Upsert by entity_uuid)
+	// 4. Order Items (Replace/Upsert by entity_uuid, strictly scoped to tenant+outlet parent order)
 	for _, it := range req.OrderItems {
-		if it.EntityUUID == "" || it.OrderUUID == "" {
+		if it.EntityUUID == "" || it.OrderUUID == "" || it.Quantity <= 0 || it.UnitPrice < 0 || it.Subtotal < 0 {
 			continue
 		}
 		_, err = tx.Exec(ctx, `
 			INSERT INTO order_items (entity_uuid, tenant_id, outlet_id, order_uuid, service_name, unit, quantity, unit_price, subtotal, notes)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+			SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10
+			FROM orders o
+			WHERE o.entity_uuid = $4 AND o.tenant_id = $2 AND o.outlet_id = $3
 			ON CONFLICT (entity_uuid) DO UPDATE SET
 				service_name = EXCLUDED.service_name,
 				unit = EXCLUDED.unit,
@@ -370,7 +417,7 @@ func (s *Server) HandleSyncPush(w http.ResponseWriter, r *http.Request) {
 
 	// 5. Payments (Append-only)
 	for _, p := range req.Payments {
-		if p.EntityUUID == "" {
+		if p.EntityUUID == "" || p.Amount < 0 || p.ChangeAmount < 0 {
 			continue
 		}
 		_, err = tx.Exec(ctx, `
@@ -384,16 +431,18 @@ func (s *Server) HandleSyncPush(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// 6. Expenses (Append-only)
+	// 6. Expenses (Upsert + support soft-delete sync)
 	for _, e := range req.Expenses {
-		if e.EntityUUID == "" {
+		if e.EntityUUID == "" || e.Amount < 0 {
 			continue
 		}
 		_, err = tx.Exec(ctx, `
-			INSERT INTO expenses (entity_uuid, tenant_id, outlet_id, category, description, amount, expense_date)
-			VALUES ($1,$2,$3,$4,$5,$6,$7)
-			ON CONFLICT (entity_uuid) DO NOTHING
-		`, e.EntityUUID, oc.TenantID, oc.OutletID, e.Category, e.Description, e.Amount, e.ExpenseDate)
+			INSERT INTO expenses (entity_uuid, tenant_id, outlet_id, category, description, amount, expense_date, deleted_at)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+			ON CONFLICT (entity_uuid) DO UPDATE SET
+				deleted_at = COALESCE(EXCLUDED.deleted_at, expenses.deleted_at)
+			WHERE expenses.tenant_id = EXCLUDED.tenant_id AND expenses.outlet_id = EXCLUDED.outlet_id
+		`, e.EntityUUID, oc.TenantID, oc.OutletID, e.Category, e.Description, e.Amount, e.ExpenseDate, e.DeletedAt)
 		if err != nil {
 			WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal sync expenses"})
 			return
@@ -462,14 +511,16 @@ func (s *Server) HandleSyncPush(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// 10. Voucher Usages (Append-only + atomic increment used_count)
+	// 10. Voucher Usages (Append-only + atomic increment used_count, strictly scoped to tenant voucher)
 	for _, vu := range req.VoucherUsages {
-		if vu.EntityUUID == "" || vu.VoucherUUID == "" {
+		if vu.EntityUUID == "" || vu.VoucherUUID == "" || vu.DiscountAmount < 0 {
 			continue
 		}
 		tag, err := tx.Exec(ctx, `
 			INSERT INTO voucher_usages (entity_uuid, tenant_id, outlet_id, voucher_uuid, order_uuid, discount_amount, used_at)
-			VALUES ($1,$2,$3,$4,$5,$6,$7)
+			SELECT $1,$2,$3,$4,$5,$6,$7
+			FROM vouchers v
+			WHERE v.entity_uuid = $4 AND v.tenant_id = $2
 			ON CONFLICT (entity_uuid) DO NOTHING
 		`, vu.EntityUUID, oc.TenantID, oc.OutletID, vu.VoucherUUID, vu.OrderUUID, vu.DiscountAmount, vu.UsedAt)
 		if err != nil {
@@ -599,6 +650,10 @@ func (s *Server) HandleSyncPull(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
 		return
 	}
+	if oc.Plan != "pro" {
+		WriteJSON(w, http.StatusPaymentRequired, map[string]string{"error": "sinkronisasi cloud hanya aktif pada paket Pro"})
+		return
+	}
 	since := parseSince(r.URL.Query().Get("since"))
 	ctx := r.Context()
 
@@ -684,9 +739,11 @@ func (s *Server) HandleSyncPull(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) queryCashiers(ctx context.Context, tenantID, outletID int64, since time.Time) ([]map[string]any, error) {
 	rows, err := s.DB.Query(ctx, `
-		SELECT entity_uuid, username, password_hash, name, is_active, updated_at
+		SELECT entity_uuid, username, password_hash, name,
+		       (is_active AND (outlet_id IS NULL OR outlet_id = $2)) AS active_for_outlet,
+		       updated_at
 		FROM cashier_users
-		WHERE tenant_id = $1 AND (outlet_id IS NULL OR outlet_id = $2) AND updated_at >= $3
+		WHERE tenant_id = $1 AND updated_at >= $3
 		ORDER BY name ASC
 	`, tenantID, outletID, since)
 	if err != nil {
@@ -696,12 +753,12 @@ func (s *Server) queryCashiers(ctx context.Context, tenantID, outletID int64, si
 	list := make([]map[string]any, 0)
 	for rows.Next() {
 		var uuid, uname, phash, name string
-		var active bool
+		var activeForOutlet bool
 		var uAt time.Time
-		if rows.Scan(&uuid, &uname, &phash, &name, &active, &uAt) == nil {
+		if rows.Scan(&uuid, &uname, &phash, &name, &activeForOutlet, &uAt) == nil {
 			list = append(list, map[string]any{
 				"entity_uuid": uuid, "username": uname, "password_hash": phash,
-				"name": name, "is_active": active, "updated_at": uAt,
+				"name": name, "is_active": activeForOutlet, "updated_at": uAt,
 			})
 		}
 	}
@@ -755,12 +812,16 @@ func (s *Server) HandleSyncRestore(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Orders milik cabang ini
+	// Orders milik cabang ini (hanya yang aktif / belum dihapus)
 	oRows, err := s.DB.Query(ctx, `
-		SELECT entity_uuid, tracking_token, invoice_no, COALESCE(customer_uuid,''), customer_name, status,
-		       COALESCE(rack_location,''), is_delivery, COALESCE(courier_name,''), delivery_fee, discount,
-		       COALESCE(voucher_code,''), total_price, paid, order_date, due_date, updated_at, deleted_at
-		FROM orders WHERE tenant_id = $1 AND outlet_id = $2 ORDER BY order_date DESC
+		SELECT o.entity_uuid, o.tracking_token, o.invoice_no, COALESCE(o.customer_uuid,''), o.customer_name,
+		       COALESCE(c.phone, ''), o.status,
+		       COALESCE(o.rack_location,''), o.is_delivery, COALESCE(o.courier_name,''), o.delivery_fee, o.discount,
+		       COALESCE(o.voucher_code,''), o.total_price, o.paid, o.order_date, o.due_date, o.updated_at, o.deleted_at
+		FROM orders o
+		LEFT JOIN customers c ON c.entity_uuid = o.customer_uuid AND c.tenant_id = o.tenant_id
+		WHERE o.tenant_id = $1 AND o.outlet_id = $2 AND o.deleted_at IS NULL
+		ORDER BY o.order_date DESC
 	`, oc.TenantID, oc.OutletID)
 	if err != nil {
 		WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal restore orders"})
@@ -769,26 +830,29 @@ func (s *Server) HandleSyncRestore(w http.ResponseWriter, r *http.Request) {
 	defer oRows.Close()
 	orders := make([]map[string]any, 0)
 	for oRows.Next() {
-		var uuid, tok, inv, cuuid, cname, status, rack, courier, vcode string
+		var uuid, tok, inv, cuuid, cname, cphone, status, rack, courier, vcode string
 		var isDel bool
 		var delFee, disc, total, paid int
 		var oDate, uDate time.Time
 		var due, deleted *time.Time
-		if err := oRows.Scan(&uuid, &tok, &inv, &cuuid, &cname, &status, &rack, &isDel, &courier, &delFee, &disc, &vcode, &total, &paid, &oDate, &due, &uDate, &deleted); err != nil {
+		if err := oRows.Scan(&uuid, &tok, &inv, &cuuid, &cname, &cphone, &status, &rack, &isDel, &courier, &delFee, &disc, &vcode, &total, &paid, &oDate, &due, &uDate, &deleted); err != nil {
 			continue
 		}
 		orders = append(orders, map[string]any{
 			"entity_uuid": uuid, "tracking_token": tok, "invoice_no": inv, "customer_uuid": cuuid,
-			"customer_name": cname, "status": status, "rack_location": rack, "is_delivery": isDel,
-			"courier_name": courier, "delivery_fee": delFee, "discount": disc, "voucher_code": vcode,
-			"total_price": total, "paid": paid, "order_date": oDate, "due_date": due, "updated_at": uDate, "deleted_at": deleted,
+			"customer_name": cname, "customer_phone": cphone, "status": status, "rack_location": rack,
+			"is_delivery": isDel, "courier_name": courier, "delivery_fee": delFee, "discount": disc,
+			"voucher_code": vcode, "total_price": total, "paid": paid, "order_date": oDate,
+			"due_date": due, "updated_at": uDate, "deleted_at": deleted,
 		})
 	}
 
 	// Order items milik cabang ini
 	oiRows, err := s.DB.Query(ctx, `
-		SELECT entity_uuid, order_uuid, service_name, unit, quantity, unit_price, subtotal, COALESCE(notes,'')
-		FROM order_items WHERE tenant_id = $1 AND outlet_id = $2
+		SELECT oi.entity_uuid, oi.order_uuid, oi.service_name, oi.unit, oi.quantity, oi.unit_price, oi.subtotal, COALESCE(oi.notes,'')
+		FROM order_items oi
+		JOIN orders o ON o.entity_uuid = oi.order_uuid AND o.tenant_id = oi.tenant_id
+		WHERE oi.tenant_id = $1 AND oi.outlet_id = $2 AND o.deleted_at IS NULL
 	`, oc.TenantID, oc.OutletID)
 	orderItems := make([]map[string]any, 0)
 	if err == nil {
@@ -806,10 +870,57 @@ func (s *Server) HandleSyncRestore(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Inventory items milik cabang ini
+	// Payments milik cabang ini (agar Tab Laporan & omzet uang masuk utuh setelah ganti HP)
+	pRows, err := s.DB.Query(ctx, `
+		SELECT entity_uuid, COALESCE(order_uuid,''), amount, change_amount, payment_method, payment_date
+		FROM payments
+		WHERE tenant_id = $1 AND outlet_id = $2
+		ORDER BY payment_date DESC
+	`, oc.TenantID, oc.OutletID)
+	payments := make([]map[string]any, 0)
+	if err == nil {
+		defer pRows.Close()
+		for pRows.Next() {
+			var uuid, ouuid, method string
+			var amt, chg int
+			var pDate time.Time
+			if pRows.Scan(&uuid, &ouuid, &amt, &chg, &method, &pDate) == nil {
+				payments = append(payments, map[string]any{
+					"entity_uuid": uuid, "order_uuid": ouuid, "amount": amt,
+					"change_amount": chg, "payment_method": method, "payment_date": pDate,
+				})
+			}
+		}
+	}
+
+	// Expenses milik cabang ini (aktif / belum dihapus)
+	eRows, err := s.DB.Query(ctx, `
+		SELECT entity_uuid, category, description, amount, expense_date
+		FROM expenses
+		WHERE tenant_id = $1 AND outlet_id = $2 AND deleted_at IS NULL
+		ORDER BY expense_date DESC
+	`, oc.TenantID, oc.OutletID)
+	expenses := make([]map[string]any, 0)
+	if err == nil {
+		defer eRows.Close()
+		for eRows.Next() {
+			var uuid, cat, desc string
+			var amt int
+			var eDate time.Time
+			if eRows.Scan(&uuid, &cat, &desc, &amt, &eDate) == nil {
+				expenses = append(expenses, map[string]any{
+					"entity_uuid": uuid, "category": cat, "description": desc,
+					"amount": amt, "expense_date": eDate,
+				})
+			}
+		}
+	}
+
+	// Inventory items milik cabang ini (aktif / belum dihapus)
 	iiRows, err := s.DB.Query(ctx, `
 		SELECT entity_uuid, name, unit, stock, min_stock, cost_price, updated_at, deleted_at
-		FROM inventory_items WHERE tenant_id = $1 AND outlet_id = $2
+		FROM inventory_items
+		WHERE tenant_id = $1 AND outlet_id = $2 AND deleted_at IS NULL
 	`, oc.TenantID, oc.OutletID)
 	invItems := make([]map[string]any, 0)
 	if err == nil {
@@ -839,6 +950,8 @@ func (s *Server) HandleSyncRestore(w http.ResponseWriter, r *http.Request) {
 		"customers":       customers,
 		"orders":          orders,
 		"order_items":     orderItems,
+		"payments":        payments,
+		"expenses":        expenses,
 		"inventory_items": invItems,
 	})
 }

@@ -80,6 +80,9 @@ jobs:
       - name: Analyze code
         run: flutter analyze --no-fatal-infos
 
+      - name: Run unit tests
+        run: flutter test -r expanded
+
       - name: Build App Bundle (AAB) for Play Store
         run: flutter build appbundle --release
 
@@ -94,7 +97,7 @@ jobs:
       - name: Upload AAB artifact
         uses: actions/upload-artifact@v4
         with:
-          name: laundry-jagoflutter-production-aab
+          name: simpun-production-aab
           path: build/app/outputs/bundle/release/*.aab
           retention-days: 30
           if-no-files-found: error
@@ -102,7 +105,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: laundry-jagoflutter-production-apk
+          name: simpun-production-apk
           path: build/app/outputs/flutter-apk/*.apk
           retention-days: 30
           if-no-files-found: error

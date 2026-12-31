@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_laundry_offline_app/core/theme/app_theme.dart';
@@ -8,7 +9,6 @@ import 'package:flutter_laundry_offline_app/logic/cubits/order/order_state.dart'
 import 'package:flutter_laundry_offline_app/logic/cubits/service/service_cubit.dart';
 import 'package:flutter_laundry_offline_app/presentation/screens/orders/order_form_screen.dart';
 import 'package:flutter_laundry_offline_app/presentation/screens/orders/order_detail_screen.dart';
-import 'package:flutter_laundry_offline_app/presentation/screens/orders/pickup_queue_screen.dart';
 import 'package:flutter_laundry_offline_app/presentation/widgets/order_card.dart';
 
 class OrderListScreen extends StatefulWidget {
@@ -21,6 +21,7 @@ class OrderListScreen extends StatefulWidget {
 class _OrderListScreenState extends State<OrderListScreen> {
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+  Timer? _searchDebounce;
   OrderStatus? _selectedStatus;
 
   @override
@@ -32,12 +33,14 @@ class _OrderListScreenState extends State<OrderListScreen> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
 
   void _onScroll() {
+    if (_searchController.text.trim().isNotEmpty) return;
     if (_scrollController.position.pixels >=
         _scrollController.position.maxScrollExtent - 200) {
       // Load more when near the bottom
@@ -46,22 +49,37 @@ class _OrderListScreenState extends State<OrderListScreen> {
   }
 
   void _loadOrders() {
-    context.read<OrderCubit>().loadOrders(status: _selectedStatus);
+    final q = _searchController.text.trim();
+    if (q.isNotEmpty) {
+      context.read<OrderCubit>().searchOrders(q, status: _selectedStatus);
+    } else {
+      context.read<OrderCubit>().loadOrders(status: _selectedStatus);
+    }
   }
 
   void _onStatusChanged(OrderStatus? status) {
     setState(() {
       _selectedStatus = status;
     });
-    context.read<OrderCubit>().loadOrders(status: status);
+    final q = _searchController.text.trim();
+    if (q.isNotEmpty) {
+      context.read<OrderCubit>().searchOrders(q, status: status);
+    } else {
+      context.read<OrderCubit>().loadOrders(status: status);
+    }
   }
 
   void _performSearch(String query) {
-    if (query.isEmpty) {
-      _loadOrders();
-    } else {
-      context.read<OrderCubit>().searchOrders(query);
-    }
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 300), () {
+      if (!mounted) return;
+      final q = query.trim();
+      if (q.isEmpty) {
+        context.read<OrderCubit>().loadOrders(status: _selectedStatus);
+      } else {
+        context.read<OrderCubit>().searchOrders(q, status: _selectedStatus);
+      }
+    });
   }
 
   @override
@@ -80,6 +98,8 @@ class _OrderListScreenState extends State<OrderListScreen> {
           Expanded(
             child: BlocConsumer<OrderCubit, OrderState>(
                 listener: (context, state) {
+                  // Cegah SnackBar ganda saat OrderDetailScreen/OrderFormScreen terbuka di atas tab ini
+                  if (ModalRoute.of(context)?.isCurrent != true) return;
                   if (state is OrderOperationSuccess) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
@@ -105,14 +125,15 @@ class _OrderListScreenState extends State<OrderListScreen> {
                     );
                   }
 
-                  final orders = context.read<OrderCubit>().orders;
+                  final cubit = context.read<OrderCubit>();
+                  final orders = cubit.orders;
 
                   if (orders.isEmpty) {
                     return _buildEmptyState();
                   }
 
-                  final hasMore = state is OrderLoaded ? state.hasMore : false;
-                  final isLoadingMore = state is OrderLoaded ? state.isLoadingMore : false;
+                  final hasMore = cubit.hasMore;
+                  final isLoadingMore = cubit.isLoadingMore;
 
                   return RefreshIndicator(
                     onRefresh: () async {
@@ -182,50 +203,6 @@ class _OrderListScreenState extends State<OrderListScreen> {
                       ),
                     ),
                   ),
-                  // Tombol Antrean Jemput (Hybrid)
-                  Tooltip(
-                    message: 'Antrean Jemput',
-                    child: InkWell(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => MultiBlocProvider(
-                              providers: [
-                                BlocProvider.value(value: context.read<OrderCubit>()),
-                                BlocProvider.value(value: context.read<CustomerCubit>()),
-                                BlocProvider.value(value: context.read<ServiceCubit>()),
-                              ],
-                              child: const PickupQueueScreen(),
-                            ),
-                          ),
-                        );
-                      },
-                      borderRadius: AppRadius.smRadius,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.2),
-                          borderRadius: AppRadius.smRadius,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.local_shipping_outlined, color: Colors.white, size: 18),
-                            const SizedBox(width: 6),
-                            Text(
-                              'Jemput',
-                              style: AppTypography.labelMedium.copyWith(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (Navigator.canPop(context)) const SizedBox(width: 8),
                   // Close button - only show when can pop (pushed from another screen)
                   if (Navigator.canPop(context))
                     GestureDetector(

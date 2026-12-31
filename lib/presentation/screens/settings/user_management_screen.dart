@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_laundry_offline_app/core/theme/app_theme.dart';
+import 'package:flutter_laundry_offline_app/core/utils/password_helper.dart';
 import 'package:flutter_laundry_offline_app/data/models/user.dart';
 import 'package:flutter_laundry_offline_app/logic/cubits/user/user_cubit.dart';
 import 'package:flutter_laundry_offline_app/logic/cubits/user/user_state.dart';
@@ -134,15 +135,8 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                         ),
                       ),
                     ),
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return 'Password tidak boleh kosong';
-                      }
-                      if (value.length < 6) {
-                        return 'Password minimal 6 karakter';
-                      }
-                      return null;
-                    },
+                    validator: (value) =>
+                        PasswordHelper.validatePassword(value ?? ''),
                   ),
 
                   const SizedBox(height: AppSpacing.xl),

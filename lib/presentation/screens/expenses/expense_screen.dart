@@ -384,11 +384,48 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
               icon: const Icon(Icons.delete_outline, size: 20),
               onPressed: () async {
                 if (expense.id == null) return;
-                await _expenseRepo.deleteExpense(
-                  expense.id!,
-                  description: expense.description,
+                final confirmed = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: AppRadius.lgRadius,
+                    ),
+                    title: const Text('Hapus Pengeluaran?'),
+                    content: Text(
+                      'Yakin ingin menghapus pengeluaran "${expense.description}" sebesar ${CurrencyFormatter.format(expense.amount)}?',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        child: const Text('Batal'),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppThemeColors.error,
+                        ),
+                        child: const Text('Hapus'),
+                      ),
+                    ],
+                  ),
                 );
-                await _loadData();
+                if (confirmed != true) return;
+                try {
+                  await _expenseRepo.deleteExpense(
+                    expense.id!,
+                    description: expense.description,
+                  );
+                  await _loadData();
+                } catch (e) {
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Gagal menghapus pengeluaran: $e'),
+                        backgroundColor: AppThemeColors.error,
+                      ),
+                    );
+                  }
+                }
               },
             ),
           ],

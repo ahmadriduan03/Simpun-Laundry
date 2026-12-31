@@ -156,10 +156,11 @@ CGO_ENABLED=0 go build -ldflags="-s -w" -o /opt/simpun/simpun-api ./cmd/server
 chmod +x /opt/simpun/simpun-api
 ```
 
-### Impor Skema Database
+### Impor Skema Database (Milik User `simpun`)
 ```bash
-sudo -u postgres psql -d simpun -f /opt/simpun/sql/001_init.sql
+{ echo "SET ROLE simpun;"; cat /opt/simpun/sql/001_init.sql; } | sudo -u postgres psql -v ON_ERROR_STOP=1 -d simpun
 ```
+> Memakai `SET ROLE simpun;` memastikan seluruh tabel & *sequence* dimiliki user `simpun` (mencegah error `permission denied` di PostgreSQL 15/16/17 saat Go API berjalan).
 
 ### Buat Akun `super_admin` Pertama (Aman, Tanpa Hardcode Password)
 `001_init.sql` sengaja tidak menanam password admin default. Jalankan perintah ini di VPS (memakai `python3` bawaan Ubuntu, format hash PBKDF2 sama persis dengan `auth.HashPassword` di Go):
@@ -175,7 +176,8 @@ print(f'pbkdf2\$20000\${salt.hex()}\${dk.hex()}')
 " "$ADMIN_PASS")
 unset ADMIN_PASS
 
-sudo -u postgres psql -d simpun <<SQL
+sudo -u postgres psql -v ON_ERROR_STOP=1 -d simpun <<SQL
+SET ROLE simpun;
 INSERT INTO tenants (name, owner_name, owner_email, plan, max_outlets, subscription_status)
 VALUES ('Simpun Platform', 'Super Admin', '$ADMIN_EMAIL', 'pro', 999, 'active')
 ON CONFLICT DO NOTHING;
@@ -212,8 +214,13 @@ Isi nilai produksi:
 
 ## Langkah 7 — Jalankan Backend Go (`systemd`) & Caddy
 
-Pasang service Go:
+Buat user sistem non-root `simpun` agar backend Go tidak berjalan sebagai `root`, lalu pasang service:
 ```bash
+id -u simpun >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin simpun
+mkdir -p /opt/simpun/uploads/private /opt/simpun/backups
+chown -R simpun:simpun /opt/simpun
+chmod 600 /opt/simpun/.env
+chmod 700 /opt/simpun/uploads/private
 cp /opt/simpun/deploy/simpun-api.service /etc/systemd/system/simpun-api.service
 systemctl daemon-reload
 systemctl enable --now simpun-api
@@ -227,7 +234,7 @@ caddy validate --config /etc/caddy/Caddyfile
 systemctl reload caddy
 systemctl enable caddy
 ```
-> `Caddyfile` sudah menyertakan header `Cache-Control: no-cache` untuk file `.html`, routing `/uploads/*` (logo usaha & bukti transfer terkompresi), `/api/v1/tracking/*`, `/api/v1/public/*`, `/api/v1/pickup-requests`, `/api/v1/owner/*`, `/api/v1/admin/*`, dan `/api/v1/app/version`.
+> `Caddyfile` sudah menyertakan header keamanan (`nosniff`, `SAMEORIGIN`, `Referrer-Policy`), `Cache-Control: no-cache` untuk file `.html`, blokir akses publik `/uploads/private/*` (bukti bayar hanya dapat diakses Super Admin terautentikasi via `/api/v1/admin/uploads/*`), serta routing `/uploads/*` (logo usaha), `/api/v1/tracking/*`, `/api/v1/public/*`, `/api/v1/pickup-requests`, `/api/v1/owner/*`, `/api/v1/admin/*`, dan `/api/v1/app/version`.
 
 ---
 
@@ -277,7 +284,7 @@ File `.sql.gz` menampung seluruh database SaaS. Agar tetap aman jika VPS bermasa
 
 ### Cara Restore Backup Server (Saat Pindah VPS / Pemulihan Bencana)
 ```bash
-gunzip -c /opt/simpun/backups/simpun-YYYYMMDD-HHMMSS.sql.gz | sudo -u postgres psql -d simpun
+{ echo "SET ROLE simpun;"; gunzip -c /opt/simpun/backups/simpun-YYYYMMDD-HHMMSS.sql.gz; } | sudo -u postgres psql -v ON_ERROR_STOP=1 -d simpun
 ```
 
 ---

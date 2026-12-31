@@ -92,16 +92,34 @@ class _MachineScreenState extends State<MachineScreen> {
                 foregroundColor: Colors.white,
               ),
               onPressed: () async {
-                if (nameCtrl.text.trim().isEmpty) return;
+                final messenger = ScaffoldMessenger.of(context);
+                if (nameCtrl.text.trim().isEmpty) {
+                  messenger.showSnackBar(
+                    const SnackBar(
+                      content: Text('Nama mesin wajib diisi'),
+                      backgroundColor: AppThemeColors.error,
+                    ),
+                  );
+                  return;
+                }
                 final nav = Navigator.of(ctx);
-                await _repo.addMachine(
-                  name: nameCtrl.text,
-                  type: type,
-                  nextServiceDate: DateTime.now().add(const Duration(days: 90)),
-                  notes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text,
-                );
-                nav.pop();
-                await _loadData();
+                try {
+                  await _repo.addMachine(
+                    name: nameCtrl.text,
+                    type: type,
+                    nextServiceDate: DateTime.now().add(const Duration(days: 90)),
+                    notes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text,
+                  );
+                  nav.pop();
+                  await _loadData();
+                } catch (e) {
+                  messenger.showSnackBar(
+                    SnackBar(
+                      content: Text(e.toString().replaceFirst('Exception: ', '')),
+                      backgroundColor: AppThemeColors.error,
+                    ),
+                  );
+                }
               },
               child: const Text('Simpan'),
             ),
@@ -150,16 +168,44 @@ class _MachineScreenState extends State<MachineScreen> {
               foregroundColor: Colors.white,
             ),
             onPressed: () async {
-              if (descCtrl.text.trim().isEmpty || m.id == null) return;
+              final messenger = ScaffoldMessenger.of(context);
+              if (descCtrl.text.trim().isEmpty || m.id == null) {
+                messenger.showSnackBar(
+                  const SnackBar(
+                    content: Text('Tindakan servis wajib diisi'),
+                    backgroundColor: AppThemeColors.error,
+                  ),
+                );
+                return;
+              }
+              final cost = int.tryParse(costCtrl.text.trim());
+              if (cost == null || cost < 0) {
+                messenger.showSnackBar(
+                  const SnackBar(
+                    content: Text('Biaya servis harus angka >= 0'),
+                    backgroundColor: AppThemeColors.error,
+                  ),
+                );
+                return;
+              }
               final nav = Navigator.of(ctx);
-              await _repo.recordService(
-                machineId: m.id!,
-                description: descCtrl.text,
-                cost: int.tryParse(costCtrl.text.trim()) ?? 0,
-                nextServiceDate: DateTime.now().add(const Duration(days: 90)),
-              );
-              nav.pop();
-              await _loadData();
+              try {
+                await _repo.recordService(
+                  machineId: m.id!,
+                  description: descCtrl.text,
+                  cost: cost,
+                  nextServiceDate: DateTime.now().add(const Duration(days: 90)),
+                );
+                nav.pop();
+                await _loadData();
+              } catch (e) {
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text(e.toString().replaceFirst('Exception: ', '')),
+                    backgroundColor: AppThemeColors.error,
+                  ),
+                );
+              }
             },
             child: const Text('Simpan'),
           ),

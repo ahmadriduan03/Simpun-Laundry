@@ -1,3 +1,4 @@
+import 'package:flutter_laundry_offline_app/core/services/tracking_sync_service.dart';
 import 'package:flutter_laundry_offline_app/core/utils/password_helper.dart';
 import 'package:flutter_laundry_offline_app/data/database/database_helper.dart';
 import 'package:flutter_laundry_offline_app/data/models/user.dart';
@@ -106,6 +107,7 @@ class UserRepository {
       entityId: id.toString(),
       details: 'Buat akun @${username.toLowerCase().trim()} (${role.value})',
     );
+    TrackingSyncService().triggerBackgroundSync();
 
     return User(
       id: id,
@@ -148,10 +150,12 @@ class UserRepository {
         'name': name.trim(),
         'role': role.value,
         'updated_at': now,
+        'last_synced_at': null,
       },
       where: 'id = ?',
       whereArgs: [id],
     );
+    TrackingSyncService().triggerBackgroundSync();
 
     return existing.copyWith(
       name: name.trim(),
@@ -188,6 +192,7 @@ class UserRepository {
       {
         'password_hash': newHash,
         'updated_at': DateTime.now().toIso8601String(),
+        'last_synced_at': null,
       },
       where: 'id = ?',
       whereArgs: [userId],
@@ -199,6 +204,7 @@ class UserRepository {
       entityId: userId.toString(),
       details: 'Reset password untuk @${existing.username}',
     );
+    TrackingSyncService().triggerBackgroundSync();
   }
 
   /// Lempar Exception bila [userId] adalah satu-satunya owner aktif.
@@ -228,6 +234,7 @@ class UserRepository {
       {
         'is_active': 0,
         'updated_at': DateTime.now().toIso8601String(),
+        'last_synced_at': null,
       },
       where: 'id = ?',
       whereArgs: [id],
@@ -239,6 +246,7 @@ class UserRepository {
       entityId: id.toString(),
       details: 'User ID #$id dinonaktifkan',
     );
+    TrackingSyncService().triggerBackgroundSync();
   }
 
   /// Activate user
@@ -250,6 +258,7 @@ class UserRepository {
       {
         'is_active': 1,
         'updated_at': DateTime.now().toIso8601String(),
+        'last_synced_at': null,
       },
       where: 'id = ?',
       whereArgs: [id],
@@ -261,6 +270,7 @@ class UserRepository {
       entityId: id.toString(),
       details: 'User ID #$id diaktifkan kembali',
     );
+    TrackingSyncService().triggerBackgroundSync();
   }
 
   /// Toggle user active status

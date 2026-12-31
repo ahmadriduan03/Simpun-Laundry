@@ -1,4 +1,5 @@
 import 'package:flutter_laundry_offline_app/core/services/session_service.dart';
+import 'package:flutter_laundry_offline_app/core/services/tracking_sync_service.dart';
 import 'package:flutter_laundry_offline_app/data/database/database_helper.dart';
 import 'package:flutter_laundry_offline_app/data/models/inventory_item.dart';
 import 'package:flutter_laundry_offline_app/data/repositories/audit_repository.dart';
@@ -17,6 +18,7 @@ class InventoryRepository {
     final db = await _databaseHelper.database;
     final result = await db.query(
       'inventory_items',
+      where: 'deleted_at IS NULL',
       orderBy: 'name ASC',
     );
     return result.map((map) => InventoryItem.fromMap(map)).toList();
@@ -25,7 +27,7 @@ class InventoryRepository {
   Future<int> getLowStockCount() async {
     final db = await _databaseHelper.database;
     final result = await db.rawQuery(
-      'SELECT COUNT(*) as count FROM inventory_items WHERE stock <= min_stock',
+      'SELECT COUNT(*) as count FROM inventory_items WHERE deleted_at IS NULL AND stock <= min_stock',
     );
     return (result.first['count'] as int?) ?? 0;
   }
@@ -39,6 +41,15 @@ class InventoryRepository {
   }) async {
     if (name.trim().isEmpty) {
       throw Exception('Nama bahan baku tidak boleh kosong');
+    }
+    if (stock < 0) {
+      throw Exception('Stok awal tidak boleh negatif');
+    }
+    if (minStock < 0) {
+      throw Exception('Batas minimum tidak boleh negatif');
+    }
+    if (costPerUnit < 0) {
+      throw Exception('Harga per satuan tidak boleh negatif');
     }
 
     final db = await _databaseHelper.database;
@@ -60,6 +71,7 @@ class InventoryRepository {
       entityId: id.toString(),
       details: 'Tambah stok: ${name.trim()} ($stock $unit)',
     );
+    TrackingSyncService().triggerBackgroundSync();
 
     return InventoryItem(
       id: id,
@@ -93,7 +105,7 @@ class InventoryRepository {
     await db.transaction((txn) async {
       final result = await txn.query(
         'inventory_items',
-        where: 'id = ?',
+        where: 'id = ? AND deleted_at IS NULL',
         whereArgs: [itemId],
       );
       if (result.isEmpty) {
@@ -108,6 +120,7 @@ class InventoryRepository {
         {
           'stock': newStock,
           'updated_at': now,
+          'last_synced_at': null,
         },
         where: 'id = ?',
         whereArgs: [itemId],
@@ -129,11 +142,18 @@ class InventoryRepository {
       entityId: itemId.toString(),
       details: 'Perubahan stok $delta${notes != null ? ' ($notes)' : ''}',
     );
+    TrackingSyncService().triggerBackgroundSync();
   }
 
   Future<void> deleteItem(int itemId, {String? name}) async {
     final db = await _databaseHelper.database;
-    await db.delete('inventory_items', where: 'id = ?', whereArgs: [itemId]);
+    final nowUtc = DateTime.now().toUtc().toIso8601String();
+    await db.update(
+      'inventory_items',
+      {'deleted_at': nowUtc, 'updated_at': nowUtc, 'last_synced_at': null},
+      where: 'id = ?',
+      whereArgs: [itemId],
+    );
 
     await _auditRepository.log(
       action: 'DELETE_INVENTORY_ITEM',
@@ -141,6 +161,7 @@ class InventoryRepository {
       entityId: itemId.toString(),
       details: 'Hapus bahan baku: ${name ?? itemId}',
     );
+    TrackingSyncService().triggerBackgroundSync();
   }
 
   Future<List<InventoryLog>> getItemLogs(int itemId, {int limit = 20}) async {

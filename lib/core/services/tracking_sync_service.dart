@@ -19,6 +19,74 @@ class TrackingSyncService {
   final DatabaseHelper _dbHelper = DatabaseHelper.instance;
 
   static const Duration _timeout = Duration(seconds: 5);
+  static bool _bgSyncRunning = false;
+  static bool _bgSyncPending = false;
+  static bool _proSyncActive = false;
+  static int _pauseCount = 0;
+  static Future<void>? _activeBgFuture;
+
+  /// Jeda sementara sinkronisasi latar belakang (misal saat backup/restore
+  /// menutup & memindahkan file SQLite) dan tunggu pekerjaan aktif selesai.
+  static Future<void> pauseBackgroundSync() async {
+    _pauseCount++;
+    _bgSyncPending = false;
+    final running = _activeBgFuture;
+    if (running != null) {
+      try {
+        await running;
+      } catch (_) {}
+    }
+  }
+
+  /// Lanjutkan kembali sinkronisasi latar belakang setelah backup/restore selesai.
+  static void resumeBackgroundSync() {
+    if (_pauseCount > 0) _pauseCount--;
+  }
+
+  /// Jalankan sinkronisasi otomatis di latar belakang tanpa memblokir UI kasir.
+  /// Aman dipanggil berulang kali: di paket Free / offline / unit test langsung
+  /// berhenti secara sinkron tanpa membuka SQLite.
+  void triggerBackgroundSync({bool refreshPlan = false}) {
+    if (_pauseCount > 0) return;
+    if (!refreshPlan && !_proSyncActive) return;
+    if (_bgSyncRunning) {
+      _bgSyncPending = true;
+      return;
+    }
+    _bgSyncRunning = true;
+    final future = Future<void>(() async {
+      try {
+        if (_pauseCount > 0) return;
+        if (refreshPlan) {
+          await syncNow();
+        } else {
+          final settings = await _settingsRepository.getAllSettings();
+          final enabled = settings[AppConstants.keySyncEnabled] == '1';
+          final plan = settings[AppConstants.keyCloudPlan] ?? 'free';
+          final storeKey = (settings[AppConstants.keyStoreKey] ?? '').trim();
+          _proSyncActive = enabled && plan == 'pro' && storeKey.isNotEmpty;
+          if (_proSyncActive && _pauseCount == 0) {
+            await pushOperationalUpdates();
+            if (_pauseCount == 0) {
+              await pullFromCloud();
+            }
+          }
+        }
+      } catch (_) {
+        // Offline / jaringan tidak tersedia: abaikan agar alur kasir tetap lancar.
+      } finally {
+        _bgSyncRunning = false;
+        _activeBgFuture = null;
+        if (_bgSyncPending && _pauseCount == 0 && _proSyncActive) {
+          _bgSyncPending = false;
+          triggerBackgroundSync(refreshPlan: false);
+        } else {
+          _bgSyncPending = false;
+        }
+      }
+    });
+    _activeBgFuture = future;
+  }
 
   String _normalizeBaseUrl(String raw) {
     final trimmed = raw.trim();
@@ -26,11 +94,55 @@ class TrackingSyncService {
     return trimmed.endsWith('/') ? trimmed.substring(0, trimmed.length - 1) : trimmed;
   }
 
+  /// Pastikan semua timestamp yang dikirim ke Go API berbentuk RFC3339 UTC valid (berakhiran Z).
+  String _toUtcIso(dynamic raw, {DateTime? fallback}) {
+    final str = (raw ?? '').toString().trim();
+    if (str.isNotEmpty) {
+      final normalized =
+          str.contains(' ') && !str.contains('T') ? str.replaceFirst(' ', 'T') : str;
+      final parsed = DateTime.tryParse(normalized);
+      if (parsed != null) return parsed.toUtc().toIso8601String();
+    }
+    return (fallback ?? DateTime.now()).toUtc().toIso8601String();
+  }
+
+  String? _toUtcIsoOrNull(dynamic raw) {
+    final str = (raw ?? '').toString().trim();
+    if (str.isEmpty) return null;
+    final normalized =
+        str.contains(' ') && !str.contains('T') ? str.replaceFirst(' ', 'T') : str;
+    final parsed = DateTime.tryParse(normalized);
+    return parsed?.toUtc().toIso8601String();
+  }
+
+  /// Konversi timestamp server (UTC) ke waktu lokal perangkat tanpa suffix Z,
+  /// agar query SQLite DATE(...) & dayRangeArgs(...) akurat untuk WIB/WITA/WIT.
+  String _toLocalIso(dynamic raw, {DateTime? fallback}) {
+    final str = (raw ?? '').toString().trim();
+    if (str.isNotEmpty) {
+      final normalized =
+          str.contains(' ') && !str.contains('T') ? str.replaceFirst(' ', 'T') : str;
+      final parsed = DateTime.tryParse(normalized);
+      if (parsed != null) return parsed.toLocal().toIso8601String();
+    }
+    return (fallback ?? DateTime.now()).toLocal().toIso8601String();
+  }
+
+  String? _toLocalIsoOrNull(dynamic raw) {
+    final str = (raw ?? '').toString().trim();
+    if (str.isEmpty) return null;
+    final normalized =
+        str.contains(' ') && !str.contains('T') ? str.replaceFirst(' ', 'T') : str;
+    final parsed = DateTime.tryParse(normalized);
+    return parsed?.toLocal().toIso8601String();
+  }
+
   /// Validasi store_key ke GET /api/v1/sync/whoami dan simpan identitas cabang + status paket.
   Future<Map<String, dynamic>> verifyAndSaveStoreKey({
     String? apiBaseUrl,
     String? trackBaseUrl,
     required String storeKey,
+    bool overwriteOutletProfile = true,
   }) async {
     final cleanApi = _normalizeBaseUrl(apiBaseUrl ?? '').isNotEmpty
         ? _normalizeBaseUrl(apiBaseUrl!)
@@ -82,6 +194,8 @@ class TrackingSyncService {
         (data['expires_at'] ?? '').toString(),
       );
       await _settingsRepository.setSetting(AppConstants.keySyncEnabled, '1');
+      _proSyncActive =
+          (data['plan'] ?? 'free').toString() == 'pro' && cleanKey.isNotEmpty;
 
       final tenantName = (data['tenant_name'] ?? '').toString();
       final ownerName = (data['owner_name'] ?? '').toString();
@@ -94,14 +208,16 @@ class TrackingSyncService {
       if (ownerName.isNotEmpty) {
         await _settingsRepository.setSetting(AppConstants.keyCloudOwnerName, ownerName);
       }
-      if (outletName.isNotEmpty) {
-        await _settingsRepository.setSetting(AppConstants.keyLaundryName, outletName);
-      }
-      if (address.isNotEmpty) {
-        await _settingsRepository.setSetting(AppConstants.keyLaundryAddress, address);
-      }
-      if (phone.isNotEmpty) {
-        await _settingsRepository.setSetting(AppConstants.keyLaundryPhone, phone);
+      if (overwriteOutletProfile) {
+        if (outletName.isNotEmpty) {
+          await _settingsRepository.setSetting(AppConstants.keyLaundryName, outletName);
+        }
+        if (address.isNotEmpty) {
+          await _settingsRepository.setSetting(AppConstants.keyLaundryAddress, address);
+        }
+        if (phone.isNotEmpty) {
+          await _settingsRepository.setSetting(AppConstants.keyLaundryPhone, phone);
+        }
       }
 
       return data;
@@ -112,6 +228,7 @@ class TrackingSyncService {
 
   /// Putuskan koneksi cloud lokal. Seluruh data SQLite tetap aman 100%.
   Future<void> disconnectCloud() async {
+    _proSyncActive = false;
     await _settingsRepository.setSetting(AppConstants.keyStoreKey, '');
     await _settingsRepository.setSetting(AppConstants.keyCloudPlan, 'free');
     await _settingsRepository.setSetting(AppConstants.keyCloudStatus, 'offline');
@@ -180,6 +297,7 @@ class TrackingSyncService {
     if (rows.isEmpty) return 0;
 
     final orders = <Map<String, dynamic>>[];
+    final customers = <Map<String, dynamic>>[];
     final ids = <int>[];
     for (final row in rows) {
       try {
@@ -188,14 +306,21 @@ class TrackingSyncService {
         if (type == 'orders') {
           orders.add(data);
           ids.add(row['id'] as int);
+        } else if (type == 'customers') {
+          customers.add(data);
+          ids.add(row['id'] as int);
         }
       } catch (_) {
         ids.add(row['id'] as int);
       }
     }
 
-    if (orders.isEmpty) return 0;
-    final ok = await _postJson('$apiBase/api/v1/sync/push', storeKey, {'orders': orders});
+    if (orders.isEmpty && customers.isEmpty) return 0;
+    final body = <String, dynamic>{
+      if (orders.isNotEmpty) 'orders': orders,
+      if (customers.isNotEmpty) 'customers': customers,
+    };
+    final ok = await _postJson('$apiBase/api/v1/sync/push', storeKey, body);
     if (!ok) return 0;
 
     for (final id in ids) {
@@ -300,6 +425,8 @@ class TrackingSyncService {
       }
 
       // 2b. Customers (termasuk saldo deposit & kuota lintas cabang)
+      final customerIdByUuid = <String, int>{};
+      final customerPhoneByUuid = <String, String>{};
       final customers = data['customers'];
       if (customers is List) {
         final now = DateTime.now().toUtc().toIso8601String();
@@ -323,15 +450,19 @@ class TrackingSyncService {
             'preferences': (c['preferences'] ?? '').toString().isNotEmpty ? c['preferences'].toString() : null,
             'total_orders': (c['total_orders'] as num?)?.toInt() ?? 0,
             'total_spent': (c['total_spent'] as num?)?.toInt() ?? 0,
-            'last_order_date': c['last_order_date']?.toString(),
-            'updated_at': (c['updated_at'] ?? now).toString(),
+            'last_order_date': _toLocalIsoOrNull(c['last_order_date']),
+            'updated_at': _toLocalIso(c['updated_at']),
             'last_synced_at': now,
           };
+          int cid;
           if (existing.isEmpty) {
-            await db.insert('customers', row);
+            cid = await db.insert('customers', row);
           } else {
-            await db.update('customers', row, where: 'id = ?', whereArgs: [existing.first['id']]);
+            cid = existing.first['id'] as int;
+            await db.update('customers', row, where: 'id = ?', whereArgs: [cid]);
           }
+          customerIdByUuid[uuid] = cid;
+          if (phone.isNotEmpty) customerPhoneByUuid[uuid] = phone;
           restored++;
         }
       }
@@ -352,20 +483,33 @@ class TrackingSyncService {
           final inv = (o['invoice_no'] ?? '').toString();
           if (uuid.isEmpty || inv.isEmpty) continue;
           final existing = await db.query('orders', where: 'entity_uuid = ? OR invoice_no = ?', whereArgs: [uuid, inv], limit: 1);
-          final now = DateTime.now().toIso8601String();
+          final now = DateTime.now().toUtc().toIso8601String();
+          final custUuid = (o['customer_uuid'] ?? '').toString();
+          final custId = custUuid.isNotEmpty ? customerIdByUuid[custUuid] : null;
+          final serverPhone = (o['customer_phone'] ?? '').toString().trim();
+          final resolvedPhone = serverPhone.isNotEmpty
+              ? serverPhone
+              : (custUuid.isNotEmpty ? customerPhoneByUuid[custUuid] : null);
           final row = {
             'entity_uuid': uuid,
             'tracking_token': (o['tracking_token'] ?? '').toString(),
             'invoice_no': inv,
+            'customer_id': custId,
             'customer_name': (o['customer_name'] ?? '-').toString(),
+            'customer_phone': resolvedPhone,
             'status': (o['status'] ?? 'pending').toString(),
             'rack_location': o['rack_location']?.toString(),
+            'is_delivery': (o['is_delivery'] == true) ? 1 : 0,
+            'courier_name': (o['courier_name'] ?? '').toString().isNotEmpty
+                ? o['courier_name'].toString()
+                : null,
+            'delivery_fee': (o['delivery_fee'] as num?)?.toInt() ?? 0,
             'discount': (o['discount'] as num?)?.toInt() ?? 0,
             'total_price': (o['total_price'] as num?)?.toInt() ?? 0,
             'paid': (o['paid'] as num?)?.toInt() ?? 0,
-            'order_date': (o['order_date'] ?? now).toString(),
-            'due_date': o['due_date']?.toString(),
-            'updated_at': (o['updated_at'] ?? now).toString(),
+            'order_date': _toLocalIso(o['order_date']),
+            'due_date': _toLocalIsoOrNull(o['due_date']),
+            'updated_at': _toLocalIso(o['updated_at']),
             'last_synced_at': now,
           };
           if (existing.isEmpty) {
@@ -379,29 +523,106 @@ class TrackingSyncService {
         }
       }
 
-      // 4. Order Items
+      // 4. Order Items (+ hitung ulang total_items & total_weight pada orders)
       final orderItems = data['order_items'];
+      final orderItemCounts = <int, int>{};
+      final orderWeights = <int, double>{};
       if (orderItems is List) {
+        final syncedNow = DateTime.now().toUtc().toIso8601String();
         for (final it in orderItems) {
           if (it is! Map<String, dynamic>) continue;
           final uuid = (it['entity_uuid'] ?? '').toString();
           final orderUuid = (it['order_uuid'] ?? '').toString();
           final orderId = orderIdByUuid[orderUuid];
           if (uuid.isEmpty || orderId == null) continue;
+          final qty = (it['quantity'] as num?)?.toDouble() ?? 1;
+          final unit = (it['unit'] ?? 'kg').toString();
           final existing = await db.query('order_items', where: 'entity_uuid = ?', whereArgs: [uuid], limit: 1);
           final row = {
             'entity_uuid': uuid,
             'order_id': orderId,
             'service_name': (it['service_name'] ?? '').toString(),
-            'quantity': (it['quantity'] as num?)?.toDouble() ?? 1,
-            'unit': (it['unit'] ?? 'kg').toString(),
+            'quantity': qty,
+            'unit': unit,
             'price_per_unit': (it['unit_price'] as num?)?.toInt() ?? 0,
             'subtotal': (it['subtotal'] as num?)?.toInt() ?? 0,
+            'last_synced_at': syncedNow,
           };
           if (existing.isEmpty) {
             await db.insert('order_items', row);
           } else {
             await db.update('order_items', row, where: 'entity_uuid = ?', whereArgs: [uuid]);
+          }
+          orderItemCounts[orderId] = (orderItemCounts[orderId] ?? 0) + 1;
+          if (unit.toLowerCase() == 'kg') {
+            orderWeights[orderId] = (orderWeights[orderId] ?? 0) + qty;
+          }
+          restored++;
+        }
+        for (final entry in orderItemCounts.entries) {
+          await db.update(
+            'orders',
+            {
+              'total_items': entry.value,
+              'total_weight': orderWeights[entry.key] ?? 0.0,
+            },
+            where: 'id = ?',
+            whereArgs: [entry.key],
+          );
+        }
+      }
+
+      // 4b. Payments (agar Laporan uang masuk tetap utuh setelah ganti HP)
+      final payments = data['payments'];
+      if (payments is List) {
+        final syncedNow = DateTime.now().toUtc().toIso8601String();
+        for (final p in payments) {
+          if (p is! Map<String, dynamic>) continue;
+          final uuid = (p['entity_uuid'] ?? '').toString();
+          final orderUuid = (p['order_uuid'] ?? '').toString();
+          final orderId = orderIdByUuid[orderUuid];
+          if (uuid.isEmpty || orderId == null) continue;
+          final existing = await db.query('payments', where: 'entity_uuid = ?', whereArgs: [uuid], limit: 1);
+          final row = {
+            'entity_uuid': uuid,
+            'order_id': orderId,
+            'amount': (p['amount'] as num?)?.toInt() ?? 0,
+            'change': (p['change_amount'] as num?)?.toInt() ?? 0,
+            'payment_method': (p['payment_method'] ?? 'cash').toString(),
+            'payment_date': _toLocalIso(p['payment_date']),
+            'last_synced_at': syncedNow,
+          };
+          if (existing.isEmpty) {
+            await db.insert('payments', row);
+          } else {
+            await db.update('payments', row, where: 'entity_uuid = ?', whereArgs: [uuid]);
+          }
+          restored++;
+        }
+      }
+
+      // 4c. Expenses (agar Laporan pengeluaran & laba bersih utuh setelah ganti HP)
+      final expenses = data['expenses'];
+      if (expenses is List) {
+        final syncedNow = DateTime.now().toUtc().toIso8601String();
+        for (final e in expenses) {
+          if (e is! Map<String, dynamic>) continue;
+          final uuid = (e['entity_uuid'] ?? '').toString();
+          if (uuid.isEmpty) continue;
+          final existing = await db.query('expenses', where: 'entity_uuid = ?', whereArgs: [uuid], limit: 1);
+          final row = {
+            'entity_uuid': uuid,
+            'category': (e['category'] ?? 'Lainnya').toString(),
+            'description': (e['description'] ?? '').toString(),
+            'amount': (e['amount'] as num?)?.toInt() ?? 0,
+            'expense_date': _toLocalIso(e['expense_date']),
+            'deleted_at': null,
+            'last_synced_at': syncedNow,
+          };
+          if (existing.isEmpty) {
+            await db.insert('expenses', row);
+          } else {
+            await db.update('expenses', row, where: 'entity_uuid = ?', whereArgs: [uuid]);
           }
           restored++;
         }
@@ -410,6 +631,7 @@ class TrackingSyncService {
       // 5. Inventory Items
       final invItems = data['inventory_items'];
       if (invItems is List) {
+        final syncedNow = DateTime.now().toUtc().toIso8601String();
         for (final item in invItems) {
           if (item is! Map<String, dynamic>) continue;
           final uuid = (item['entity_uuid'] ?? '').toString();
@@ -422,7 +644,8 @@ class TrackingSyncService {
             'stock': (item['stock'] as num?)?.toDouble() ?? 0,
             'min_stock': (item['min_stock'] as num?)?.toDouble() ?? 0,
             'cost_per_unit': (item['cost_price'] as num?)?.toInt() ?? 0,
-            'updated_at': (item['updated_at'] ?? DateTime.now().toIso8601String()).toString(),
+            'updated_at': _toLocalIso(item['updated_at']),
+            'last_synced_at': syncedNow,
           };
           if (existing.isEmpty) {
             await db.insert('inventory_items', row);
@@ -433,9 +656,10 @@ class TrackingSyncService {
         }
       }
 
+      final serverTime = (data['server_time'] ?? '').toString().trim();
       await _settingsRepository.setSetting(
         AppConstants.keyLastSyncedAt,
-        DateTime.now().toUtc().toIso8601String(),
+        serverTime.isNotEmpty ? serverTime : DateTime.now().toUtc().toIso8601String(),
       );
       return restored;
     } finally {
@@ -443,14 +667,37 @@ class TrackingSyncService {
     }
   }
 
-  /// Sinkronisasi penuh (Push shift/audit/deposit/orders -> Pull services/vouchers/deposit/customers).
+  /// Sinkronisasi penuh:
+  /// 1. Refresh status paket & profil dari `/api/v1/sync/whoami` (agar upgrade Free -> Pro
+  ///    atau perpanjangan langsung aktif otomatis di HP tanpa klik manual).
+  /// 2. Jika paket Pro: Push (orders/services/cashiers/customers/shifts/audit/deposit) -> Pull.
   Future<Map<String, int>> syncNow() async {
+    final settings = await _settingsRepository.getAllSettings();
+    final enabled = settings[AppConstants.keySyncEnabled] == '1';
+    final storeKey = (settings[AppConstants.keyStoreKey] ?? '').trim();
+    if (!enabled || storeKey.isEmpty) {
+      _proSyncActive = false;
+      return {'pushed': 0, 'pulled': 0};
+    }
+
+    try {
+      await verifyAndSaveStoreKey(
+        storeKey: storeKey,
+        overwriteOutletProfile: false,
+      );
+    } catch (_) {
+      // Tetap lanjut memakai status lokal terakhir jika jaringan sementara gagal
+    }
+
+    final refreshed = await _settingsRepository.getAllSettings();
+    final isPro = (refreshed[AppConstants.keyCloudPlan] ?? 'free') == 'pro';
+    _proSyncActive = isPro;
+    if (!isPro) {
+      return {'pushed': 0, 'pulled': 0};
+    }
+
     final pushed = await pushOperationalUpdates();
     final pulled = await pullFromCloud();
-    await _settingsRepository.setSetting(
-      AppConstants.keyLastSyncedAt,
-      DateTime.now().toUtc().toIso8601String(),
-    );
     return {'pushed': pushed, 'pulled': pulled};
   }
 
@@ -521,8 +768,8 @@ class TrackingSyncService {
         'closing_cash': (s['closing_cash'] as num?)?.toInt(),
         'difference': (s['difference'] as num?)?.toInt(),
         'status': (s['status'] ?? 'open').toString(),
-        'opened_at': (s['opened_at'] ?? DateTime.now().toUtc().toIso8601String()).toString(),
-        'closed_at': s['closed_at']?.toString(),
+        'opened_at': _toUtcIso(s['opened_at']),
+        'closed_at': _toUtcIsoOrNull(s['closed_at']),
       });
     }
 
@@ -549,7 +796,7 @@ class TrackingSyncService {
         'entity_type': (a['entity_type'] ?? '').toString(),
         'entity_id': (a['entity_id'] ?? '').toString(),
         'details': (a['details'] ?? '').toString(),
-        'created_at': (a['created_at'] ?? DateTime.now().toUtc().toIso8601String()).toString(),
+        'created_at': _toUtcIso(a['created_at']),
       });
     }
 
@@ -578,8 +825,9 @@ class TrackingSyncService {
         'preferences': (c['preferences'] ?? '').toString(),
         'total_orders': (c['total_orders'] as num?)?.toInt() ?? 0,
         'total_spent': (c['total_spent'] as num?)?.toInt() ?? 0,
-        'last_order_date': c['last_order_date']?.toString(),
-        'updated_at': (c['updated_at'] ?? DateTime.now().toUtc().toIso8601String()).toString(),
+        'last_order_date': _toUtcIsoOrNull(c['last_order_date']),
+        'updated_at': _toUtcIso(c['updated_at']),
+        'deleted_at': _toUtcIsoOrNull(c['deleted_at']),
       });
     }
 
@@ -616,7 +864,7 @@ class TrackingSyncService {
         'amount': (d['amount'] as num?)?.toInt() ?? 0,
         'quota_kg': (d['quota_kg'] as num?)?.toDouble() ?? 0,
         'notes': (d['notes'] ?? '').toString(),
-        'created_at': (d['created_at'] ?? DateTime.now().toUtc().toIso8601String()).toString(),
+        'created_at': _toUtcIso(d['created_at']),
       });
     }
 
@@ -628,6 +876,7 @@ class TrackingSyncService {
     );
     final orderPayload = <Map<String, dynamic>>[];
     final orderIds = <int>[];
+    final orderIdSet = <int>{};
     for (final o in orderRows) {
       final uuid = (o['entity_uuid'] as String?)?.isNotEmpty == true
           ? o['entity_uuid'] as String
@@ -644,32 +893,213 @@ class TrackingSyncService {
           whereArgs: [o['id']],
         );
       }
-      orderIds.add(o['id'] as int);
+      final oid = o['id'] as int;
+      String? custUuid;
+      final cid = (o['customer_id'] as num?)?.toInt();
+      if (cid != null) {
+        final cRows = await db.query('customers', columns: ['entity_uuid'], where: 'id = ?', whereArgs: [cid], limit: 1);
+        if (cRows.isNotEmpty) {
+          final existingCuuid = (cRows.first['entity_uuid'] as String?) ?? '';
+          if (existingCuuid.isNotEmpty) {
+            custUuid = existingCuuid;
+          } else {
+            custUuid = UuidHelper.generateUuid();
+            await db.update('customers', {'entity_uuid': custUuid, 'last_synced_at': null}, where: 'id = ?', whereArgs: [cid]);
+          }
+        }
+      }
+      orderIds.add(oid);
+      orderIdSet.add(oid);
       orderPayload.add({
         'entity_uuid': uuid,
         'tracking_token': tok,
         'invoice_no': (o['invoice_no'] ?? '').toString(),
+        if (custUuid != null) 'customer_uuid': custUuid,
         'customer_name': (o['customer_name'] ?? '-').toString(),
         'status': (o['status'] ?? 'pending').toString(),
         'rack_location': (o['rack_location'] ?? '').toString(),
+        'is_delivery': (o['is_delivery'] as num?)?.toInt() == 1,
+        'courier_name': (o['courier_name'] ?? '').toString(),
         'delivery_fee': (o['delivery_fee'] as num?)?.toInt() ?? 0,
         'discount': (o['discount'] as num?)?.toInt() ?? 0,
         'total_price': (o['total_price'] as num?)?.toInt() ?? 0,
         'paid': (o['paid'] as num?)?.toInt() ?? 0,
-        'order_date': (o['order_date'] ?? DateTime.now().toUtc().toIso8601String()).toString(),
-        'due_date': o['due_date']?.toString(),
-        'updated_at': (o['updated_at'] ?? DateTime.now().toUtc().toIso8601String()).toString(),
+        'order_date': _toUtcIso(o['order_date']),
+        'due_date': _toUtcIsoOrNull(o['due_date']),
+        'updated_at': _toUtcIso(o['updated_at']),
+        'deleted_at': _toUtcIsoOrNull(o['deleted_at']),
       });
     }
 
-    if (servicePayload.isEmpty && custPayload.isEmpty && shiftPayload.isEmpty && auditPayload.isEmpty && depPayload.isEmpty && orderPayload.isEmpty) {
+    // 4b2. Order Items (hanya kirim item yang parent order-nya sudah tersinkron atau ikut di batch ini)
+    final orderItemRows = await db.rawQuery('''
+      SELECT oi.id, oi.entity_uuid, oi.order_id, oi.service_name, oi.unit,
+             oi.quantity, oi.price_per_unit, oi.subtotal,
+             o.entity_uuid AS order_uuid, o.last_synced_at AS order_last_synced_at
+      FROM order_items oi
+      JOIN orders o ON o.id = oi.order_id
+      WHERE oi.last_synced_at IS NULL
+      LIMIT 200
+    ''');
+    final orderItemPayload = <Map<String, dynamic>>[];
+    final orderItemIds = <int>[];
+    for (final it in orderItemRows) {
+      final parentOrderId = (it['order_id'] as num?)?.toInt();
+      final parentUuid = (it['order_uuid'] ?? '').toString();
+      if (parentOrderId == null || parentUuid.isEmpty) continue;
+      if (it['order_last_synced_at'] == null && !orderIdSet.contains(parentOrderId)) {
+        continue;
+      }
+      final uuid = (it['entity_uuid'] as String?)?.isNotEmpty == true
+          ? it['entity_uuid'] as String
+          : UuidHelper.generateUuid();
+      if ((it['entity_uuid'] as String?)?.isNotEmpty != true) {
+        await db.update('order_items', {'entity_uuid': uuid}, where: 'id = ?', whereArgs: [it['id']]);
+      }
+      orderItemIds.add(it['id'] as int);
+      orderItemPayload.add({
+        'entity_uuid': uuid,
+        'order_uuid': parentUuid,
+        'service_name': (it['service_name'] ?? '').toString(),
+        'unit': (it['unit'] ?? 'kg').toString(),
+        'quantity': (it['quantity'] as num?)?.toDouble() ?? 1,
+        'unit_price': (it['price_per_unit'] as num?)?.toInt() ?? 0,
+        'subtotal': (it['subtotal'] as num?)?.toInt() ?? 0,
+        'notes': '',
+      });
+    }
+
+    // 4b3. Payments (uang masuk & metode bayar untuk Dashboard Owner)
+    final payRows = await db.rawQuery('''
+      SELECT p.id, p.entity_uuid, p.amount, p.change, p.payment_method, p.payment_date,
+             o.entity_uuid AS order_uuid
+      FROM payments p
+      LEFT JOIN orders o ON o.id = p.order_id
+      WHERE p.last_synced_at IS NULL
+      LIMIT 100
+    ''');
+    final payPayload = <Map<String, dynamic>>[];
+    final payIds = <int>[];
+    for (final p in payRows) {
+      final uuid = (p['entity_uuid'] as String?)?.isNotEmpty == true
+          ? p['entity_uuid'] as String
+          : UuidHelper.generateUuid();
+      if ((p['entity_uuid'] as String?)?.isNotEmpty != true) {
+        await db.update('payments', {'entity_uuid': uuid}, where: 'id = ?', whereArgs: [p['id']]);
+      }
+      payIds.add(p['id'] as int);
+      final orderUuid = (p['order_uuid'] ?? '').toString();
+      payPayload.add({
+        'entity_uuid': uuid,
+        'order_uuid': orderUuid.isNotEmpty ? orderUuid : null,
+        'amount': (p['amount'] as num?)?.toInt() ?? 0,
+        'change_amount': (p['change'] as num?)?.toInt() ?? 0,
+        'payment_method': (p['payment_method'] ?? 'cash').toString(),
+        'payment_date': _toUtcIso(p['payment_date']),
+      });
+    }
+
+    // 4b4. Expenses (biaya operasional untuk Dashboard Owner)
+    final expRows = await db.query(
+      'expenses',
+      where: 'last_synced_at IS NULL',
+      limit: 100,
+    );
+    final expPayload = <Map<String, dynamic>>[];
+    final expIds = <int>[];
+    for (final e in expRows) {
+      final uuid = (e['entity_uuid'] as String?)?.isNotEmpty == true
+          ? e['entity_uuid'] as String
+          : UuidHelper.generateUuid();
+      if ((e['entity_uuid'] as String?)?.isNotEmpty != true) {
+        await db.update('expenses', {'entity_uuid': uuid}, where: 'id = ?', whereArgs: [e['id']]);
+      }
+      expIds.add(e['id'] as int);
+      expPayload.add({
+        'entity_uuid': uuid,
+        'category': (e['category'] ?? 'Lainnya').toString(),
+        'description': (e['description'] ?? '').toString(),
+        'amount': (e['amount'] as num?)?.toInt() ?? 0,
+        'expense_date': _toUtcIso(e['expense_date']),
+        'deleted_at': _toUtcIsoOrNull(e['deleted_at']),
+      });
+    }
+
+    // 4b5. Inventory Items (stok bahan baku & alert menipis untuk Dashboard Owner + Cloud Restore)
+    final invRows = await db.query(
+      'inventory_items',
+      where: 'last_synced_at IS NULL',
+      limit: 100,
+    );
+    final invPayload = <Map<String, dynamic>>[];
+    final invIds = <int>[];
+    for (final inv in invRows) {
+      final uuid = (inv['entity_uuid'] as String?)?.isNotEmpty == true
+          ? inv['entity_uuid'] as String
+          : UuidHelper.generateUuid();
+      if ((inv['entity_uuid'] as String?)?.isNotEmpty != true) {
+        await db.update('inventory_items', {'entity_uuid': uuid}, where: 'id = ?', whereArgs: [inv['id']]);
+      }
+      invIds.add(inv['id'] as int);
+      invPayload.add({
+        'entity_uuid': uuid,
+        'name': (inv['name'] ?? '').toString(),
+        'unit': (inv['unit'] ?? 'pcs').toString(),
+        'stock': (inv['stock'] as num?)?.toDouble() ?? 0,
+        'min_stock': (inv['min_stock'] as num?)?.toDouble() ?? 0,
+        'cost_price': (inv['cost_per_unit'] as num?)?.toInt() ?? 0,
+        'updated_at': _toUtcIso(inv['updated_at']),
+        'deleted_at': _toUtcIsoOrNull(inv['deleted_at']),
+      });
+    }
+
+    // 4c. Cashiers (2-arah HP -> Server -> Web Owner: hanya push kasir yang dibuat/diubah lokal di HP)
+    final cashierRows = await db.query(
+      'users',
+      where: 'role = ? AND last_synced_at IS NULL',
+      whereArgs: ['kasir'],
+      limit: 50,
+    );
+    final cashierPayload = <Map<String, dynamic>>[];
+    final cashierIds = <int>[];
+    for (final cs in cashierRows) {
+      final uname = (cs['username'] ?? '').toString().trim().toLowerCase();
+      final cname = (cs['name'] ?? '').toString().trim();
+      final phash = (cs['password_hash'] ?? '').toString();
+      if (uname.length < 3 || cname.isEmpty || phash.isEmpty) continue;
+      cashierIds.add(cs['id'] as int);
+      cashierPayload.add({
+        'username': uname,
+        'password_hash': phash,
+        'name': cname,
+        'is_active': (cs['is_active'] as num?)?.toInt() != 0,
+        'updated_at': _toUtcIso(cs['updated_at']),
+      });
+    }
+
+    if (servicePayload.isEmpty &&
+        custPayload.isEmpty &&
+        shiftPayload.isEmpty &&
+        auditPayload.isEmpty &&
+        depPayload.isEmpty &&
+        orderPayload.isEmpty &&
+        orderItemPayload.isEmpty &&
+        payPayload.isEmpty &&
+        expPayload.isEmpty &&
+        invPayload.isEmpty &&
+        cashierPayload.isEmpty) {
       return pushed;
     }
 
     final ok = await _postJson('$apiBase/api/v1/sync/push', storeKey, {
       if (servicePayload.isNotEmpty) 'services': servicePayload,
+      if (cashierPayload.isNotEmpty) 'cashiers': cashierPayload,
       if (custPayload.isNotEmpty) 'customers': custPayload,
       if (orderPayload.isNotEmpty) 'orders': orderPayload,
+      if (orderItemPayload.isNotEmpty) 'order_items': orderItemPayload,
+      if (payPayload.isNotEmpty) 'payments': payPayload,
+      if (expPayload.isNotEmpty) 'expenses': expPayload,
+      if (invPayload.isNotEmpty) 'inventory_items': invPayload,
       if (shiftPayload.isNotEmpty) 'cashier_shifts': shiftPayload,
       if (auditPayload.isNotEmpty) 'audit_logs': auditPayload,
       if (depPayload.isNotEmpty) 'deposit_transactions': depPayload,
@@ -686,6 +1116,21 @@ class TrackingSyncService {
     for (final id in orderIds) {
       await db.update('orders', {'last_synced_at': now}, where: 'id = ?', whereArgs: [id]);
     }
+    for (final id in orderItemIds) {
+      await db.update('order_items', {'last_synced_at': now}, where: 'id = ?', whereArgs: [id]);
+    }
+    for (final id in payIds) {
+      await db.update('payments', {'last_synced_at': now}, where: 'id = ?', whereArgs: [id]);
+    }
+    for (final id in expIds) {
+      await db.update('expenses', {'last_synced_at': now}, where: 'id = ?', whereArgs: [id]);
+    }
+    for (final id in invIds) {
+      await db.update('inventory_items', {'last_synced_at': now}, where: 'id = ?', whereArgs: [id]);
+    }
+    for (final id in cashierIds) {
+      await db.update('users', {'last_synced_at': now}, where: 'id = ?', whereArgs: [id]);
+    }
     for (final id in shiftIds) {
       await db.update('cashier_shifts', {'last_synced_at': now}, where: 'id = ?', whereArgs: [id]);
     }
@@ -695,7 +1140,18 @@ class TrackingSyncService {
     for (final id in depIds) {
       await db.update('deposit_transactions', {'last_synced_at': now}, where: 'id = ?', whereArgs: [id]);
     }
-    return pushed + serviceIds.length + custIds.length + orderIds.length + shiftIds.length + auditIds.length + depIds.length;
+    return pushed +
+        serviceIds.length +
+        custIds.length +
+        orderIds.length +
+        orderItemIds.length +
+        payIds.length +
+        expIds.length +
+        invIds.length +
+        cashierIds.length +
+        shiftIds.length +
+        auditIds.length +
+        depIds.length;
   }
 
   /// Pull pembaruan Server -> HP (Update Harga & Layanan Terpusat, Voucher, Deposit & Saldo Lintas Cabang).
@@ -781,25 +1237,76 @@ class TrackingSyncService {
         }
       }
 
-      // 3. Customers (update saldo deposit & kuota hasil rekalkulasi SUM di server)
+      // 3. Customers (sinkron lintas cabang: insert pelanggan cabang lain & update saldo deposit)
       final customers = decoded['customers'];
       if (customers is List) {
+        final now = DateTime.now().toUtc().toIso8601String();
         for (final c in customers) {
           if (c is! Map<String, dynamic>) continue;
           final uuid = (c['entity_uuid'] ?? '').toString();
+          final name = (c['name'] ?? '').toString().trim();
           if (uuid.isEmpty) continue;
-          final existing = await db.query('customers', where: 'entity_uuid = ?', whereArgs: [uuid], limit: 1);
-          if (existing.isNotEmpty) {
+          final phone = (c['phone'] ?? '').toString().trim();
+          final cleanedPhone = phone.replaceAll(RegExp(r'[^0-9]'), '');
+          final isDeleted = c['deleted_at'] != null && c['deleted_at'].toString().isNotEmpty;
+
+          List<Map<String, Object?>> existing = await db.query(
+            'customers',
+            where: 'entity_uuid = ?',
+            whereArgs: [uuid],
+            limit: 1,
+          );
+          if (existing.isEmpty && cleanedPhone.isNotEmpty) {
+            existing = await db.query(
+              'customers',
+              where: "REPLACE(REPLACE(REPLACE(phone, '-', ''), ' ', ''), '+', '') = ?",
+              whereArgs: [cleanedPhone],
+              limit: 1,
+            );
+          }
+
+          if (isDeleted) {
+            if (existing.isNotEmpty) {
+              final dep = (existing.first['deposit_balance'] as num?)?.toInt() ?? 0;
+              if (dep <= 0) {
+                await db.delete('customers', where: 'id = ?', whereArgs: [existing.first['id']]);
+              }
+            }
+            continue;
+          }
+
+          if (existing.isEmpty) {
+            if (name.isEmpty) continue;
+            await db.insert('customers', {
+              'entity_uuid': uuid,
+              'name': name,
+              'phone': phone.isNotEmpty ? phone : null,
+              'address': (c['address'] ?? '').toString().isNotEmpty ? c['address'].toString() : null,
+              'deposit_balance': (c['deposit_balance'] as num?)?.toInt() ?? 0,
+              'quota_kg': (c['quota_kg'] as num?)?.toDouble() ?? 0,
+              'loyalty_points': (c['loyalty_points'] as num?)?.toInt() ?? 0,
+              'preferences': (c['preferences'] ?? '').toString().isNotEmpty ? c['preferences'].toString() : null,
+              'total_orders': (c['total_orders'] as num?)?.toInt() ?? 0,
+              'total_spent': (c['total_spent'] as num?)?.toInt() ?? 0,
+              'updated_at': (c['updated_at'] ?? now).toString(),
+              'last_synced_at': now,
+            });
+            pulled++;
+          } else {
             await db.update(
               'customers',
               {
+                'entity_uuid': uuid,
                 'deposit_balance': (c['deposit_balance'] as num?)?.toInt() ?? 0,
                 'quota_kg': (c['quota_kg'] as num?)?.toDouble() ?? 0,
                 'loyalty_points': (c['loyalty_points'] as num?)?.toInt() ?? 0,
-                'last_synced_at': DateTime.now().toUtc().toIso8601String(),
+                if (name.isNotEmpty) 'name': name,
+                if ((c['preferences'] ?? '').toString().isNotEmpty)
+                  'preferences': c['preferences'].toString(),
+                'last_synced_at': now,
               },
-              where: 'entity_uuid = ?',
-              whereArgs: [uuid],
+              where: 'id = ?',
+              whereArgs: [existing.first['id']],
             );
             pulled++;
           }
@@ -810,6 +1317,15 @@ class TrackingSyncService {
       final cashiers = decoded['cashiers'];
       if (cashiers is List) {
         pulled += await _upsertSyncedCashiers(db, cashiers);
+      }
+
+      // Simpan server_time dari server (bukan jam lokal HP) agar delta sync kebal clock skew.
+      final serverTime = (decoded['server_time'] ?? '').toString().trim();
+      if (serverTime.isNotEmpty) {
+        await _settingsRepository.setSetting(
+          AppConstants.keyLastSyncedAt,
+          serverTime,
+        );
       }
 
       return pulled;
@@ -875,25 +1391,29 @@ class TrackingSyncService {
 
   Future<int> _upsertSyncedCashiers(dynamic db, List cashiers) async {
     var count = 0;
-    final now = DateTime.now().toIso8601String();
+    final now = DateTime.now().toUtc().toIso8601String();
     for (final c in cashiers) {
       if (c is! Map<String, dynamic>) continue;
       final username = (c['username'] ?? '').toString().trim().toLowerCase();
       final passwordHash = (c['password_hash'] ?? '').toString();
       final name = (c['name'] ?? '').toString().trim();
       final isActive = (c['is_active'] == false) ? 0 : 1;
+      final serverUpdatedAt = (c['updated_at'] ?? now).toString();
       if (username.isEmpty || passwordHash.isEmpty || name.isEmpty) continue;
 
       final existing = await db.query('users', where: 'username = ?', whereArgs: [username], limit: 1);
       if (existing.isEmpty) {
+        // Jangan masukkan kasir yang tidak ditugaskan ke cabang ini
+        if (isActive == 0) continue;
         await db.insert('users', {
           'username': username,
           'password_hash': passwordHash,
           'name': name,
           'role': 'kasir',
-          'is_active': isActive,
+          'is_active': 1,
           'created_at': now,
-          'updated_at': now,
+          'updated_at': serverUpdatedAt,
+          'last_synced_at': now,
         });
       } else {
         // Jangan pernah menimpa akun owner lokal perangkat
@@ -904,7 +1424,8 @@ class TrackingSyncService {
             'password_hash': passwordHash,
             'name': name,
             'is_active': isActive,
-            'updated_at': now,
+            'updated_at': serverUpdatedAt,
+            'last_synced_at': now,
           },
           where: 'id = ?',
           whereArgs: [existing.first['id']],

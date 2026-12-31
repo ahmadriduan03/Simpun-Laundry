@@ -1,8 +1,20 @@
+(security_headers) {
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "SAMEORIGIN"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "geolocation=(self), camera=(), microphone=(), payment=()"
+        -Server
+    }
+}
+
 www.simpun.biz.id {
     redir https://simpun.biz.id{uri} permanent
 }
 
 simpun.biz.id {
+    import security_headers
     # robots.txt dan sitemap.xml dirender dinamis oleh Go dari APP_DOMAIN (.env)
     handle /robots.txt {
         reverse_proxy localhost:8080
@@ -17,7 +29,11 @@ simpun.biz.id {
 }
 
 track.simpun.biz.id {
+    import security_headers
     root * /opt/simpun/public/track
+    handle /uploads/private/* {
+        respond 404
+    }
     handle_path /uploads/* {
         root * /opt/simpun/uploads
         file_server
@@ -35,9 +51,13 @@ track.simpun.biz.id {
 }
 
 cabang.simpun.biz.id {
+    import security_headers
     root * /opt/simpun/public/owner
     @html path *.html /
     header @html Cache-Control "no-cache"
+    handle /uploads/private/* {
+        respond 404
+    }
     handle_path /uploads/* {
         root * /opt/simpun/uploads
         file_server
@@ -52,9 +72,13 @@ cabang.simpun.biz.id {
 }
 
 admin.simpun.biz.id {
+    import security_headers
     root * /opt/simpun/public/admin
     @html path *.html /
     header @html Cache-Control "no-cache"
+    handle /uploads/private/* {
+        respond 404
+    }
     handle_path /uploads/* {
         root * /opt/simpun/uploads
         file_server
@@ -69,5 +93,6 @@ admin.simpun.biz.id {
 }
 
 api.simpun.biz.id {
+    import security_headers
     reverse_proxy localhost:8080
 }

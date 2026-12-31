@@ -19,6 +19,11 @@ git clone --depth 1 "$REPO_URL" "$TMP_DIR/repo"
 echo "[2/4] Menyalin file web statis ke $APP_DIR/public ..."
 cp -r "$TMP_DIR/repo/server/public/"* "$APP_DIR/public/"
 
+if [ "$WITH_API" = "--with-api" ]; then
+  cp -r "$TMP_DIR/repo/server/sql" "$TMP_DIR/repo/server/deploy" "$APP_DIR/"
+  chmod +x "$APP_DIR/deploy/"*.sh
+fi
+
 if [ -f "$APP_DIR/.env" ]; then
   ACTIVE_DOMAIN="$(grep -E '^APP_DOMAIN=' "$APP_DIR/.env" | head -n1 | cut -d'=' -f2- | tr -d '"' | tr -d "'" | xargs)"
   if [ -n "$ACTIVE_DOMAIN" ] && [ -x "$APP_DIR/deploy/set-domain.sh" ]; then
@@ -34,6 +39,10 @@ if [ "$WITH_API" = "--with-api" ]; then
   cp "$TMP_DIR/repo/server/go.mod" "$TMP_DIR/repo/server/go.sum" "$APP_DIR/"
   cd "$APP_DIR"
   CGO_ENABLED=0 go build -ldflags="-s -w" -o "$APP_DIR/simpun-api" ./cmd/server
+  if id -u simpun >/dev/null 2>&1; then
+    mkdir -p "$APP_DIR/uploads/private"
+    chown -R simpun:simpun "$APP_DIR/uploads" "$APP_DIR/simpun-api"
+  fi
   systemctl restart simpun-api
   echo "Selesai! Web + API Go sudah diperbarui."
 else

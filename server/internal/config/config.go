@@ -7,6 +7,7 @@ import (
 
 type Config struct {
 	AppDomain         string
+	BindAddr          string
 	Port              string
 	DatabaseURL       string
 	JWTSecret         string
@@ -27,6 +28,7 @@ func Load() Config {
 	domain = strings.TrimPrefix(domain, "http://")
 	domain = strings.TrimSuffix(domain, "/")
 
+	bindAddr := envOrDefault("BIND_ADDR", "127.0.0.1")
 	port := envOrDefault("PORT", "8080")
 	senderEmail := envOrDefault("BREVO_SENDER_EMAIL", "noreply@"+domain)
 	if domain == "" && os.Getenv("BREVO_SENDER_EMAIL") == "" {
@@ -35,6 +37,7 @@ func Load() Config {
 
 	return Config{
 		AppDomain:         domain,
+		BindAddr:          bindAddr,
 		Port:              port,
 		DatabaseURL:       strings.TrimSpace(os.Getenv("DATABASE_URL")),
 		JWTSecret:         strings.TrimSpace(os.Getenv("JWT_SECRET")),

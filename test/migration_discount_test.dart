@@ -1,3 +1,4 @@
+import 'package:flutter_laundry_offline_app/core/constants/app_constants.dart';
 import 'package:flutter_laundry_offline_app/core/utils/quantity_formatter.dart';
 import 'package:flutter_laundry_offline_app/data/database/database_helper.dart';
 import 'package:flutter_laundry_offline_app/data/models/order_item.dart';
@@ -60,7 +61,7 @@ void main() {
     await buatDbVersi1(await DatabaseHelper.instance.databasePath);
 
     final db = await DatabaseHelper.instance.database;
-    expect(await db.getVersion(), 6);
+    expect(await db.getVersion(), AppConstants.databaseVersion);
     final order = (await db.query('orders')).single;
     expect(order['invoice_no'], 'LNDR-260101-0001');
     expect(order['discount'], 0);
@@ -72,7 +73,9 @@ void main() {
     final pay = (await db.query('payments')).single;
     expect(pay['amount'], 40000);
     expect(pay['change'], 0);
-    expect((await db.query('users')).single['username'], 'owner');
+    final owner = (await db.query('users')).single;
+    expect(owner['username'], 'owner');
+    expect(owner.containsKey('last_synced_at'), isTrue);
   });
 
   test('order dengan diskon: total = subtotal - diskon, kembalian benar',

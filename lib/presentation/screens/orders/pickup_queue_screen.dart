@@ -51,8 +51,21 @@ class _PickupQueueScreenState extends State<PickupQueueScreen> {
   }
 
   Future<void> _openUrl(String rawUrl) async {
-    final uri = Uri.tryParse(rawUrl);
-    if (uri == null) return;
+    final uri = Uri.tryParse(rawUrl.trim());
+    final isSafeHttp = uri != null &&
+        (uri.scheme == 'https' || uri.scheme == 'http') &&
+        uri.host.isNotEmpty;
+    if (!isSafeHttp) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Tautan tidak valid (hanya mendukung http/https).'),
+            backgroundColor: AppThemeColors.error,
+          ),
+        );
+      }
+      return;
+    }
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } else if (mounted) {

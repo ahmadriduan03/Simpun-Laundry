@@ -418,6 +418,10 @@
   </div>
 
   <script>
+    if (location.protocol !== 'file:' && !localStorage.getItem('simpun_admin_token') && !sessionStorage.getItem('simpun_admin_demo')) {
+      window.location.replace('login.html');
+    }
+
     const STATE = {
       page: 'overview',
       tenantSearch: '',
@@ -467,6 +471,7 @@
     };
 
     const rupiah = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+    const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
     function showToast(msg) {
       const el = document.getElementById('toast');
@@ -484,18 +489,32 @@
     }
 
     function renderOverview() {
-      const proActive = STATE.tenants.filter((t) => t.plan === 'pro' && t.status === 'active').length;
-      const totalOutlets = STATE.tenants.reduce((s, t) => s + t.outlets, 0);
-      const revThisMonth = STATE.purchases.filter((p) => p.status === 'paid').reduce((s, p) => s + p.amount, 0);
-      const pendingCount = STATE.purchases.filter((p) => p.status === 'pending').length;
+      const liveOv = STATE.liveOverview;
+      const liveRev = STATE.liveRevenue;
+      const totalTenants = liveOv ? Number(liveOv.total_tenants || 0) : STATE.tenants.length;
+      const proActive = liveOv ? Number(liveOv.pro_active || 0) : STATE.tenants.filter((t) => t.plan === 'pro' && t.status === 'active').length;
+      const totalOutlets = liveOv ? Number(liveOv.total_outlets || 0) : STATE.tenants.reduce((s, t) => s + Number(t.outlets || 0), 0);
+      const revConfirmed = liveRev ? Number(liveRev.total_revenue || 0) : STATE.purchases.filter((p) => p.status === 'paid').reduce((s, p) => s + Number(p.amount || 0), 0);
+      const pendingCount = liveRev ? Number(liveRev.pending_invoices || 0) : STATE.purchases.filter((p) => p.status === 'pending').length;
       const maxRev = Math.max(...STATE.monthlyRevenue.map((m) => m.amount), 1);
+
+      const nowMs = Date.now();
+      const soonMs = nowMs + 7 * 86400000;
+      const attentionList = STATE.tenants.filter((t) => {
+        if (t.status === 'suspended') return true;
+        if (t.plan === 'pro' && t.expires && t.expires !== '-') {
+          const expMs = new Date(t.expires).getTime();
+          if (!isNaN(expMs) && expMs <= soonMs) return true;
+        }
+        return false;
+      });
 
       return `
         <div class="kpi-grid">
           <div class="card">
             <div class="kpi-label">Total Pengusaha</div>
-            <div class="kpi-value text-primary">${STATE.tenants.length}</div>
-            <div class="kpi-sub">${totalOutlets} cabang terdaftar</div>
+            <div class="kpi-value text-primary">${totalTenants}</div>
+            <div class="kpi-sub">${totalOutlets} cabang aktif</div>
           </div>
           <div class="card">
             <div class="kpi-label">Pelanggan Pro Aktif</div>
@@ -504,8 +523,8 @@
           </div>
           <div class="card">
             <div class="kpi-label">Pendapatan Terkonfirmasi</div>
-            <div class="kpi-value">${rupiah(revThisMonth)}</div>
-            <div class="kpi-sub">Dari pembelian Lunas</div>
+            <div class="kpi-value">${rupiah(revConfirmed)}</div>
+            <div class="kpi-sub">${liveRev ? 'Bulan ini: ' + rupiah(liveRev.this_month_revenue || 0) : 'Dari pembelian Lunas'}</div>
           </div>
           <div class="card">
             <div class="kpi-label">Menunggu Konfirmasi</div>
@@ -520,7 +539,7 @@
             <div class="bar-list">
               ${STATE.monthlyRevenue.map((m) => `
                 <div>
-                  <div class="bar-row-top"><span><strong>${m.label}</strong></span><span>${rupiah(m.amount)}</span></div>
+                  <div class="bar-row-top"><span><strong>${escHtml(m.label)}</strong></span><span>${rupiah(m.amount)}</span></div>
                   <div class="bar-track"><div class="bar-fill" style="width:${Math.round((m.amount / maxRev) * 100)}%"></div></div>
                 </div>
               `).join('')}
@@ -529,10 +548,12 @@
 
           <div class="card">
             <div class="card-title">Akun Perlu Tindak Lanjut</div>
-            ${STATE.tenants.filter((t) => t.status === 'suspended' || t.expires === '2027-01-02').map((t) => `
+            ${attentionList.length === 0
+              ? '<div style="font-size:13px;color:var(--muted);padding:12px 0;">Semua akun aktif dan belum ada yang mendekati jatuh tempo.</div>'
+              : attentionList.map((t) => `
               <div class="bar-row-top" style="padding:10px;border-radius:10px;background:var(--bg);margin-bottom:8px;">
-                <div><strong>${t.name}</strong><div style="font-size:11px;color:var(--muted)">${t.owner} • Exp: ${t.expires}</div></div>
-                <span class="chip ${t.status === 'suspended' ? 'chip-expired' : 'chip-pending'}">${t.status === 'suspended' ? 'Suspend' : 'Segera Habis'}</span>
+                <div><strong>${escHtml(t.name)}</strong><div style="font-size:11px;color:var(--muted)">${escHtml(t.owner)} • Exp: ${escHtml(t.expires)}</div></div>
+                <span class="chip ${t.status === 'suspended' ? 'chip-expired' : 'chip-pending'}">${t.status === 'suspended' ? 'Suspend' : 'Segera Habis / Expired'}</span>
               </div>
             `).join('')}
           </div>
@@ -585,11 +606,11 @@
             <div id="bypassResult" style="display:${STATE.lastBypassResult ? 'block' : 'none'};margin-top:14px;padding:12px;border-radius:12px;background:#DCFCE7;border:1px solid #86EFAC;color:#14532D;font-size:12.5px;line-height:1.6;">
               ${STATE.lastBypassResult ? `
                 <strong>Akun &amp; Invoice Berhasil Dicatat (Email tidak dikirim otomatis)</strong><br />
-                Invoice: <b>${STATE.lastBypassResult.invoice_no}</b> (${STATE.lastBypassResult.invoice_status.toUpperCase()})<br />
-                Usaha: <b>${STATE.lastBypassResult.business_name}</b> • Paket: <b>${STATE.lastBypassResult.active_plan.toUpperCase()}</b><br />
-                Email Login: <code>${STATE.lastBypassResult.email}</code><br />
-                Password Awal: <code>${STATE.lastBypassResult.password}</code><br />
-                Store Key Cabang Utama: <code>${STATE.lastBypassResult.store_key}</code><br />
+                Invoice: <b>${escHtml(STATE.lastBypassResult.invoice_no)}</b> (${escHtml(String(STATE.lastBypassResult.invoice_status || '').toUpperCase())})<br />
+                Usaha: <b>${escHtml(STATE.lastBypassResult.business_name)}</b> • Paket: <b>${escHtml(String(STATE.lastBypassResult.active_plan || '').toUpperCase())}</b><br />
+                Email Login: <code>${escHtml(STATE.lastBypassResult.email)}</code><br />
+                Password Awal: <code>${escHtml(STATE.lastBypassResult.password)}</code><br />
+                Store Key Cabang Utama: <code>${escHtml(STATE.lastBypassResult.store_key)}</code><br />
                 <div style="margin-top:8px;">
                   <button class="btn btn-primary" type="button" onclick="downloadBypassTxt()">Download Detail (.txt)</button>
                 </div>
@@ -599,7 +620,7 @@
         </div>
         <div class="card">
           <div class="search-row">
-            <input class="search-input" id="tenantSearch" placeholder="Cari nama usaha atau owner..." value="${STATE.tenantSearch}" />
+            <input class="search-input" id="tenantSearch" placeholder="Cari nama usaha atau owner..." value="${escHtml(STATE.tenantSearch)}" />
           </div>
           <div class="table-wrap">
             <table>
@@ -607,16 +628,16 @@
               <tbody>
                 ${rows.map((t) => `
                   <tr>
-                    <td><strong>${t.name}</strong></td>
-                    <td>${t.owner}<div style="font-size:11px;color:var(--muted)">${t.phone}</div></td>
+                    <td><strong>${escHtml(t.name)}</strong></td>
+                    <td>${escHtml(t.owner)}<div style="font-size:11px;color:var(--muted)">${escHtml(t.phone || t.email || '-')}</div></td>
                     <td><span class="chip" style="background:${t.source === 'admin_bypass' ? '#FEF3C7' : '#EFF6FF'};color:${t.source === 'admin_bypass' ? '#92400E' : '#1D4ED8'};">${t.source === 'admin_bypass' ? 'Bypass Admin' : 'Mandiri'}</span></td>
-                    <td><span class="chip ${t.plan === 'pro' ? 'chip-pro' : 'chip-free'}">${t.plan.toUpperCase()}</span></td>
-                    <td>${t.outlets} / ${t.maxOutlets}</td>
-                    <td>${t.expires}</td>
+                    <td><span class="chip ${t.plan === 'pro' ? 'chip-pro' : 'chip-free'}">${escHtml(String(t.plan || '').toUpperCase())}</span></td>
+                    <td>${Number(t.outlets || 0)} / ${Number(t.maxOutlets || 0)}</td>
+                    <td>${escHtml(t.expires)}</td>
                     <td><span class="chip ${t.status === 'active' ? 'chip-paid' : 'chip-expired'}">${t.status === 'active' ? 'Aktif' : 'Suspend'}</span></td>
                     <td>
-                      <button class="btn btn-primary" onclick="extendTenant(${t.id}, 30)">+30 Hari Pro</button>
-                      <button class="btn ${t.status === 'active' ? 'btn-danger' : 'btn-success'}" onclick="toggleTenant(${t.id})">${t.status === 'active' ? 'Suspend' : 'Aktifkan'}</button>
+                      <button class="btn btn-primary" onclick="extendTenant(${Number(t.id)}, 30)">+30 Hari Pro</button>
+                      <button class="btn ${t.status === 'active' ? 'btn-danger' : 'btn-success'}" onclick="toggleTenant(${Number(t.id)})">${t.status === 'active' ? 'Suspend' : 'Aktifkan'}</button>
                     </td>
                   </tr>
                 `).join('')}
@@ -646,14 +667,19 @@
               <tbody>
                 ${list.map((p) => `
                   <tr>
-                    <td><strong>${p.id}</strong></td>
-                    <td>${p.date}</td>
-                    <td>${p.tenant}</td>
-                    <td>${p.plan}</td>
-                    <td>${p.method}</td>
+                    <td><strong>${escHtml(p.id)}</strong></td>
+                    <td>${escHtml(p.date)}</td>
+                    <td>${escHtml(p.tenant)}</td>
+                    <td>${escHtml(p.plan)}</td>
+                    <td>${escHtml(p.method)}</td>
                     <td>${rupiah(p.amount)}</td>
-                    <td><span class="chip chip-${p.status}">${p.status === 'paid' ? 'Lunas' : p.status === 'pending' ? 'Pending' : 'Expired'}</span></td>
-                    <td>${p.status === 'pending' ? `<button class="btn btn-success" onclick="confirmPurchase('${p.id}')">Konfirmasi Lunas</button>` : '-'}</td>
+                    <td><span class="chip chip-${escHtml(p.status)}">${p.status === 'paid' ? 'Lunas' : p.status === 'pending' ? 'Pending' : 'Expired'}</span></td>
+                    <td>
+                      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                        ${p.proofUrl ? `<button class="btn" type="button" onclick="viewPaymentProof('${escHtml(p.proofUrl)}')">Lihat Bukti</button>` : ''}
+                        ${p.status === 'pending' ? `<button class="btn btn-success" type="button" onclick="confirmPurchase('${escHtml(p.id)}')">Konfirmasi Lunas</button>` : (!p.proofUrl ? '-' : '')}
+                      </div>
+                    </td>
                   </tr>
                 `).join('')}
               </tbody>
@@ -666,7 +692,7 @@
     function renderRevenue() {
       const paid = STATE.purchases.filter((p) => p.status === 'paid');
       const total = paid.reduce((s, p) => s + p.amount, 0);
-      const manual = paid.filter((p) => p.method === 'Transfer Manual').reduce((s, p) => s + p.amount, 0);
+      const manual = paid.filter((p) => p.method === 'Transfer Manual' || p.method === 'manual').reduce((s, p) => s + p.amount, 0);
       const gateway = total - manual;
       return `
         <div class="kpi-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));">
@@ -677,13 +703,13 @@
         <div class="card">
           <div class="card-title">
             <span>Rincian Transaksi Lunas</span>
-            <button class="btn" onclick="showToast('Export CSV disiapkan pada versi backend Go')">Export CSV</button>
+            <button class="btn" type="button" onclick="exportRevenueCsv()">Export CSV</button>
           </div>
           <div class="table-wrap">
             <table>
               <thead><tr><th>Invoice</th><th>Tanggal</th><th>Usaha</th><th>Paket</th><th>Metode</th><th>Nominal</th></tr></thead>
               <tbody>
-                ${paid.map((p) => `<tr><td>${p.id}</td><td>${p.date}</td><td>${p.tenant}</td><td>${p.plan}</td><td>${p.method}</td><td class="text-success"><strong>${rupiah(p.amount)}</strong></td></tr>`).join('')}
+                ${paid.map((p) => `<tr><td>${escHtml(p.id)}</td><td>${escHtml(p.date)}</td><td>${escHtml(p.tenant)}</td><td>${escHtml(p.plan)}</td><td>${escHtml(p.method)}</td><td class="text-success"><strong>${rupiah(p.amount)}</strong></td></tr>`).join('')}
               </tbody>
             </table>
           </div>
@@ -696,11 +722,11 @@
         <div class="plan-grid">
           ${STATE.plans.map((pl, idx) => `
             <div class="card">
-              <div class="card-title"><span>${pl.name}</span><span class="chip ${pl.code === 'pro' ? 'chip-pro' : 'chip-free'}">${pl.code.toUpperCase()}</span></div>
-              <p style="font-size:12px;color:var(--muted);margin-bottom:12px;">${pl.desc}</p>
-              <div class="field"><label>Harga Bulanan (Rp)</label><input type="number" id="pm_${idx}" value="${pl.monthly}" oninput="autoCalcYearly(${idx})" /></div>
-              <div class="field"><label>Harga Tahunan (Rp) <span style="font-weight:400;color:var(--muted);font-size:11px;">(otomatis 11 bulan, hemat 1 bulan)</span></label><input type="number" id="py_${idx}" value="${pl.yearly}" /></div>
-              <div class="field"><label>Maksimal Cabang (max_outlets)</label><input type="number" id="po_${idx}" value="${pl.maxOutlets}" /></div>
+              <div class="card-title"><span>${escHtml(pl.name)}</span><span class="chip ${pl.code === 'pro' ? 'chip-pro' : 'chip-free'}">${escHtml(String(pl.code || '').toUpperCase())}</span></div>
+              <p style="font-size:12px;color:var(--muted);margin-bottom:12px;">${escHtml(pl.desc || '')}</p>
+              <div class="field"><label>Harga Bulanan (Rp)</label><input type="number" id="pm_${idx}" value="${Number(pl.monthly || 0)}" oninput="autoCalcYearly(${idx})" /></div>
+              <div class="field"><label>Harga Tahunan (Rp) <span style="font-weight:400;color:var(--muted);font-size:11px;">(otomatis 11 bulan, hemat 1 bulan)</span></label><input type="number" id="py_${idx}" value="${Number(pl.yearly || 0)}" /></div>
+              <div class="field"><label>Maksimal Cabang (max_outlets)</label><input type="number" id="po_${idx}" value="${Number(pl.maxOutlets || 1)}" /></div>
               <button class="btn btn-primary" onclick="savePlan(${idx})">Simpan Harga Paket</button>
             </div>
           `).join('')}
@@ -728,10 +754,10 @@
                 <option value="production" ${g.mode === 'production' ? 'selected' : ''}>Production (Live)</option>
               </select>
             </div>
-            <div class="field"><label>Base URL doit.id</label><input id="gwBaseUrl" value="${g.baseUrl}" /></div>
-            <div class="field"><label>API Key (pb_test_ / pb_live_)</label><input id="gwApiKey" type="password" value="${g.apiKey}" /></div>
-            <div class="field"><label>Webhook Signing Secret (PayBridge-Signature)</label><input id="gwWebhookSecret" type="password" value="${g.webhookSecret}" /></div>
-            <div class="field"><label>Info Rekening Transfer Manual</label><input id="gwBank" value="${g.bankInfo}" /></div>
+            <div class="field"><label>Base URL doit.id</label><input id="gwBaseUrl" value="${escHtml(g.baseUrl)}" /></div>
+            <div class="field"><label>API Key (pb_test_ / pb_live_)</label><input id="gwApiKey" type="password" value="${escHtml(g.apiKey)}" /></div>
+            <div class="field"><label>Webhook Signing Secret (PayBridge-Signature)</label><input id="gwWebhookSecret" type="password" value="${escHtml(g.webhookSecret)}" /></div>
+            <div class="field"><label>Info Rekening Transfer Manual</label><input id="gwBank" value="${escHtml(g.bankInfo)}" /></div>
           </div>
           <p style="font-size:12px;color:var(--muted);margin-bottom:12px;">
             Endpoint: <code>POST /v1/payments</code> (header <code>Authorization: Bearer</code> &amp; <code>Idempotency-Key</code>). Webhook memverifikasi header <code>PayBridge-Signature</code> (HMAC-SHA256) untuk event <code>payment.paid</code> &amp; <code>payment.expired</code>.
@@ -750,14 +776,14 @@
             <span class="chip chip-pro">HTTP API v3</span>
           </div>
           <div class="form-grid">
-            <div class="field"><label>Base URL Brevo API</label><input id="emailBaseUrl" value="${s.baseUrl}" /></div>
-            <div class="field"><label>API Key Brevo</label><input id="emailApiKey" type="password" value="${s.apiKey}" placeholder="xkeysib-..." /></div>
-            <div class="field"><label>Email Pengirim Terverifikasi</label><input id="emailSender" value="${s.senderEmail}" /></div>
-            <div class="field"><label>Nama Pengirim</label><input id="emailSenderName" value="${s.senderName}" /></div>
+            <div class="field"><label>Base URL Brevo API</label><input id="emailBaseUrl" value="${escHtml(s.baseUrl)}" /></div>
+            <div class="field"><label>API Key Brevo</label><input id="emailApiKey" type="password" value="${escHtml(s.apiKey)}" placeholder="xkeysib-..." /></div>
+            <div class="field"><label>Email Pengirim Terverifikasi</label><input id="emailSender" value="${escHtml(s.senderEmail)}" /></div>
+            <div class="field"><label>Nama Pengirim</label><input id="emailSenderName" value="${escHtml(s.senderName)}" /></div>
           </div>
           <div class="field" style="margin-bottom:16px;">
             <label>Link Download APK (Google Drive / Play Store)</label>
-            <input id="emailApkUrl" value="${s.apkDownloadUrl}" />
+            <input id="emailApkUrl" value="${escHtml(s.apkDownloadUrl)}" />
           </div>
           <div style="padding:12px 14px;border-radius:8px;background:var(--surface-subtle);border:1px solid var(--border);font-size:12px;color:var(--text-secondary);line-height:1.5;">
             <strong style="color:var(--text);">Aturan kirim otomatis (3 kondisi):</strong><br />
@@ -771,19 +797,19 @@
           <div class="card-title">
             <span>Template Email Transaksional</span>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button class="btn" type="button" onclick="showToast('Simulasi kirim email via Brevo API ke ' + document.getElementById('emailSender').value)">Kirim Test Email</button>
+              <button class="btn" type="button" onclick="sendTestEmail()">Kirim Test Email</button>
               <button class="btn btn-primary" type="button" onclick="saveEmail()">Simpan Konfigurasi</button>
             </div>
           </div>
           <div class="form-grid" style="align-items:start;">
             <div class="field" style="margin-bottom:0;">
               <label>Template Pembelian &amp; Aktivasi Pro (Saat Paid)</label>
-              <textarea id="emailTemplate" style="min-height:280px;font-family:monospace;font-size:12px;line-height:1.55;">${s.template}</textarea>
+              <textarea id="emailTemplate" style="min-height:280px;font-family:monospace;font-size:12px;line-height:1.55;">${escHtml(s.template)}</textarea>
               <span style="font-size:11px;color:var(--muted);">Variabel: <code>{tenant_id}</code>, <code>{outlet_id}</code>, <code>{link_jemput_usaha}</code>, <code>{link_jemput_cabang}</code>, <code>{store_key}</code></span>
             </div>
             <div class="field" style="margin-bottom:0;">
               <label>Template Aktivasi Paket Free (Saat Daftar Web)</label>
-              <textarea id="emailFreeTemplate" style="min-height:280px;font-family:monospace;font-size:12px;line-height:1.55;">${s.freeTemplate}</textarea>
+              <textarea id="emailFreeTemplate" style="min-height:280px;font-family:monospace;font-size:12px;line-height:1.55;">${escHtml(s.freeTemplate)}</textarea>
               <span style="font-size:11px;color:var(--muted);">Variabel: <code>{nama_owner}</code>, <code>{tenant_id}</code>, <code>{outlet_id}</code>, <code>{store_key}</code>, <code>{link_download_apk}</code></span>
             </div>
           </div>
@@ -814,11 +840,11 @@ Tim Simpun</textarea>
             Pengguna aplikasi HP yang sedang online akan menerima notifikasi update otomatis jika versi di sini lebih baru dari versi APK yang terinstal.
           </p>
           <div class="form-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;">
-            <div class="field"><label>Versi Terbaru (contoh: 1.1.0)</label><input id="appLatestVer" value="${av.latest_version || '1.0.0'}" /></div>
-            <div class="field"><label>Build Number (angka naik)</label><input id="appBuildNum" type="number" min="1" value="${av.build_number || 1}" /></div>
+            <div class="field"><label>Versi Terbaru (contoh: 1.1.0)</label><input id="appLatestVer" value="${escHtml(av.latest_version || '1.0.0')}" /></div>
+            <div class="field"><label>Build Number (angka naik)</label><input id="appBuildNum" type="number" min="1" value="${Number(av.build_number || 1)}" /></div>
           </div>
-          <div class="field"><label>Link Download APK (Google Drive / Website)</label><input id="appDownloadUrl" value="${av.download_url || ''}" /></div>
-          <div class="field"><label>Catatan Perubahan (Changelog)</label><textarea id="appChangelog" style="min-height:130px;" placeholder="• Perbaikan bug...&#10;• Fitur baru...">${av.changelog || ''}</textarea></div>
+          <div class="field"><label>Link Download APK (Google Drive / Website)</label><input id="appDownloadUrl" value="${escHtml(av.download_url || '')}" /></div>
+          <div class="field"><label>Catatan Perubahan (Changelog)</label><textarea id="appChangelog" style="min-height:130px;" placeholder="• Perbaikan bug...&#10;• Fitur baru...">${escHtml(av.changelog || '')}</textarea></div>
           <label style="display:flex;align-items:center;gap:8px;margin:8px 0 14px;font-size:13px;font-weight:600;cursor:pointer;">
             <input id="appForceUpdate" type="checkbox" style="width:auto;" ${av.force_update ? 'checked' : ''} />
             Wajib Update (sembunyikan tombol "Nanti" di aplikasi)
@@ -830,8 +856,8 @@ Tim Simpun</textarea>
           <p style="font-size:12.5px;color:var(--muted);margin-bottom:12px;">
             Gunakan bagian ini jika hanya ada pembaruan <strong>tampilan / fitur Web</strong> (tanpa perlu update APK mobile).
           </p>
-          <div class="field"><label>Versi Web Terbaru (contoh: 1.1.0)</label><input id="webVer" value="${av.web_version || '1.0.0'}" /></div>
-          <div class="field"><label>Catatan Update Web</label><textarea id="webChangelog" style="min-height:95px;" placeholder="• Tampilan baru menu...&#10;• Perbaikan laporan...">${av.web_changelog || ''}</textarea></div>
+          <div class="field"><label>Versi Web Terbaru (contoh: 1.1.0)</label><input id="webVer" value="${escHtml(av.web_version || '1.0.0')}" /></div>
+          <div class="field"><label>Catatan Update Web</label><textarea id="webChangelog" style="min-height:95px;" placeholder="• Tampilan baru menu...&#10;• Perbaikan laporan...">${escHtml(av.web_changelog || '')}</textarea></div>
           <button class="btn btn-primary" onclick="saveAppVersion()">Simpan Banner Update Web</button>
         </div>
       `;
@@ -852,9 +878,20 @@ Tim Simpun</textarea>
               ...(options.headers || {})
             }
           });
-          if (!res.ok) return null;
-          return await res.json();
+          if (res.status === 401) {
+            localStorage.removeItem('simpun_admin_token');
+            window.location.replace('login.html');
+            return null;
+          }
+          const data = await res.json().catch(() => null);
+          if (!res.ok) {
+            this.lastError = (data && data.error) ? data.error : `Gagal (HTTP ${res.status})`;
+            return null;
+          }
+          this.lastError = '';
+          return data;
         } catch (_) {
+          this.lastError = 'Tidak dapat terhubung ke server API';
           return null;
         }
       }
@@ -879,9 +916,9 @@ Tim Simpun</textarea>
       if (appVerRes) STATE.appVersion = appVerRes;
       if (tenantsRes && Array.isArray(tenantsRes.tenants)) {
         STATE.tenants = tenantsRes.tenants.map((t) => ({
-          id: t.id, name: t.name, owner: t.owner_name, email: t.owner_email,
+          id: t.id, name: t.name, owner: t.owner_name, phone: t.owner_phone || '', email: t.owner_email,
           source: t.registration_source || 'self',
-          plan: t.plan, outlets: t.max_outlets, maxOutlets: t.max_outlets,
+          plan: t.plan, outlets: Number(t.outlet_count ?? 1), maxOutlets: t.max_outlets,
           status: t.subscription_status,
           expires: t.expires_at ? String(t.expires_at).slice(0, 10) : '-'
         }));
@@ -890,7 +927,8 @@ Tim Simpun</textarea>
         STATE.purchases = purchasesRes.purchases.map((p) => ({
           id: p.invoice_no, tenant: p.tenant_name, plan: p.plan_code,
           cycle: p.billing_cycle, amount: p.amount, method: p.method,
-          status: p.status, date: p.created_at ? String(p.created_at).slice(0, 10) : '-'
+          status: p.status, proofUrl: p.payment_proof_url || '',
+          date: p.created_at ? String(p.created_at).slice(0, 10) : '-'
         }));
       }
       if (plansRes && Array.isArray(plansRes.plans)) {
@@ -1087,10 +1125,19 @@ Tim Simpun</textarea>
     async function extendTenant(id, days) {
       const t = STATE.tenants.find((x) => String(x.id) === String(id));
       if (!t) return;
-      await window.simpunAdminApi.request('/api/v1/admin/tenants', {
-        method: 'PATCH',
-        body: JSON.stringify({ tenant_id: Number(id), plan: 'pro', subscription_status: 'active', extend_days: days })
-      });
+      if (window.simpunAdminApi.token()) {
+        const res = await window.simpunAdminApi.request('/api/v1/admin/tenants', {
+          method: 'PATCH',
+          body: JSON.stringify({ tenant_id: Number(id), plan: 'pro', subscription_status: 'active', extend_days: days })
+        });
+        if (!res || !res.ok) {
+          showToast(window.simpunAdminApi.lastError || 'Gagal memperpanjang akun');
+          return;
+        }
+        await loadLiveAdminData();
+        showToast(`${t.name} diperpanjang +${days} hari Pro`);
+        return;
+      }
       t.plan = 'pro';
       t.status = 'active';
       const base = new Date();
@@ -1104,10 +1151,16 @@ Tim Simpun</textarea>
       const t = STATE.tenants.find((x) => String(x.id) === String(id));
       if (!t) return;
       const nextStatus = t.status === 'active' ? 'suspended' : 'active';
-      await window.simpunAdminApi.request('/api/v1/admin/tenants', {
-        method: 'PATCH',
-        body: JSON.stringify({ tenant_id: Number(id), subscription_status: nextStatus })
-      });
+      if (window.simpunAdminApi.token()) {
+        const res = await window.simpunAdminApi.request('/api/v1/admin/tenants', {
+          method: 'PATCH',
+          body: JSON.stringify({ tenant_id: Number(id), subscription_status: nextStatus })
+        });
+        if (!res || !res.ok) {
+          showToast(window.simpunAdminApi.lastError || 'Gagal mengubah status akun');
+          return;
+        }
+      }
       t.status = nextStatus;
       showToast(`Status ${t.name}: ${t.status}`);
       render();
@@ -1116,9 +1169,18 @@ Tim Simpun</textarea>
     async function confirmPurchase(id) {
       const p = STATE.purchases.find((x) => String(x.id) === String(id));
       if (!p) return;
-      await window.simpunAdminApi.request(`/api/v1/admin/purchases/${encodeURIComponent(id)}/confirm`, {
-        method: 'POST'
-      });
+      if (window.simpunAdminApi.token()) {
+        const res = await window.simpunAdminApi.request(`/api/v1/admin/purchases/${encodeURIComponent(id)}/confirm`, {
+          method: 'POST'
+        });
+        if (!res || !res.ok) {
+          showToast(window.simpunAdminApi.lastError || 'Gagal mengonfirmasi pembayaran');
+          return;
+        }
+        await loadLiveAdminData();
+        showToast(`Pembelian ${id} Lunas — email detail & link APK dikirim via Brevo`);
+        return;
+      }
       p.status = 'paid';
       updateBadges();
       showToast(`Pembelian ${id} Lunas — email detail & link APK dikirim via Brevo`);
@@ -1135,37 +1197,53 @@ Tim Simpun</textarea>
 
     async function savePlan(idx) {
       const plan = STATE.plans[idx];
-      plan.monthly = Number(document.getElementById(`pm_${idx}`).value) || 0;
-      plan.yearly = Number(document.getElementById(`py_${idx}`).value) || 0;
-      plan.maxOutlets = Number(document.getElementById(`po_${idx}`).value) || 1;
-      await window.simpunAdminApi.request('/api/v1/admin/plans', {
-        method: 'PUT',
-        body: JSON.stringify({
-          code: plan.code || (idx === 0 ? 'free' : 'pro'),
-          name: plan.name,
-          monthly_price: plan.monthly,
-          yearly_price: plan.yearly,
-          max_outlets: plan.maxOutlets,
-          is_active: true
-        })
-      });
+      const monthly = Number(document.getElementById(`pm_${idx}`).value) || 0;
+      const yearly = Number(document.getElementById(`py_${idx}`).value) || 0;
+      const maxOutlets = Number(document.getElementById(`po_${idx}`).value) || 1;
+      if (window.simpunAdminApi.token()) {
+        const res = await window.simpunAdminApi.request('/api/v1/admin/plans', {
+          method: 'PUT',
+          body: JSON.stringify({
+            code: plan.code || (idx === 0 ? 'free' : 'pro'),
+            name: plan.name,
+            monthly_price: monthly,
+            yearly_price: yearly,
+            max_outlets: maxOutlets,
+            is_active: true
+          })
+        });
+        if (!res || !res.ok) {
+          showToast(window.simpunAdminApi.lastError || 'Gagal menyimpan harga paket');
+          return;
+        }
+      }
+      plan.monthly = monthly;
+      plan.yearly = yearly;
+      plan.maxOutlets = maxOutlets;
       showToast(`Harga paket ${plan.name} disimpan`);
     }
 
     async function saveGateway() {
-      STATE.gateway.provider = document.getElementById('gwProvider').value;
-      STATE.gateway.mode = document.getElementById('gwMode').value;
-      STATE.gateway.baseUrl = document.getElementById('gwBaseUrl').value;
-      STATE.gateway.bankInfo = document.getElementById('gwBank').value;
-      const payload = { doit_base_url: STATE.gateway.baseUrl };
+      const baseUrl = document.getElementById('gwBaseUrl').value.trim();
+      const payload = { doit_base_url: baseUrl };
       const apiKeyEl = document.getElementById('gwApiKey');
       const whEl = document.getElementById('gwWebhookSecret');
       if (apiKeyEl && apiKeyEl.value && !apiKeyEl.value.includes('••')) payload.doit_api_key = apiKeyEl.value.trim();
       if (whEl && whEl.value && !whEl.value.includes('••')) payload.doit_webhook_secret = whEl.value.trim();
-      await window.simpunAdminApi.request('/api/v1/admin/settings/gateway', {
-        method: 'PUT',
-        body: JSON.stringify(payload)
-      });
+      if (window.simpunAdminApi.token()) {
+        const res = await window.simpunAdminApi.request('/api/v1/admin/settings/gateway', {
+          method: 'PUT',
+          body: JSON.stringify(payload)
+        });
+        if (!res || !res.ok) {
+          showToast(window.simpunAdminApi.lastError || 'Gagal menyimpan pengaturan doit.id');
+          return;
+        }
+      }
+      STATE.gateway.provider = document.getElementById('gwProvider').value;
+      STATE.gateway.mode = document.getElementById('gwMode').value;
+      STATE.gateway.baseUrl = baseUrl;
+      STATE.gateway.bankInfo = document.getElementById('gwBank').value;
       showToast('Pengaturan doit.id disimpan');
     }
 
@@ -1179,33 +1257,134 @@ Tim Simpun</textarea>
         web_version: (document.getElementById('webVer') ? document.getElementById('webVer').value.trim() : '1.0.0'),
         web_changelog: (document.getElementById('webChangelog') ? document.getElementById('webChangelog').value.trim() : '')
       };
+      if (window.simpunAdminApi.token()) {
+        const res = await window.simpunAdminApi.request('/api/v1/admin/settings/app-version', {
+          method: 'PUT',
+          body: JSON.stringify(payload)
+        });
+        if (!res || !res.ok) {
+          showToast(window.simpunAdminApi.lastError || 'Gagal menyimpan info update aplikasi');
+          return;
+        }
+      }
       STATE.appVersion = payload;
-      await window.simpunAdminApi.request('/api/v1/admin/settings/app-version', {
-        method: 'PUT',
-        body: JSON.stringify(payload)
-      });
       showToast(`Rilis APK v${payload.latest_version} & Web v${payload.web_version} disimpan`);
     }
 
     async function saveEmail() {
-      STATE.email.baseUrl = document.getElementById('emailBaseUrl').value;
-      STATE.email.senderEmail = document.getElementById('emailSender').value;
-      STATE.email.senderName = document.getElementById('emailSenderName').value;
-      STATE.email.apkDownloadUrl = document.getElementById('emailApkUrl').value;
-      STATE.email.template = document.getElementById('emailTemplate').value;
       const payload = {
-        brevo_base_url: STATE.email.baseUrl,
-        brevo_sender_email: STATE.email.senderEmail,
-        brevo_sender_name: STATE.email.senderName,
-        apk_download_url: STATE.email.apkDownloadUrl
+        brevo_base_url: document.getElementById('emailBaseUrl').value.trim(),
+        brevo_sender_email: document.getElementById('emailSender').value.trim(),
+        brevo_sender_name: document.getElementById('emailSenderName').value.trim(),
+        apk_download_url: document.getElementById('emailApkUrl').value.trim()
       };
       const apiKeyEl = document.getElementById('emailApiKey');
       if (apiKeyEl && apiKeyEl.value && !apiKeyEl.value.includes('••')) payload.brevo_api_key = apiKeyEl.value.trim();
-      await window.simpunAdminApi.request('/api/v1/admin/settings/email', {
-        method: 'PUT',
-        body: JSON.stringify(payload)
-      });
+      if (window.simpunAdminApi.token()) {
+        const res = await window.simpunAdminApi.request('/api/v1/admin/settings/email', {
+          method: 'PUT',
+          body: JSON.stringify(payload)
+        });
+        if (!res || !res.ok) {
+          showToast(window.simpunAdminApi.lastError || 'Gagal menyimpan konfigurasi Brevo API');
+          return;
+        }
+      }
+      STATE.email.baseUrl = payload.brevo_base_url;
+      STATE.email.senderEmail = payload.brevo_sender_email;
+      STATE.email.senderName = payload.brevo_sender_name;
+      STATE.email.apkDownloadUrl = payload.apk_download_url;
+      STATE.email.template = document.getElementById('emailTemplate').value;
       showToast('Konfigurasi Brevo API disimpan');
+    }
+
+    async function sendTestEmail() {
+      const toEmail = (document.getElementById('emailSender')?.value || '').trim();
+      if (!toEmail || !toEmail.includes('@')) {
+        showToast('Isi alamat Email Pengirim Terverifikasi terlebih dahulu');
+        return;
+      }
+      if (!window.simpunAdminApi.token()) {
+        showToast(`Mode preview lokal — test email akan dikirim ke ${toEmail} saat terhubung ke server`);
+        return;
+      }
+      const res = await window.simpunAdminApi.request('/api/v1/admin/settings/email/test', {
+        method: 'POST',
+        body: JSON.stringify({ to_email: toEmail })
+      });
+      if (!res || !res.ok) {
+        showToast(window.simpunAdminApi.lastError || 'Gagal mengirim test email');
+        return;
+      }
+      showToast(`Test email berhasil dikirim ke ${res.to_email || toEmail}`);
+    }
+
+    async function viewPaymentProof(proofUrl) {
+      if (!proofUrl || !String(proofUrl).startsWith('/api/v1/admin/uploads/')) {
+        showToast('URL bukti bayar tidak valid');
+        return;
+      }
+      const token = window.simpunAdminApi.token();
+      if (!token) {
+        showToast('Login Super Admin diperlukan untuk membuka bukti bayar');
+        return;
+      }
+      try {
+        const res = await fetch(proofUrl, {
+          headers: { 'Authorization': 'Bearer ' + token }
+        });
+        if (res.status === 401) {
+          localStorage.removeItem('simpun_admin_token');
+          window.location.replace('login.html');
+          return;
+        }
+        if (!res.ok) {
+          showToast(`Gagal membuka bukti bayar (HTTP ${res.status})`);
+          return;
+        }
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const w = window.open(blobUrl, '_blank', 'noopener');
+        if (!w) {
+          const a = document.createElement('a');
+          a.href = blobUrl;
+          a.download = proofUrl.split('/').pop() || 'bukti-bayar';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        }
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+      } catch (_) {
+        showToast('Tidak dapat mengunduh file bukti bayar');
+      }
+    }
+
+    function exportRevenueCsv() {
+      const paid = STATE.purchases.filter((p) => p.status === 'paid');
+      if (!paid.length) {
+        showToast('Belum ada transaksi lunas untuk diekspor');
+        return;
+      }
+      const csvCell = (val) => {
+        let s = String(val ?? '');
+        if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+        return '"' + s.replace(/"/g, '""') + '"';
+      };
+      const rows = [
+        ['Invoice', 'Tanggal', 'Usaha', 'Paket', 'Siklus', 'Metode', 'Nominal'],
+        ...paid.map((p) => [p.id, p.date, p.tenant, p.plan, p.cycle || '-', p.method, p.amount])
+      ];
+      const csv = '\uFEFF' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `pendapatan-simpun-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      showToast(`Export CSV selesai (${paid.length} transaksi lunas)`);
     }
 
     function render() {

@@ -4,12 +4,17 @@ After=network.target postgresql.service
 
 [Service]
 Type=simple
+User=simpun
+Group=simpun
 WorkingDirectory=/opt/simpun
 EnvironmentFile=/opt/simpun/.env
 ExecStart=/opt/simpun/simpun-api
 Restart=always
 RestartSec=3
 NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/simpun/uploads
 LimitNOFILE=4096
 
 [Install]

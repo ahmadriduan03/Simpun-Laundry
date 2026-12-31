@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"log"
 	"net/http"
@@ -97,7 +98,7 @@ func (s *Server) ActivateSubscriptionPaid(ctx context.Context, invoiceNo string)
 		if expiresAt != nil {
 			expText = expiresAt.Format("02 Jan 2006")
 		}
-		html := fmt.Sprintf(`
+		htmlBody := fmt.Sprintf(`
 			<h2>Pembayaran Simpun Terverifikasi</h2>
 			<p>Halo <b>%s</b>, paket <b>%s</b> untuk <b>%s</b> telah aktif.</p>
 			<ul>
@@ -114,9 +115,9 @@ func (s *Server) ActivateSubscriptionPaid(ctx context.Context, invoiceNo string)
 				<li>Form Jemput Cabang Utama (Bio IG / WA Cabang): <a href="%s">%s</a></li>
 			</ul>
 			<p>Ambil <b>Store Key</b> Cabang Utama Anda di Dashboard Owner &rarr; Kelola Cabang. Saat pertama kali membuka aplikasi HP, masukkan <b>Store Key</b> tersebut pada layar onboarding lalu <b>buat sendiri Username &amp; Password Owner</b> untuk HP itu (tanpa password default). Semua fitur <b>Pro</b> otomatis terbuka di cabang utama maupun cabang tambahan.</p>
-		`, ownerName, planCode, tenantName, invoiceNo, amount, expText, tenantID, mainOutletID, domain, domain, ownerEmail, apkURL, apkURL, pickupAllURL, pickupAllURL, pickupMainURL, pickupMainURL)
+		`, html.EscapeString(ownerName), html.EscapeString(planCode), html.EscapeString(tenantName), html.EscapeString(invoiceNo), amount, expText, tenantID, mainOutletID, domain, domain, html.EscapeString(ownerEmail), html.EscapeString(apkURL), html.EscapeString(apkURL), pickupAllURL, pickupAllURL, pickupMainURL, pickupMainURL)
 
-		if err := s.SendBrevoEmail(ctx, ownerEmail, ownerName, "Aktivasi Simpun Pro - "+invoiceNo, html); err != nil {
+		if err := s.SendBrevoEmail(ctx, ownerEmail, ownerName, "Aktivasi Simpun Pro - "+invoiceNo, htmlBody); err != nil {
 			log.Printf("gagal kirim email Brevo untuk %s: %v", invoiceNo, err)
 			return nil // pembayaran tetap sah meskipun email gagal sementara
 		}

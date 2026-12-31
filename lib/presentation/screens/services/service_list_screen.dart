@@ -95,6 +95,7 @@ class _ServiceListScreenState extends State<ServiceListScreen> {
           Expanded(
             child: BlocConsumer<ServiceCubit, ServiceState>(
               listener: (context, state) {
+                if (ModalRoute.of(context)?.isCurrent != true) return;
                 if (state is ServiceOperationSuccess) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(

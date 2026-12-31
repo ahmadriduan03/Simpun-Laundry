@@ -9,7 +9,7 @@ class AppConstants {
 
   // Database
   static const String databaseName = 'laundryfull.db';
-  static const int databaseVersion = 6;
+  static const int databaseVersion = 7;
 
   // Invoice
   static const String defaultInvoicePrefix = 'LNDR';
@@ -36,7 +36,7 @@ class AppConstants {
 
   // Validation
   static const int minPasswordLength = 6;
-  static const int maxPasswordLength = 20;
+  static const int maxPasswordLength = 128;
   static const int minUsernameLength = 3;
   static const int maxUsernameLength = 20;
 
@@ -71,6 +71,6 @@ class AppConstants {
 
   // Default Laundry Info
   static const String defaultLaundryName = 'Simpun';
-  static const String defaultLaundryAddress = 'Jalan Palagan Jago Flutter, Sleman, DIY';
-  static const String defaultLaundryPhone = '6285640899224';
+  static const String defaultLaundryAddress = 'Belum diatur';
+  static const String defaultLaundryPhone = '-';
 }

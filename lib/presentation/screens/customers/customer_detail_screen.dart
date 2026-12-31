@@ -16,72 +16,81 @@ class CustomerDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Detail Pelanggan'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.edit),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => BlocProvider.value(
-                    value: context.read<CustomerCubit>(),
-                    child: CustomerFormScreen(customer: customer),
-                  ),
-                ),
-              );
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.delete),
-            onPressed: () => _showDeleteDialog(context),
-          ),
-        ],
-      ),
-      body: BlocListener<CustomerCubit, CustomerState>(
-        listener: (context, state) {
-          if (state is CustomerOperationSuccess &&
-              state.message.contains('dihapus')) {
-            Navigator.pop(context);
-          } else if (state is CustomerError) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(state.message),
-                backgroundColor: AppColors.error,
+    return BlocConsumer<CustomerCubit, CustomerState>(
+      listener: (context, state) {
+        if (state is CustomerOperationSuccess &&
+            state.message.contains('dihapus')) {
+          Navigator.pop(context);
+        } else if (state is CustomerError) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(state.message),
+              backgroundColor: AppColors.error,
+            ),
+          );
+        }
+      },
+      builder: (context, state) {
+        final current = context
+                .read<CustomerCubit>()
+                .customers
+                .where((c) => c.id == customer.id)
+                .firstOrNull ??
+            customer;
+
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('Detail Pelanggan'),
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.edit),
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => BlocProvider.value(
+                        value: context.read<CustomerCubit>(),
+                        child: CustomerFormScreen(customer: current),
+                      ),
+                    ),
+                  );
+                },
               ),
-            );
-          }
-        },
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Customer header card
-              _buildHeaderCard(context),
-              const SizedBox(height: 16),
-
-              // Statistics card
-              _buildStatisticsCard(),
-              const SizedBox(height: 16),
-
-              // Contact info card
-              _buildContactCard(),
-              const SizedBox(height: 16),
-
-              // Notes card (if exists)
-              if (customer.notes != null && customer.notes!.isNotEmpty)
-                _buildNotesCard(),
+              IconButton(
+                icon: const Icon(Icons.delete),
+                onPressed: () => _showDeleteDialog(context, current),
+              ),
             ],
           ),
-        ),
-      ),
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Customer header card
+                _buildHeaderCard(context, current),
+                const SizedBox(height: 16),
+
+                // Statistics card
+                _buildStatisticsCard(current),
+                const SizedBox(height: 16),
+
+                // Contact info card
+                _buildContactCard(current),
+                const SizedBox(height: 16),
+
+                // Notes card (if exists)
+                if (current.notes != null && current.notes!.isNotEmpty)
+                  _buildNotesCard(current),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
-  Widget _buildHeaderCard(BuildContext context) {
+  Widget _buildHeaderCard(BuildContext context, Customer current) {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(20),
@@ -90,13 +99,15 @@ class CustomerDetailScreen extends StatelessWidget {
             // Avatar
             CircleAvatar(
               radius: 36,
-              backgroundColor: customer.isLoyalCustomer
+              backgroundColor: current.isLoyalCustomer
                   ? AppColors.warning.withValues(alpha: 0.1)
                   : AppColors.primary.withValues(alpha: 0.1),
-              child: customer.isLoyalCustomer
+              child: current.isLoyalCustomer
                   ? const Icon(Icons.star, color: AppColors.warning, size: 36)
                   : Text(
-                      customer.name.substring(0, 1).toUpperCase(),
+                      current.name.isNotEmpty
+                          ? current.name.substring(0, 1).toUpperCase()
+                          : '?',
                       style: GoogleFonts.poppins(
                         fontSize: 28,
                         fontWeight: FontWeight.bold,
@@ -111,13 +122,13 @@ class CustomerDetailScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    customer.name,
+                    current.name,
                     style: GoogleFonts.poppins(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-                  if (customer.isLoyalCustomer)
+                  if (current.isLoyalCustomer)
                     Container(
                       margin: const EdgeInsets.only(top: 4),
                       padding: const EdgeInsets.symmetric(
@@ -157,7 +168,7 @@ class CustomerDetailScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildStatisticsCard() {
+  Widget _buildStatisticsCard(Customer current) {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -178,7 +189,7 @@ class CustomerDetailScreen extends StatelessWidget {
                   child: _buildStatItem(
                     icon: Icons.shopping_bag_outlined,
                     label: 'Total Order',
-                    value: '${customer.totalOrders}',
+                    value: '${current.totalOrders}',
                     color: AppColors.info,
                   ),
                 ),
@@ -186,7 +197,7 @@ class CustomerDetailScreen extends StatelessWidget {
                   child: _buildStatItem(
                     icon: Icons.payments_outlined,
                     label: 'Total Belanja',
-                    value: CurrencyFormatter.format(customer.totalSpent),
+                    value: CurrencyFormatter.format(current.totalSpent),
                     color: AppColors.success,
                   ),
                 ),
@@ -199,8 +210,8 @@ class CustomerDetailScreen extends StatelessWidget {
                   child: _buildStatItem(
                     icon: Icons.calendar_today_outlined,
                     label: 'Bergabung',
-                    value: customer.createdAt != null
-                        ? DateFormatter.formatDate(customer.createdAt!)
+                    value: current.createdAt != null
+                        ? DateFormatter.formatDate(current.createdAt!)
                         : '-',
                     color: AppColors.textSecondary,
                   ),
@@ -209,8 +220,8 @@ class CustomerDetailScreen extends StatelessWidget {
                   child: _buildStatItem(
                     icon: Icons.update_outlined,
                     label: 'Order Terakhir',
-                    value: customer.lastOrderDate != null
-                        ? DateFormatter.formatDate(customer.lastOrderDate!)
+                    value: current.lastOrderDate != null
+                        ? DateFormatter.formatDate(current.lastOrderDate!)
                         : 'Belum ada',
                     color: AppColors.textSecondary,
                   ),
@@ -265,7 +276,7 @@ class CustomerDetailScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildContactCard() {
+  Widget _buildContactCard(Customer current) {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -283,13 +294,13 @@ class CustomerDetailScreen extends StatelessWidget {
             _buildContactItem(
               icon: Icons.phone_outlined,
               label: 'Nomor HP',
-              value: customer.phone ?? '-',
+              value: current.phone ?? '-',
             ),
             const Divider(height: 24),
             _buildContactItem(
               icon: Icons.location_on_outlined,
               label: 'Alamat',
-              value: customer.address ?? '-',
+              value: current.address ?? '-',
             ),
           ],
         ),
@@ -332,7 +343,7 @@ class CustomerDetailScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildNotesCard() {
+  Widget _buildNotesCard(Customer current) {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -348,7 +359,7 @@ class CustomerDetailScreen extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              customer.notes!,
+              current.notes!,
               style: GoogleFonts.poppins(
                 fontSize: 14,
                 color: AppColors.textSecondary,
@@ -360,13 +371,13 @@ class CustomerDetailScreen extends StatelessWidget {
     );
   }
 
-  void _showDeleteDialog(BuildContext context) {
+  void _showDeleteDialog(BuildContext context, Customer current) {
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Hapus Pelanggan'),
         content: Text(
-          'Apakah Anda yakin ingin menghapus pelanggan "${customer.name}"?\n\nData pelanggan akan dihapus permanen.',
+          'Apakah Anda yakin ingin menghapus pelanggan "${current.name}"?\n\nData pelanggan akan dihapus permanen.',
         ),
         actions: [
           TextButton(
@@ -376,7 +387,7 @@ class CustomerDetailScreen extends StatelessWidget {
           TextButton(
             onPressed: () {
               Navigator.pop(dialogContext);
-              context.read<CustomerCubit>().deleteCustomer(customer.id!);
+              context.read<CustomerCubit>().deleteCustomer(current.id!);
             },
             style: TextButton.styleFrom(foregroundColor: AppColors.error),
             child: const Text('Hapus'),

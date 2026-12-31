@@ -50,6 +50,12 @@ class MachineRepository {
     DateTime? nextServiceDate,
     String? notes,
   }) async {
+    if (description.trim().isEmpty) {
+      throw Exception('Deskripsi servis wajib diisi');
+    }
+    if (cost < 0) {
+      throw Exception('Biaya servis tidak boleh negatif');
+    }
     final db = await _databaseHelper.database;
     final now = DateTime.now();
 

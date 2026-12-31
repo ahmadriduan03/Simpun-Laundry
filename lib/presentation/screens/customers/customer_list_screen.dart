@@ -82,6 +82,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
           Expanded(
             child: BlocConsumer<CustomerCubit, CustomerState>(
               listener: (context, state) {
+                if (ModalRoute.of(context)?.isCurrent != true) return;
                 if (state is CustomerOperationSuccess) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(

@@ -153,7 +153,17 @@ class _BackupScreenState extends State<BackupScreen> {
                   ),
                 ),
               ..._files.map((file) {
-                final stat = file.statSync();
+                FileStat? stat;
+                try {
+                  if (file.existsSync()) {
+                    stat = file.statSync();
+                  }
+                } catch (_) {
+                  stat = null;
+                }
+                if (stat == null) {
+                  return const SizedBox.shrink();
+                }
                 return Card(
                   margin: const EdgeInsets.only(bottom: AppSpacing.sm),
                   child: Padding(

@@ -1,10 +1,10 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_laundry_offline_app/core/services/tracking_sync_service.dart';
 import 'package:flutter_laundry_offline_app/core/utils/currency_formatter.dart';
 import 'package:flutter_laundry_offline_app/data/models/order.dart';
 import 'package:flutter_laundry_offline_app/data/models/order_item.dart';
 import 'package:flutter_laundry_offline_app/data/models/payment.dart';
 import 'package:flutter_laundry_offline_app/data/repositories/customer_repository.dart';
-import 'package:flutter_laundry_offline_app/data/repositories/deposit_repository.dart';
 import 'package:flutter_laundry_offline_app/data/repositories/order_repository.dart';
 import 'package:flutter_laundry_offline_app/data/repositories/payment_repository.dart';
 import 'package:flutter_laundry_offline_app/logic/cubits/order/order_state.dart';
@@ -13,26 +13,25 @@ class OrderCubit extends Cubit<OrderState> {
   final OrderRepository _orderRepository;
   final PaymentRepository _paymentRepository;
   final CustomerRepository _customerRepository;
-  final DepositRepository _depositRepository;
   List<Order> _orders = [];
   OrderStatus? _currentFilter;
   static const int _pageSize = 20;
   bool _hasMore = true;
+  bool _isLoadingMore = false;
 
   OrderCubit({
     OrderRepository? orderRepository,
     PaymentRepository? paymentRepository,
     CustomerRepository? customerRepository,
-    DepositRepository? depositRepository,
   })  : _orderRepository = orderRepository ?? OrderRepository(),
         _paymentRepository = paymentRepository ?? PaymentRepository(),
         _customerRepository = customerRepository ?? CustomerRepository(),
-        _depositRepository = depositRepository ?? DepositRepository(),
         super(const OrderInitial());
 
   List<Order> get orders => _orders;
   OrderStatus? get currentFilter => _currentFilter;
   bool get hasMore => _hasMore;
+  bool get isLoadingMore => _isLoadingMore;
 
   /// Load all orders with optional filter (first page)
   Future<void> loadOrders({OrderStatus? status}) async {
@@ -57,12 +56,15 @@ class OrderCubit extends Cubit<OrderState> {
 
   /// Load more orders (pagination)
   Future<void> loadMoreOrders() async {
-    if (!_hasMore) return;
+    if (!_hasMore || _isLoadingMore) return;
 
-    final currentState = state;
-    if (currentState is! OrderLoaded || currentState.isLoadingMore) return;
-
-    emit(currentState.copyWith(isLoadingMore: true));
+    _isLoadingMore = true;
+    emit(OrderLoaded(
+      _orders,
+      filterStatus: _currentFilter,
+      hasMore: _hasMore,
+      isLoadingMore: true,
+    ));
 
     try {
       final newOrders = await _orderRepository.getAllOrders(
@@ -81,7 +83,14 @@ class OrderCubit extends Cubit<OrderState> {
         isLoadingMore: false,
       ));
     } catch (e) {
-      emit(currentState.copyWith(isLoadingMore: false));
+      emit(OrderLoaded(
+        _orders,
+        filterStatus: _currentFilter,
+        hasMore: _hasMore,
+        isLoadingMore: false,
+      ));
+    } finally {
+      _isLoadingMore = false;
     }
   }
 
@@ -119,7 +128,7 @@ class OrderCubit extends Cubit<OrderState> {
     emit(const OrderLoading());
 
     try {
-      // Validate
+      // Validate sebelum menyentuh tabel customers (cegah pelanggan hantu bila order gagal)
       if (customerName.trim().isEmpty) {
         emit(const OrderError('Nama customer tidak boleh kosong'));
         return;
@@ -128,26 +137,6 @@ class OrderCubit extends Cubit<OrderState> {
         emit(const OrderError('Minimal 1 item harus dipilih'));
         return;
       }
-
-      // If manual input (no customerId), save customer to database
-      int? finalCustomerId = customerId;
-      if (finalCustomerId == null) {
-        try {
-          final customer = customerPhone != null && customerPhone.trim().isNotEmpty
-              ? await _customerRepository.getOrCreateByPhone(
-                  name: customerName,
-                  phone: customerPhone,
-                )
-              : await _customerRepository.getOrCreateByName(
-                  name: customerName,
-                );
-          finalCustomerId = customer.id;
-        } catch (e) {
-          // If customer creation fails, continue without customerId
-          // This allows order creation even if customer save fails
-        }
-      }
-
       if (initialPayment < 0) {
         emit(const OrderError('Jumlah bayar tidak valid'));
         return;
@@ -186,7 +175,8 @@ class OrderCubit extends Cubit<OrderState> {
       // Yang dicatat sebagai "paid" di order adalah maksimal = totalPrice
       final paidAmount = initialPayment > totalPrice ? totalPrice : initialPayment;
 
-      // Validasi saldo Deposit sebelum order dibuat
+      // Validasi saldo Deposit SEBELUM membuat pelanggan baru atau menyimpan order
+      int? finalCustomerId = customerId;
       if (paymentMethod == PaymentMethod.deposit && paidAmount > 0) {
         if (finalCustomerId == null) {
           emit(const OrderError('Pilih pelanggan terdaftar untuk pembayaran Deposit'));
@@ -205,6 +195,28 @@ class OrderCubit extends Cubit<OrderState> {
         }
       }
 
+      // Baru simpan pelanggan manual setelah semua validasi order lolos
+      if (finalCustomerId == null) {
+        try {
+          final customer = customerPhone != null && customerPhone.trim().isNotEmpty
+              ? await _customerRepository.getOrCreateByPhone(
+                  name: customerName,
+                  phone: customerPhone,
+                )
+              : await _customerRepository.getOrCreateByName(
+                  name: customerName,
+                );
+          finalCustomerId = customer.id;
+        } catch (e) {
+          // If customer creation fails, continue without customerId
+          // This allows order creation even if customer save fails
+        }
+      }
+
+      final isDeliveryOrder =
+          (pickupAddress != null && pickupAddress.trim().isNotEmpty) ||
+              deliveryFee > 0;
+
       // Create order
       final order = Order(
         invoiceNo: '', // dibuat di dalam transaksi penyimpanan
@@ -219,6 +231,7 @@ class OrderCubit extends Cubit<OrderState> {
         totalPrice: totalPrice,
         discount: discount,
         deliveryFee: deliveryFee > 0 ? deliveryFee : 0,
+        isDelivery: isDeliveryOrder,
         paid: paidAmount,
         notes: notes?.trim(),
         pickupAddress: pickupAddress?.trim(),
@@ -238,27 +251,15 @@ class OrderCubit extends Cubit<OrderState> {
         );
       }
 
-      // Save to database
+      // Save to database (termasuk pemotongan saldo deposit secara atomik bila metode Deposit)
       final createdOrder = await _orderRepository.createOrder(
         order: order,
         items: pricedItems,
         initialPayment: payment,
       );
 
-      // Potong saldo deposit otomatis & catat di deposit_transactions
-      if (paymentMethod == PaymentMethod.deposit &&
-          paidAmount > 0 &&
-          finalCustomerId != null) {
-        await _depositRepository.adjustBalance(
-          customerId: finalCustomerId,
-          amount: paidAmount,
-          isTopUp: false,
-          orderId: createdOrder.id,
-          notes: 'Bayar ${createdOrder.invoiceNo}',
-        );
-      }
-
       emit(OrderCreated(createdOrder));
+      TrackingSyncService().triggerBackgroundSync();
 
       // Reload orders
       await loadOrders(status: _currentFilter);
@@ -269,16 +270,23 @@ class OrderCubit extends Cubit<OrderState> {
 
   /// Update order status
   Future<void> updateStatus(int orderId, OrderStatus newStatus) async {
+    final prevDetail = state is OrderDetailLoaded
+        ? (state as OrderDetailLoaded).order
+        : null;
     emit(const OrderLoading());
 
     try {
       await _orderRepository.updateOrderStatus(orderId, newStatus);
+      TrackingSyncService().triggerBackgroundSync();
       emit(OrderOperationSuccess('Status berhasil diubah ke ${newStatus.displayName}'));
 
       // Reload orders
       await loadOrders(status: _currentFilter);
     } catch (e) {
       emit(OrderError(e.toString().replaceAll('Exception: ', '')));
+      if (prevDetail != null) {
+        emit(OrderDetailLoaded(prevDetail));
+      }
     }
   }
 
@@ -291,19 +299,31 @@ class OrderCubit extends Cubit<OrderState> {
     String? notes,
     int? receivedBy,
   }) async {
+    final prevDetail = state is OrderDetailLoaded
+        ? (state as OrderDetailLoaded).order
+        : null;
     emit(const OrderLoading());
+
+    void recoverDetail(Order? fallbackOrder) {
+      final target = fallbackOrder ?? prevDetail;
+      if (target != null) {
+        emit(OrderDetailLoaded(target));
+      }
+    }
 
     try {
       // Get order to check remaining payment
       final order = await _orderRepository.getOrderById(orderId);
       if (order == null) {
         emit(const OrderError('Order tidak ditemukan'));
+        recoverDetail(null);
         return;
       }
 
       final remaining = order.remainingPayment;
       if (remaining <= 0) {
         emit(const OrderError('Order sudah lunas'));
+        recoverDetail(order);
         return;
       }
 
@@ -317,17 +337,20 @@ class OrderCubit extends Cubit<OrderState> {
           emit(const OrderError(
             'Order ini belum terhubung ke pelanggan terdaftar untuk pembayaran Deposit',
           ));
+          recoverDetail(order);
           return;
         }
         final customer = await _customerRepository.getCustomerById(order.customerId!);
         if (customer == null) {
           emit(const OrderError('Pelanggan tidak ditemukan'));
+          recoverDetail(order);
           return;
         }
         if (customer.depositBalance < effectiveAmount) {
           emit(OrderError(
             'Saldo deposit tidak mencukupi (tersedia ${CurrencyFormatter.format(customer.depositBalance)})',
           ));
+          recoverDetail(order);
           return;
         }
       }
@@ -342,20 +365,9 @@ class OrderCubit extends Cubit<OrderState> {
         receivedBy: receivedBy,
       );
 
+      // Simpan pembayaran (termasuk pemotongan saldo deposit secara atomik bila metode Deposit)
       final saved = await _paymentRepository.addPayment(payment);
-
-      // Potong saldo deposit otomatis & catat di deposit_transactions
-      if (method == PaymentMethod.deposit &&
-          effectiveAmount > 0 &&
-          order.customerId != null) {
-        await _depositRepository.adjustBalance(
-          customerId: order.customerId!,
-          amount: effectiveAmount,
-          isTopUp: false,
-          orderId: orderId,
-          notes: 'Pelunasan ${order.invoiceNo}',
-        );
-      }
+      TrackingSyncService().triggerBackgroundSync();
 
       emit(OrderOperationSuccess(saved.change > 0
           ? 'Pembayaran berhasil. Kembalian ${CurrencyFormatter.format(saved.change)}'
@@ -365,36 +377,52 @@ class OrderCubit extends Cubit<OrderState> {
       await loadOrderDetail(orderId);
     } catch (e) {
       emit(OrderError(e.toString().replaceAll('Exception: ', '')));
+      recoverDetail(null);
     }
   }
 
   /// Delete order
   Future<void> deleteOrder(int orderId) async {
+    final prevDetail = state is OrderDetailLoaded
+        ? (state as OrderDetailLoaded).order
+        : null;
     emit(const OrderLoading());
 
     try {
       await _orderRepository.deleteOrder(orderId);
+      TrackingSyncService().triggerBackgroundSync();
       emit(const OrderOperationSuccess('Order berhasil dihapus'));
 
       // Reload orders
       await loadOrders(status: _currentFilter);
     } catch (e) {
       emit(OrderError(e.toString().replaceAll('Exception: ', '')));
+      if (prevDetail != null) {
+        emit(OrderDetailLoaded(prevDetail));
+      } else {
+        emit(OrderLoaded(_orders, filterStatus: _currentFilter, hasMore: _hasMore));
+      }
     }
   }
 
-  /// Search orders
-  Future<void> searchOrders(String query) async {
+  /// Search orders (menghormati filter status yang sedang aktif)
+  Future<void> searchOrders(String query, {OrderStatus? status}) async {
+    final effectiveFilter = status ?? _currentFilter;
+    _currentFilter = effectiveFilter;
     emit(const OrderLoading());
 
     try {
       if (query.trim().isEmpty) {
-        await loadOrders(status: _currentFilter);
+        await loadOrders(status: effectiveFilter);
         return;
       }
 
-      _orders = await _orderRepository.searchOrders(query);
-      emit(OrderLoaded(_orders));
+      _orders = await _orderRepository.searchOrders(
+        query,
+        status: effectiveFilter,
+      );
+      _hasMore = false;
+      emit(OrderLoaded(_orders, filterStatus: effectiveFilter, hasMore: false));
     } catch (e) {
       emit(OrderError(e.toString().replaceAll('Exception: ', '')));
     }

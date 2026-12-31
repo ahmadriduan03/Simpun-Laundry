@@ -25,5 +25,14 @@ func Connect(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 	if err != nil {
 		return nil, fmt.Errorf("connect PostgreSQL: %w", err)
 	}
+	pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := pool.Ping(pingCtx); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("ping PostgreSQL: %w", err)
+	}
+	// Migrasi kolom ringan & idempotent untuk VPS yang sudah jalan sebelumnya.
+	_, _ = pool.Exec(pingCtx, `ALTER TABLE expenses ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ`)
+	_, _ = pool.Exec(pingCtx, `ALTER TABLE tenants ADD COLUMN IF NOT EXISTS registration_source TEXT NOT NULL DEFAULT 'self'`)
 	return pool, nil
 }

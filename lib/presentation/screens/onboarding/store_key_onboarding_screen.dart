@@ -8,6 +8,7 @@ import 'package:flutter_laundry_offline_app/data/database/database_helper.dart';
 import 'package:flutter_laundry_offline_app/data/models/user.dart';
 import 'package:flutter_laundry_offline_app/data/repositories/user_repository.dart';
 import 'package:flutter_laundry_offline_app/logic/cubits/auth/auth_cubit.dart';
+import 'package:flutter_laundry_offline_app/logic/cubits/auth/auth_state.dart';
 
 /// Onboarding 2 langkah (Solusi 2 — tanpa password default owner/admin123):
 /// 1. Hubungkan Cabang via Store Key 8 karakter (atau lewati untuk mode offline).
@@ -198,6 +199,18 @@ class _StoreKeyOnboardingScreenState extends State<StoreKeyOnboardingScreen> {
       );
       if (existingOwners.isNotEmpty) {
         final ownerId = existingOwners.first['id'] as int;
+        final conflict = await db.query(
+          'users',
+          columns: ['id'],
+          where: 'username = ? AND id != ?',
+          whereArgs: [username, ownerId],
+          limit: 1,
+        );
+        if (conflict.isNotEmpty) {
+          throw Exception(
+            'Username "$username" sudah dipakai akun lain di cabang ini. Gunakan username berbeda.',
+          );
+        }
         await db.update(
           'users',
           {
@@ -219,11 +232,26 @@ class _StoreKeyOnboardingScreenState extends State<StoreKeyOnboardingScreen> {
         );
       }
 
+      if (!mounted) return;
+      final authCubit = context.read<AuthCubit>();
+      await authCubit.login(username, password);
+      if (!mounted) return;
+      final authState = authCubit.state;
+      if (authState is! AuthAuthenticated) {
+        final msg = authState is AuthError
+            ? authState.message
+            : 'Gagal masuk otomatis dengan akun Owner baru. Silakan coba lagi.';
+        setState(() {
+          _savingOwner = false;
+          _ownerError = msg;
+        });
+        return;
+      }
+
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(StoreKeyOnboardingScreen.prefKeyDone, true);
 
       if (!mounted) return;
-      await context.read<AuthCubit>().login(username, password);
       widget.onComplete();
     } catch (e) {
       if (!mounted) return;
