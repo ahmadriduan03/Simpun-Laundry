@@ -1190,7 +1190,9 @@
                   ? liveOutlets.map((o) => {
                       const rawKey = String(o.store_key || '').trim();
                       const isShown = Boolean(state.revealedStoreKeys[o.id]);
-                      const maskedKey = rawKey.length > 10 ? `${rawKey.slice(0, 6)}••••${rawKey.slice(-4)}` : rawKey;
+                      const maskedKey = rawKey.length > 4
+                        ? `${rawKey.slice(0, 2)}${'•'.repeat(Math.max(4, rawKey.length - 4))}${rawKey.slice(-2)}`
+                        : '•'.repeat(rawKey.length || 4);
                       return `
                     <tr>
                       <td><strong>${escHtml(o.name)}</strong> <span class="chip chip-done">${escHtml(o.code)}</span></td>
