@@ -667,7 +667,31 @@
       profile: 'Profil & Password'
     };
 
-    const state = { page: 'summary', outlet: 'all', period: 'month', search: '', lastOutletKeyMsg: '', shipOutletId: 0, invoiceCheckMsg: '', invoiceCheckType: 'info', checkingInvoiceNo: '', revealedStoreKeys: {}, commMonth: new Date().toISOString().slice(0, 7), commStatus: 'all' };
+    const OWNER_PAGE_KEY = 'simpun_owner_page';
+    function resolveInitialOwnerPage() {
+      const fromHash = (location.hash || '').replace(/^#/, '').trim();
+      if (fromHash && TITLES[fromHash]) return fromHash;
+      try {
+        const saved = (sessionStorage.getItem(OWNER_PAGE_KEY) || '').trim();
+        if (saved && TITLES[saved]) return saved;
+      } catch (_) {}
+      return 'summary';
+    }
+    function syncOwnerNavUI(pushHash = false) {
+      if (!TITLES[state.page]) state.page = 'summary';
+      document.querySelectorAll('.nav-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.page === state.page);
+      });
+      try { sessionStorage.setItem(OWNER_PAGE_KEY, state.page); } catch (_) {}
+      const targetHash = '#' + state.page;
+      if (location.hash !== targetHash) {
+        try {
+          if (pushHash) history.pushState(null, '', targetHash);
+          else history.replaceState(null, '', targetHash);
+        } catch (_) {}
+      }
+    }
+    const state = { page: resolveInitialOwnerPage(), outlet: 'all', period: 'month', search: '', lastOutletKeyMsg: '', shipOutletId: 0, invoiceCheckMsg: '', invoiceCheckType: 'info', checkingInvoiceNo: '', revealedStoreKeys: {}, commMonth: new Date().toISOString().slice(0, 7), commStatus: 'all' };
     const isLiveOwner = () => Boolean(window.simpunOwnerApi && window.simpunOwnerApi.token() && window.SIMPUN_OWNER_LIVE);
     const rupiah = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
     const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -1755,8 +1779,9 @@
       const btn = document.querySelector(`.nav-btn[data-page="${pageKey}"]`);
       if (btn) {
         btn.click();
-      } else {
+      } else if (TITLES[pageKey]) {
         state.page = pageKey;
+        syncOwnerNavUI(true);
         render();
       }
     }
@@ -1987,13 +2012,20 @@
 
     document.querySelectorAll('.nav-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.nav-btn').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
         state.page = btn.dataset.page;
+        syncOwnerNavUI(true);
         document.getElementById('sidebar').classList.remove('open');
         document.getElementById('overlay').classList.remove('show');
         render();
       });
+    });
+    window.addEventListener('hashchange', () => {
+      const h = (location.hash || '').replace(/^#/, '').trim();
+      if (h && TITLES[h] && h !== state.page) {
+        state.page = h;
+        syncOwnerNavUI(false);
+        render();
+      }
     });
 
     document.getElementById('outletFilter').addEventListener('change', async (e) => {
@@ -3203,6 +3235,7 @@
     document.getElementById('logoutBtn').addEventListener('click', () => {
       localStorage.removeItem('simpun_owner_token');
       sessionStorage.removeItem('simpun_owner_demo');
+      sessionStorage.removeItem(OWNER_PAGE_KEY);
       window.location.href = 'login.html';
     });
 
@@ -3343,6 +3376,7 @@
       } catch (_) { /* Fallback ke harga default bila offline */ }
     }
 
+    syncOwnerNavUI(false);
     render();
     loadPublicPlans();
     loadLiveOwnerData().catch(() => {});

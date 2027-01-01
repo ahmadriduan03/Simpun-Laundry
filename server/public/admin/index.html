@@ -1685,15 +1685,47 @@ Tim Simpun</textarea>
       }
     }
 
+    const ADMIN_PAGE_KEY = 'simpun_admin_page';
+    function resolveInitialAdminPage() {
+      const fromHash = (location.hash || '').replace(/^#/, '').trim();
+      if (fromHash && TITLES[fromHash]) return fromHash;
+      try {
+        const saved = (sessionStorage.getItem(ADMIN_PAGE_KEY) || '').trim();
+        if (saved && TITLES[saved]) return saved;
+      } catch (_) {}
+      return 'overview';
+    }
+    function syncAdminNavUI(pushHash = false) {
+      if (!TITLES[STATE.page]) STATE.page = 'overview';
+      document.querySelectorAll('.nav-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.page === STATE.page);
+      });
+      try { sessionStorage.setItem(ADMIN_PAGE_KEY, STATE.page); } catch (_) {}
+      const targetHash = '#' + STATE.page;
+      if (location.hash !== targetHash) {
+        try {
+          if (pushHash) history.pushState(null, '', targetHash);
+          else history.replaceState(null, '', targetHash);
+        } catch (_) {}
+      }
+    }
+
     document.querySelectorAll('.nav-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.nav-btn').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
         STATE.page = btn.dataset.page;
+        syncAdminNavUI(true);
         document.getElementById('sidebar').classList.remove('open');
         document.getElementById('overlay').classList.remove('show');
         render();
       });
+    });
+    window.addEventListener('hashchange', () => {
+      const h = (location.hash || '').replace(/^#/, '').trim();
+      if (h && TITLES[h] && h !== STATE.page) {
+        STATE.page = h;
+        syncAdminNavUI(false);
+        render();
+      }
     });
 
     document.getElementById('menuToggle').addEventListener('click', () => {
@@ -1721,6 +1753,7 @@ Tim Simpun</textarea>
         () => {
           localStorage.removeItem('simpun_admin_token');
           sessionStorage.removeItem('simpun_admin_demo');
+          sessionStorage.removeItem(ADMIN_PAGE_KEY);
           window.location.href = 'login.html';
         }
       );
@@ -1742,6 +1775,8 @@ Tim Simpun</textarea>
       STATE.purchases = [];
       STATE.monthlyRevenue = [];
     }
+    STATE.page = resolveInitialAdminPage();
+    syncAdminNavUI(false);
     updateBadges();
     render();
     loadLiveAdminData();
