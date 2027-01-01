@@ -261,8 +261,9 @@ func (s *Server) HandleSyncPush(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	// 0. Services (2-arah Last-Write-Wins by updated_at)
+	// 0. Services (2-arah Last-Write-Wins + cegah duplikat berdasarkan tenant_id + nama + satuan)
 	for _, sv := range req.Services {
+		sv.Name = strings.TrimSpace(sv.Name)
 		if sv.EntityUUID == "" || sv.Name == "" || sv.Price < 0 {
 			continue
 		}
@@ -271,6 +272,15 @@ func (s *Server) HandleSyncPush(w http.ResponseWriter, r *http.Request) {
 		}
 		if sv.UpdatedAt.IsZero() {
 			sv.UpdatedAt = time.Now().UTC()
+		}
+		// Cek apakah layanan aktif dengan nama & satuan yang sama sudah ada (mis. hasil seed default HP cabang lain).
+		var existingUUID string
+		if errMatch := tx.QueryRow(ctx, `
+			SELECT entity_uuid FROM services
+			WHERE tenant_id = $1 AND LOWER(TRIM(name)) = LOWER($2) AND LOWER(TRIM(unit)) = LOWER($3) AND deleted_at IS NULL
+			ORDER BY updated_at DESC LIMIT 1
+		`, oc.TenantID, sv.Name, sv.Unit).Scan(&existingUUID); errMatch == nil && existingUUID != "" {
+			sv.EntityUUID = existingUUID
 		}
 		_, err = tx.Exec(ctx, `
 			INSERT INTO services (entity_uuid, tenant_id, name, unit, price, duration_days, is_active, updated_at, deleted_at)
@@ -583,10 +593,19 @@ func (s *Server) HandleSyncPush(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// 8. Inventory Items (Last-Write-Wins)
+	// 8. Inventory Items (Last-Write-Wins + cegah duplikat nama+satuan per cabang)
 	for _, inv := range req.InventoryItems {
-		if inv.EntityUUID == "" {
+		inv.Name = strings.TrimSpace(inv.Name)
+		if inv.EntityUUID == "" || inv.Name == "" {
 			continue
+		}
+		var existingUUID string
+		if errMatch := tx.QueryRow(ctx, `
+			SELECT entity_uuid FROM inventory_items
+			WHERE tenant_id = $1 AND outlet_id = $2 AND LOWER(TRIM(name)) = LOWER($3) AND LOWER(TRIM(unit)) = LOWER($4) AND deleted_at IS NULL
+			ORDER BY updated_at DESC LIMIT 1
+		`, oc.TenantID, oc.OutletID, inv.Name, inv.Unit).Scan(&existingUUID); errMatch == nil && existingUUID != "" {
+			inv.EntityUUID = existingUUID
 		}
 		_, err = tx.Exec(ctx, `
 			INSERT INTO inventory_items (entity_uuid, tenant_id, outlet_id, name, unit, stock, min_stock, cost_price, updated_at, deleted_at)

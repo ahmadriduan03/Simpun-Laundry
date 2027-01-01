@@ -368,18 +368,28 @@ class TrackingSyncService {
       final db = await _dbHelper.database;
       var restored = 0;
 
-      // 1. Services
+      // 1. Services (cocokkan by entity_uuid, lalu fallback nama+satuan agar tidak duplikat dengan seed default)
       final services = data['services'];
       if (services is List) {
         for (final s in services) {
           if (s is! Map<String, dynamic>) continue;
           final uuid = (s['entity_uuid'] ?? '').toString();
-          if (uuid.isEmpty) continue;
-          final existing = await db.query('services', where: 'entity_uuid = ?', whereArgs: [uuid], limit: 1);
+          final sname = (s['name'] ?? '').toString().trim();
+          final sunit = (s['unit'] ?? 'kg').toString().trim().toLowerCase();
+          if (uuid.isEmpty || sname.isEmpty) continue;
+          var existing = await db.query('services', where: 'entity_uuid = ?', whereArgs: [uuid], limit: 1);
+          if (existing.isEmpty) {
+            existing = await db.query(
+              'services',
+              where: 'LOWER(TRIM(name)) = ? AND LOWER(TRIM(unit)) = ?',
+              whereArgs: [sname.toLowerCase(), sunit],
+              limit: 1,
+            );
+          }
           final row = {
             'entity_uuid': uuid,
-            'name': (s['name'] ?? '').toString(),
-            'unit': (s['unit'] ?? 'kg').toString(),
+            'name': sname,
+            'unit': sunit,
             'price': (s['price'] as num?)?.toInt() ?? 0,
             'duration_days': (s['duration_days'] as num?)?.toInt() ?? 3,
             'is_active': (s['is_active'] == false) ? 0 : 1,
@@ -388,10 +398,11 @@ class TrackingSyncService {
           if (existing.isEmpty) {
             await db.insert('services', row);
           } else {
-            await db.update('services', row, where: 'entity_uuid = ?', whereArgs: [uuid]);
+            await db.update('services', row, where: 'id = ?', whereArgs: [existing.first['id']]);
           }
           restored++;
         }
+        await _deduplicateLocalServicesAndInventory(db);
       }
 
       // 2. Vouchers
@@ -634,19 +645,29 @@ class TrackingSyncService {
         }
       }
 
-      // 5. Inventory Items
+      // 5. Inventory Items (cocokkan by entity_uuid, lalu fallback nama+satuan agar tidak duplikat dengan seed default)
       final invItems = data['inventory_items'];
       if (invItems is List) {
         final syncedNow = DateTime.now().toUtc().toIso8601String();
         for (final item in invItems) {
           if (item is! Map<String, dynamic>) continue;
           final uuid = (item['entity_uuid'] ?? '').toString();
-          if (uuid.isEmpty) continue;
-          final existing = await db.query('inventory_items', where: 'entity_uuid = ?', whereArgs: [uuid], limit: 1);
+          final iname = (item['name'] ?? '').toString().trim();
+          final iunit = (item['unit'] ?? 'pcs').toString().trim().toLowerCase();
+          if (uuid.isEmpty || iname.isEmpty) continue;
+          var existing = await db.query('inventory_items', where: 'entity_uuid = ?', whereArgs: [uuid], limit: 1);
+          if (existing.isEmpty) {
+            existing = await db.query(
+              'inventory_items',
+              where: 'LOWER(TRIM(name)) = ? AND LOWER(TRIM(unit)) = ?',
+              whereArgs: [iname.toLowerCase(), iunit],
+              limit: 1,
+            );
+          }
           final row = {
             'entity_uuid': uuid,
-            'name': (item['name'] ?? '').toString(),
-            'unit': (item['unit'] ?? 'pcs').toString(),
+            'name': iname,
+            'unit': iunit,
             'stock': (item['stock'] as num?)?.toDouble() ?? 0,
             'min_stock': (item['min_stock'] as num?)?.toDouble() ?? 0,
             'cost_per_unit': (item['cost_price'] as num?)?.toInt() ?? 0,
@@ -656,10 +677,11 @@ class TrackingSyncService {
           if (existing.isEmpty) {
             await db.insert('inventory_items', row);
           } else {
-            await db.update('inventory_items', row, where: 'entity_uuid = ?', whereArgs: [uuid]);
+            await db.update('inventory_items', row, where: 'id = ?', whereArgs: [existing.first['id']]);
           }
           restored++;
         }
+        await _deduplicateLocalServicesAndInventory(db);
       }
 
       final serverTime = (data['server_time'] ?? '').toString().trim();
@@ -1235,18 +1257,28 @@ class TrackingSyncService {
       final db = await _dbHelper.database;
       var pulled = 0;
 
-      // 1. Services (Server Wins)
+      // 1. Services (Server Wins + fallback nama+satuan agar tidak duplikat dengan seed default)
       final services = decoded['services'];
       if (services is List) {
         for (final s in services) {
           if (s is! Map<String, dynamic>) continue;
           final uuid = (s['entity_uuid'] ?? '').toString();
-          if (uuid.isEmpty) continue;
-          final existing = await db.query('services', where: 'entity_uuid = ?', whereArgs: [uuid], limit: 1);
+          final sname = (s['name'] ?? '').toString().trim();
+          final sunit = (s['unit'] ?? 'kg').toString().trim().toLowerCase();
+          if (uuid.isEmpty || sname.isEmpty) continue;
+          var existing = await db.query('services', where: 'entity_uuid = ?', whereArgs: [uuid], limit: 1);
+          if (existing.isEmpty) {
+            existing = await db.query(
+              'services',
+              where: 'LOWER(TRIM(name)) = ? AND LOWER(TRIM(unit)) = ?',
+              whereArgs: [sname.toLowerCase(), sunit],
+              limit: 1,
+            );
+          }
           final row = {
             'entity_uuid': uuid,
-            'name': (s['name'] ?? '').toString(),
-            'unit': (s['unit'] ?? 'kg').toString(),
+            'name': sname,
+            'unit': sunit,
             'price': (s['price'] as num?)?.toInt() ?? 0,
             'duration_days': (s['duration_days'] as num?)?.toInt() ?? 3,
             'is_active': (s['is_active'] == false) ? 0 : 1,
@@ -1255,11 +1287,12 @@ class TrackingSyncService {
           if (existing.isEmpty) {
             await db.insert('services', row);
           } else {
-            await db.update('services', row, where: 'entity_uuid = ?', whereArgs: [uuid]);
+            await db.update('services', row, where: 'id = ?', whereArgs: [existing.first['id']]);
           }
           pulled++;
         }
       }
+      await _deduplicateLocalServicesAndInventory(db);
 
       // 2. Vouchers (Server Wins)
       final vouchers = decoded['vouchers'];
@@ -1591,6 +1624,35 @@ class TrackingSyncService {
       count++;
     }
     return count;
+  }
+
+  /// Menghapus baris duplikat lokal services & inventory_items (berdasarkan nama+satuan,
+  /// mempertahankan baris terbaru / yang sudah tersinkron).
+  Future<void> _deduplicateLocalServicesAndInventory(dynamic db) async {
+    try {
+      final svcRows = await db.query('services', orderBy: 'last_synced_at DESC, id DESC');
+      final seenSvc = <String>{};
+      for (final row in svcRows) {
+        final key = '${(row['name'] ?? '').toString().trim().toLowerCase()}|${(row['unit'] ?? 'kg').toString().trim().toLowerCase()}';
+        if (seenSvc.contains(key)) {
+          await db.update('services', {'is_active': 0}, where: 'id = ?', whereArgs: [row['id']]);
+        } else {
+          seenSvc.add(key);
+        }
+      }
+      final invRows = await db.query('inventory_items', orderBy: 'last_synced_at DESC, id DESC');
+      final seenInv = <String>{};
+      for (final row in invRows) {
+        final key = '${(row['name'] ?? '').toString().trim().toLowerCase()}|${(row['unit'] ?? 'pcs').toString().trim().toLowerCase()}';
+        if (seenInv.contains(key)) {
+          await db.delete('inventory_items', where: 'id = ?', whereArgs: [row['id']]);
+        } else {
+          seenInv.add(key);
+        }
+      }
+    } catch (_) {
+      // Aman diabaikan bila skema lama belum memiliki salah satu kolom.
+    }
   }
 
   Future<bool> _postJson(String url, String storeKey, Map<String, dynamic> body) async {
