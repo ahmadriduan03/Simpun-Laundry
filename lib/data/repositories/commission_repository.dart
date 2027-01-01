@@ -84,6 +84,88 @@ class CommissionRepository {
     });
   }
 
+  /// Mengecek apakah nomor invoice sudah pernah diklaim untuk role yang sama (anti-klaim ganda).
+  Future<bool> hasDuplicateInvoiceClaim({
+    required String invoiceNo,
+    required String role,
+  }) async {
+    final cleanInv = invoiceNo.trim().toLowerCase();
+    if (cleanInv.isEmpty) return false;
+    final db = await _databaseHelper.database;
+    final rows = await db.query(
+      'commissions',
+      columns: ['id'],
+      where:
+          "LOWER(TRIM(COALESCE(invoice_no,''))) = ? AND LOWER(COALESCE(role,'')) = ? AND status IN ('pending','approved')",
+      whereArgs: [cleanInv, role.trim().toLowerCase()],
+      limit: 1,
+    );
+    return rows.isNotEmpty;
+  }
+
+  /// Mencari order berdasarkan nomor invoice untuk auto-isi berat (kg) & validasi klaim komisi.
+  Future<Map<String, dynamic>?> findOrderForClaim(String invoiceNo) async {
+    final cleanInv = invoiceNo.trim().toLowerCase();
+    if (cleanInv.isEmpty) return null;
+    final db = await _databaseHelper.database;
+    final orders = await db.query(
+      'orders',
+      columns: ['id', 'invoice_no', 'customer_name', 'is_delivery'],
+      where: 'LOWER(TRIM(invoice_no)) = ? AND (deleted_at IS NULL OR deleted_at = ?)',
+      whereArgs: [cleanInv, ''],
+      limit: 1,
+    );
+    if (orders.isEmpty) return null;
+    final o = orders.first;
+    final orderId = o['id'] as int;
+    final kgRows = await db.rawQuery(
+      "SELECT COALESCE(SUM(quantity), 0) AS total_kg FROM order_items WHERE order_id = ? AND LOWER(COALESCE(unit,'')) = 'kg' AND (deleted_at IS NULL OR deleted_at = '')",
+      [orderId],
+    );
+    final totalKg = (kgRows.first['total_kg'] as num?)?.toDouble() ?? 0;
+    return {
+      'invoice_no': (o['invoice_no'] ?? '').toString(),
+      'customer_name': (o['customer_name'] ?? '').toString(),
+      'is_delivery': (o['is_delivery'] as num?)?.toInt() == 1,
+      'total_kg': totalKg,
+    };
+  }
+
+  /// Pembanding otomatis data order asli pada bulan yang sama untuk Owner.
+  Future<Map<String, dynamic>> getPeriodComparison(DateTime month) async {
+    final db = await _databaseHelper.database;
+    final range = DateFormatter.dayRangeArgs(
+      DateTime(month.year, month.month, 1),
+      DateTime(month.year, month.month + 1, 0),
+    );
+    final orderRows = await db.rawQuery(
+      '''
+      SELECT COUNT(*) AS total_orders,
+             COALESCE(SUM(CASE WHEN is_delivery = 1 THEN 1 ELSE 0 END), 0) AS delivery_orders
+      FROM orders
+      WHERE order_date >= ? AND order_date < ? AND (deleted_at IS NULL OR deleted_at = '')
+      ''',
+      range,
+    );
+    final kgRows = await db.rawQuery(
+      '''
+      SELECT COALESCE(SUM(oi.quantity), 0) AS total_kg
+      FROM order_items oi
+      JOIN orders o ON o.id = oi.order_id
+      WHERE o.order_date >= ? AND o.order_date < ?
+        AND (o.deleted_at IS NULL OR o.deleted_at = '')
+        AND LOWER(COALESCE(oi.unit,'')) = 'kg'
+        AND (oi.deleted_at IS NULL OR oi.deleted_at = '')
+      ''',
+      range,
+    );
+    return {
+      'total_orders': (orderRows.first['total_orders'] as num?)?.toInt() ?? 0,
+      'delivery_orders': (orderRows.first['delivery_orders'] as num?)?.toInt() ?? 0,
+      'total_kg': (kgRows.first['total_kg'] as num?)?.toDouble() ?? 0,
+    };
+  }
+
   /// Pencatatan komisi berbasis akun `User` (dipakai baik laporan harian karyawan maupun input Owner).
   Future<void> addUserCommission({
     required User user,
@@ -93,6 +175,19 @@ class CommissionRepository {
     bool autoApproved = false,
   }) async {
     if (quantity <= 0) throw Exception('Jumlah harus lebih dari 0');
+
+    final cleanInv = (invoiceNo ?? '').trim();
+    if (cleanInv.isNotEmpty) {
+      final isDup = await hasDuplicateInvoiceClaim(
+        invoiceNo: cleanInv,
+        role: user.role.value,
+      );
+      if (isDup) {
+        throw Exception(
+          'Invoice $cleanInv sudah pernah diklaim untuk role ${user.role.displayName}.',
+        );
+      }
+    }
 
     final db = await _databaseHelper.database;
     final empId = await _ensureEmployeeRowForUser(db, user);

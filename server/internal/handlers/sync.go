@@ -340,6 +340,7 @@ func (s *Server) HandleSyncPush(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 0c. Commission Reports (anti-fraud: tarif diverifikasi dari server & status approved/rejected tidak bisa diturunkan oleh HP)
+	skippedDupComm := make([]string, 0)
 	for _, cr := range req.CommissionReports {
 		if strings.TrimSpace(cr.EntityUUID) == "" || strings.TrimSpace(cr.Username) == "" || cr.Quantity <= 0 {
 			continue
@@ -363,9 +364,26 @@ func (s *Server) HandleSyncPush(w http.ResponseWriter, r *http.Request) {
 			rate = srvRate
 		}
 		amount := int(float64(rate)*cr.Quantity + 0.5)
+		invNo := strings.TrimSpace(cr.InvoiceNo)
 		st := strings.ToLower(strings.TrimSpace(cr.Status))
 		if st != "approved" && st != "rejected" {
 			st = "pending"
+		}
+		// Anti-klaim ganda per (tenant_id, invoice_no, role) untuk laporan aktif (pending/approved).
+		if invNo != "" && st != "rejected" {
+			var dupUUID string
+			if errDup := tx.QueryRow(ctx, `
+				SELECT entity_uuid FROM commission_reports
+				WHERE tenant_id = $1
+				  AND LOWER(TRIM(COALESCE(invoice_no,''))) = LOWER($2)
+				  AND LOWER(role) = LOWER($3)
+				  AND status IN ('pending','approved')
+				  AND entity_uuid <> $4
+				LIMIT 1
+			`, oc.TenantID, invNo, role, cr.EntityUUID).Scan(&dupUUID); errDup == nil && dupUUID != "" {
+				skippedDupComm = append(skippedDupComm, cr.EntityUUID)
+				continue
+			}
 		}
 		var approvedAt *time.Time
 		if st == "approved" {
@@ -394,7 +412,7 @@ func (s *Server) HandleSyncPush(w http.ResponseWriter, r *http.Request) {
 				END,
 				updated_at = NOW()
 			WHERE commission_reports.tenant_id = EXCLUDED.tenant_id AND commission_reports.outlet_id = EXCLUDED.outlet_id
-		`, cr.EntityUUID, oc.TenantID, oc.OutletID, uname, strings.TrimSpace(cr.EmployeeName), role, cr.Quantity, rateType, rate, amount, strings.TrimSpace(cr.InvoiceNo), strings.TrimSpace(cr.Notes), st, repDate, approvedAt)
+		`, cr.EntityUUID, oc.TenantID, oc.OutletID, uname, strings.TrimSpace(cr.EmployeeName), role, cr.Quantity, rateType, rate, amount, invNo, strings.TrimSpace(cr.Notes), st, repDate, approvedAt)
 		if err != nil {
 			WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal sync commission_reports"})
 			return
@@ -693,12 +711,16 @@ func (s *Server) HandleSyncPush(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	WriteJSON(w, http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"ok":        true,
 		"synced_at": time.Now().UTC(),
 		"tenant_id": oc.TenantID,
 		"outlet_id": oc.OutletID,
-	})
+	}
+	if len(skippedDupComm) > 0 {
+		resp["skipped_commission_uuids"] = skippedDupComm
+	}
+	WriteJSON(w, http.StatusOK, resp)
 }
 
 func parseSince(raw string) time.Time {

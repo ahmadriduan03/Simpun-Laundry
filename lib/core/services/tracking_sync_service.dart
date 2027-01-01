@@ -1162,7 +1162,7 @@ class TrackingSyncService {
       return pushed;
     }
 
-    final ok = await _postJson('$apiBase/api/v1/sync/push', storeKey, {
+    final resp = await _postJsonWithResponse('$apiBase/api/v1/sync/push', storeKey, {
       if (servicePayload.isNotEmpty) 'services': servicePayload,
       if (cashierPayload.isNotEmpty) 'cashiers': cashierPayload,
       if (commPayload.isNotEmpty) 'commission_reports': commPayload,
@@ -1176,7 +1176,7 @@ class TrackingSyncService {
       if (auditPayload.isNotEmpty) 'audit_logs': auditPayload,
       if (depPayload.isNotEmpty) 'deposit_transactions': depPayload,
     });
-    if (!ok) return pushed;
+    if (resp == null) return pushed;
 
     final now = DateTime.now().toUtc().toIso8601String();
     for (final id in serviceIds) {
@@ -1203,8 +1203,41 @@ class TrackingSyncService {
     for (final id in cashierIds) {
       await db.update('users', {'last_synced_at': now}, where: 'id = ?', whereArgs: [id]);
     }
+    final skippedCommUuids = <String>{};
+    final rawSkipped = resp['skipped_commission_uuids'];
+    if (rawSkipped is List) {
+      for (final u in rawSkipped) {
+        final s = u.toString().trim();
+        if (s.isNotEmpty) skippedCommUuids.add(s);
+      }
+    }
     for (final id in commIds) {
       await db.update('commissions', {'last_synced_at': now}, where: 'id = ?', whereArgs: [id]);
+    }
+    for (final dupUuid in skippedCommUuids) {
+      final rows = await db.query(
+        'commissions',
+        columns: ['id', 'notes'],
+        where: 'entity_uuid = ?',
+        whereArgs: [dupUuid],
+        limit: 1,
+      );
+      if (rows.isEmpty) continue;
+      final existingNotes = (rows.first['notes'] ?? '').toString().trim();
+      const dupTag = '[Ditolak otomatis: duplikat invoice]';
+      final newNotes = existingNotes.contains(dupTag)
+          ? existingNotes
+          : (existingNotes.isEmpty ? dupTag : '$existingNotes $dupTag');
+      await db.update(
+        'commissions',
+        {
+          'status': 'rejected',
+          'notes': newNotes,
+          'last_synced_at': now,
+        },
+        where: 'id = ?',
+        whereArgs: [rows.first['id']],
+      );
     }
     for (final id in shiftIds) {
       await db.update('cashier_shifts', {'last_synced_at': now}, where: 'id = ?', whereArgs: [id]);
@@ -1655,7 +1688,11 @@ class TrackingSyncService {
     }
   }
 
-  Future<bool> _postJson(String url, String storeKey, Map<String, dynamic> body) async {
+  Future<Map<String, dynamic>?> _postJsonWithResponse(
+    String url,
+    String storeKey,
+    Map<String, dynamic> body,
+  ) async {
     final client = HttpClient()..connectionTimeout = _timeout;
     try {
       final request = await client.postUrl(Uri.parse(url)).timeout(_timeout);
@@ -1663,12 +1700,21 @@ class TrackingSyncService {
       request.headers.set('Content-Type', 'application/json');
       request.add(utf8.encode(jsonEncode(body)));
       final response = await request.close().timeout(_timeout);
-      await response.drain();
-      return response.statusCode >= 200 && response.statusCode < 300;
+      final raw = await utf8.decoder.bind(response).join();
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        return null;
+      }
+      if (raw.trim().isEmpty) return <String, dynamic>{};
+      final decoded = jsonDecode(raw);
+      return decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
     } catch (_) {
-      return false;
+      return null;
     } finally {
       client.close(force: true);
     }
+  }
+
+  Future<bool> _postJson(String url, String storeKey, Map<String, dynamic> body) async {
+    return (await _postJsonWithResponse(url, storeKey, body)) != null;
   }
 }

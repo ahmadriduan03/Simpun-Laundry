@@ -39,6 +39,11 @@ class _CommissionScreenState extends State<CommissionScreen> {
   String _branchName = '';
   List<User> _staffUsers = [];
   List<CommissionEntry> _entries = [];
+  Map<String, dynamic> _comparison = const {
+    'total_orders': 0,
+    'delivery_orders': 0,
+    'total_kg': 0.0,
+  };
 
   bool get _isEmployeeMode =>
       widget.currentUser != null && widget.currentUser!.role.isEmployee;
@@ -71,11 +76,13 @@ class _CommissionScreenState extends State<CommissionScreen> {
         final allUsers = await _userRepo.getActiveUsers();
         final staff = allUsers.where((u) => u.role.isEmployee).toList();
         final entries = await _repo.getCommissionsByMonth(now);
+        final comparison = await _repo.getPeriodComparison(now);
         if (!mounted) return;
         setState(() {
           _branchName = branch;
           _staffUsers = staff;
           _entries = entries;
+          _comparison = comparison;
           _isLoading = false;
         });
       }
@@ -89,116 +96,201 @@ class _CommissionScreenState extends State<CommissionScreen> {
     final invCtrl = TextEditingController();
     final notesCtrl = TextEditingController();
     final isPerKg = targetUser.commissionType == 'per_kg';
+    final requireInvoice = !isOwnerEntry &&
+        (targetUser.role == UserRole.cuci || targetUser.role == UserRole.setrika);
+    String? lookupMsg;
+    bool lookupIsError = false;
+    bool isCheckingInvoice = false;
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.lgRadius),
-        title: Text(
-          isOwnerEntry
-              ? 'Catat Komisi: ${targetUser.name}'
-              : 'Lapor Kerja Hari Ini',
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: AppThemeColors.primarySurface,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  '${targetUser.name} (${targetUser.role.displayName})\nTarif: ${CurrencyFormatter.format(targetUser.commissionRate)} / ${isPerKg ? 'kg' : 'order'}',
-                  style: AppTypography.bodySmall.copyWith(
-                    color: AppThemeColors.primary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextField(
-                controller: qtyCtrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: InputDecoration(
-                  labelText: isPerKg ? 'Jumlah Berat (kg)' : 'Jumlah Order',
-                  border: OutlineInputBorder(borderRadius: AppRadius.mdRadius),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              TextField(
-                controller: invCtrl,
-                decoration: InputDecoration(
-                  labelText: 'No. Invoice (Opsional)',
-                  border: OutlineInputBorder(borderRadius: AppRadius.mdRadius),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              TextField(
-                controller: notesCtrl,
-                decoration: InputDecoration(
-                  labelText: 'Catatan (Opsional)',
-                  border: OutlineInputBorder(borderRadius: AppRadius.mdRadius),
-                ),
-              ),
-            ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (dlgCtx, setDlg) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.lgRadius),
+          title: Text(
+            isOwnerEntry
+                ? 'Catat Komisi: ${targetUser.name}'
+                : 'Lapor Kerja Hari Ini',
           ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppThemeColors.primary,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () async {
-              final messenger = ScaffoldMessenger.of(context);
-              final qty = double.tryParse(qtyCtrl.text.trim().replaceAll(',', '.')) ?? 0;
-              if (qty <= 0) {
-                messenger.showSnackBar(
-                  const SnackBar(
-                    content: Text('Jumlah harus lebih dari 0'),
-                    backgroundColor: AppThemeColors.error,
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppThemeColors.primarySurface,
+                    borderRadius: BorderRadius.circular(8),
                   ),
-                );
-                return;
-              }
-              final nav = Navigator.of(ctx);
-              try {
-                await _repo.addUserCommission(
-                  user: targetUser,
-                  quantity: qty,
-                  invoiceNo: invCtrl.text.trim().isEmpty ? null : invCtrl.text,
-                  notes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text,
-                  autoApproved: isOwnerEntry,
-                );
-                nav.pop();
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      isOwnerEntry
-                          ? 'Komisi dicatat & langsung disetujui'
-                          : 'Laporan terkirim (Menunggu verifikasi Owner)',
+                  child: Text(
+                    '${targetUser.name} (${targetUser.role.displayName})\nTarif: ${CurrencyFormatter.format(targetUser.commissionRate)} / ${isPerKg ? 'kg' : 'order'}',
+                    style: AppTypography.bodySmall.copyWith(
+                      color: AppThemeColors.primary,
+                      fontWeight: FontWeight.w600,
                     ),
-                    backgroundColor: AppThemeColors.success,
                   ),
-                );
-                await _loadData();
-              } catch (e) {
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: Text(e.toString().replaceFirst('Exception: ', '')),
-                    backgroundColor: AppThemeColors.error,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: invCtrl,
+                        textCapitalization: TextCapitalization.characters,
+                        decoration: InputDecoration(
+                          labelText: requireInvoice ? 'No. Invoice (Wajib)' : 'No. Invoice (Opsional)',
+                          hintText: 'LNDR-...',
+                          border: OutlineInputBorder(borderRadius: AppRadius.mdRadius),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      height: 52,
+                      child: OutlinedButton(
+                        onPressed: isCheckingInvoice
+                            ? null
+                            : () async {
+                                final raw = invCtrl.text.trim();
+                                if (raw.isEmpty) {
+                                  setDlg(() {
+                                    lookupMsg = 'Isi No. Invoice terlebih dahulu.';
+                                    lookupIsError = true;
+                                  });
+                                  return;
+                                }
+                                setDlg(() => isCheckingInvoice = true);
+                                final isDup = await _repo.hasDuplicateInvoiceClaim(
+                                  invoiceNo: raw,
+                                  role: targetUser.role.value,
+                                );
+                                if (!dlgCtx.mounted) return;
+                                if (isDup) {
+                                  setDlg(() {
+                                    isCheckingInvoice = false;
+                                    lookupMsg = 'Invoice sudah pernah diklaim untuk role ${targetUser.role.displayName}!';
+                                    lookupIsError = true;
+                                  });
+                                  return;
+                                }
+                                final found = await _repo.findOrderForClaim(raw);
+                                if (!dlgCtx.mounted) return;
+                                if (found == null) {
+                                  setDlg(() {
+                                    isCheckingInvoice = false;
+                                    lookupMsg = 'Nota belum ditemukan di HP ini (pastikan sudah sync).';
+                                    lookupIsError = true;
+                                  });
+                                  return;
+                                }
+                                final totalKg = (found['total_kg'] as num?)?.toDouble() ?? 0;
+                                if (isPerKg && totalKg > 0) {
+                                  qtyCtrl.text = totalKg.toStringAsFixed(1);
+                                }
+                                setDlg(() {
+                                  isCheckingInvoice = false;
+                                  lookupMsg = 'Ditemukan: ${found['customer_name']} • ${totalKg.toStringAsFixed(1)} kg';
+                                  lookupIsError = false;
+                                });
+                              },
+                        child: const Text('Cek Nota'),
+                      ),
+                    ),
+                  ],
+                ),
+                if (lookupMsg != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    lookupMsg!,
+                    style: AppTypography.bodySmall.copyWith(
+                      color: lookupIsError ? AppThemeColors.error : AppThemeColors.success,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
-                );
-              }
-            },
-            child: Text(isOwnerEntry ? 'Catat' : 'Kirim Laporan'),
+                ],
+                const SizedBox(height: AppSpacing.sm),
+                TextField(
+                  controller: qtyCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: isPerKg ? 'Jumlah Berat (kg)' : 'Jumlah Order',
+                    border: OutlineInputBorder(borderRadius: AppRadius.mdRadius),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                TextField(
+                  controller: notesCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'Catatan (Opsional)',
+                    border: OutlineInputBorder(borderRadius: AppRadius.mdRadius),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ],
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppThemeColors.primary,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                final invText = invCtrl.text.trim();
+                if (requireInvoice && invText.isEmpty) {
+                  setDlg(() {
+                    lookupMsg = 'No. Invoice wajib diisi untuk role ${targetUser.role.displayName}.';
+                    lookupIsError = true;
+                  });
+                  return;
+                }
+                final qty = double.tryParse(qtyCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+                if (qty <= 0) {
+                  messenger.showSnackBar(
+                    const SnackBar(
+                      content: Text('Jumlah harus lebih dari 0'),
+                      backgroundColor: AppThemeColors.error,
+                    ),
+                  );
+                  return;
+                }
+                final nav = Navigator.of(ctx);
+                try {
+                  await _repo.addUserCommission(
+                    user: targetUser,
+                    quantity: qty,
+                    invoiceNo: invText.isEmpty ? null : invText,
+                    notes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text,
+                    autoApproved: isOwnerEntry,
+                  );
+                  nav.pop();
+                  messenger.showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        isOwnerEntry
+                            ? 'Komisi dicatat & langsung disetujui'
+                            : 'Laporan terkirim (Menunggu verifikasi Owner)',
+                      ),
+                      backgroundColor: AppThemeColors.success,
+                    ),
+                  );
+                  await _loadData();
+                } catch (e) {
+                  if (!dlgCtx.mounted) return;
+                  setDlg(() {
+                    lookupMsg = e.toString().replaceFirst('Exception: ', '');
+                    lookupIsError = true;
+                  });
+                }
+              },
+              child: Text(isOwnerEntry ? 'Catat' : 'Kirim Laporan'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -394,6 +486,38 @@ class _CommissionScreenState extends State<CommissionScreen> {
                   const SizedBox(height: AppSpacing.lg),
 
                   if (!_isEmployeeMode) ...[
+                    Container(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      margin: const EdgeInsets.only(bottom: AppSpacing.md),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: AppRadius.mdRadius,
+                        border: Border.all(color: AppThemeColors.border),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceAround,
+                        children: [
+                          Column(
+                            children: [
+                              Text('${_comparison['total_orders'] ?? 0}', style: AppTypography.titleMedium.copyWith(fontWeight: FontWeight.bold, color: AppThemeColors.primary)),
+                              Text('Order Masuk', style: AppTypography.labelSmall.copyWith(color: AppThemeColors.textSecondary)),
+                            ],
+                          ),
+                          Column(
+                            children: [
+                              Text('${_comparison['delivery_orders'] ?? 0}', style: AppTypography.titleMedium.copyWith(fontWeight: FontWeight.bold, color: AppThemeColors.success)),
+                              Text('Antar-Jemput', style: AppTypography.labelSmall.copyWith(color: AppThemeColors.textSecondary)),
+                            ],
+                          ),
+                          Column(
+                            children: [
+                              Text('${((_comparison['total_kg'] as num?)?.toDouble() ?? 0).toStringAsFixed(1)} kg', style: AppTypography.titleMedium.copyWith(fontWeight: FontWeight.bold, color: AppThemeColors.warning)),
+                              Text('Total Kiloan', style: AppTypography.labelSmall.copyWith(color: AppThemeColors.textSecondary)),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
                     Text('Daftar Karyawan (${_staffUsers.length})', style: AppTypography.titleMedium),
                     const SizedBox(height: AppSpacing.xs),
                     Text(

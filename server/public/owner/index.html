@@ -1503,9 +1503,19 @@
           </div>
         `;
       }
-      const data = (window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.commissions) || { reports: [], summary: { pending_count: 0, approved_total: 0, total_count: 0 } };
+      const data = (window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.commissions) || { reports: [], summary: { pending_count: 0, approved_total: 0, total_count: 0, duplicate_count: 0 }, comparison: { total_orders: 0, delivery_orders: 0, total_kg: 0, claimed_by_role: {} } };
       const reports = Array.isArray(data.reports) ? data.reports : [];
-      const sum = data.summary || { pending_count: 0, approved_total: 0, total_count: 0 };
+      const sum = data.summary || { pending_count: 0, approved_total: 0, total_count: 0, duplicate_count: 0 };
+      const cmp = data.comparison || { total_orders: 0, delivery_orders: 0, total_kg: 0, claimed_by_role: {} };
+      const claimed = cmp.claimed_by_role || {};
+      const actOrders = Number(cmp.total_orders || 0);
+      const actDelivery = Number(cmp.delivery_orders || 0);
+      const actKg = Number(cmp.total_kg || 0);
+      const clKasir = Number(claimed.kasir || 0);
+      const clKurir = Number(claimed.kurir || 0);
+      const clCuci = Number(claimed.cuci || 0);
+      const clSetrika = Number(claimed.setrika || 0);
+      const cmpColor = (cl, act) => cl > act ? 'var(--danger)' : 'var(--success)';
       const roleLabels = { kasir: 'Kasir', cuci: 'Cuci', setrika: 'Setrika', kurir: 'Kurir' };
       const stChip = (st) => st === 'approved'
         ? '<span class="chip chip-ready">Disetujui</span>'
@@ -1514,8 +1524,30 @@
       return `
         <div class="kpi-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));">
           <div class="card"><div class="kpi-label">Total Gaji Komisi Disetujui</div><div class="kpi-value text-success">${rupiah(sum.approved_total || 0)}</div><div class="kpi-sub">Periode ${escHtml(state.commMonth)}</div></div>
-          <div class="card"><div class="kpi-label">Menunggu Verifikasi</div><div class="kpi-value text-warning">${Number(sum.pending_count || 0)}</div><div class="kpi-sub">Perlu dicek Owner</div></div>
+          <div class="card"><div class="kpi-label">Menunggu Verifikasi</div><div class="kpi-value text-warning">${Number(sum.pending_count || 0)}</div><div class="kpi-sub">${Number(sum.duplicate_count || 0) > 0 ? `<span style="color:var(--danger);font-weight:600;">${Number(sum.duplicate_count)} duplikat invoice!</span>` : 'Perlu dicek Owner'}</div></div>
           <div class="card"><div class="kpi-label">Total Laporan</div><div class="kpi-value">${Number(sum.total_count || 0)}</div><div class="kpi-sub">Semua status</div></div>
+        </div>
+        <div class="card" style="margin-bottom:16px;padding:14px 18px;">
+          <div style="font-size:12.5px;font-weight:600;margin-bottom:10px;color:var(--text);">Pembanding Otomatis Data Order (Anti-Fraud — Periode ${escHtml(state.commMonth)})</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;font-size:12px;">
+            <div style="padding:10px 12px;border-radius:8px;background:var(--surface-subtle);border:1px solid var(--border);">
+              <div style="color:var(--muted);">Kasir vs Order Masuk</div>
+              <div style="margin-top:3px;font-weight:700;color:${cmpColor(clKasir, actOrders)};">${clKasir} / ${actOrders} order</div>
+            </div>
+            <div style="padding:10px 12px;border-radius:8px;background:var(--surface-subtle);border:1px solid var(--border);">
+              <div style="color:var(--muted);">Kurir vs Antar-Jemput</div>
+              <div style="margin-top:3px;font-weight:700;color:${cmpColor(clKurir, actDelivery)};">${clKurir} / ${actDelivery} order</div>
+            </div>
+            <div style="padding:10px 12px;border-radius:8px;background:var(--surface-subtle);border:1px solid var(--border);">
+              <div style="color:var(--muted);">Cuci vs Berat Kiloan</div>
+              <div style="margin-top:3px;font-weight:700;color:${cmpColor(clCuci, actKg)};">${clCuci.toFixed(1)} / ${actKg.toFixed(1)} kg</div>
+            </div>
+            <div style="padding:10px 12px;border-radius:8px;background:var(--surface-subtle);border:1px solid var(--border);">
+              <div style="color:var(--muted);">Setrika vs Berat Kiloan</div>
+              <div style="margin-top:3px;font-weight:700;color:${cmpColor(clSetrika, actKg)};">${clSetrika.toFixed(1)} / ${actKg.toFixed(1)} kg</div>
+            </div>
+          </div>
+          <div style="font-size:11px;color:var(--muted);margin-top:8px;">Angka berwarna <strong style="color:var(--danger);">merah</strong> berarti total klaim karyawan melebihi data order asli pada periode &amp; cabang ini.</div>
         </div>
         <div class="card">
           <div class="card-title">
@@ -1546,7 +1578,7 @@
                       <td>${Number(r.quantity || 0)} ${r.rate_type === 'per_kg' ? 'kg' : 'order'}</td>
                       <td>${rupiah(r.commission_rate)}</td>
                       <td><strong>${rupiah(r.amount)}</strong></td>
-                      <td>${escHtml(r.invoice_no || '-')} ${r.notes ? `<div style="font-size:11px;color:var(--muted);">${escHtml(r.notes)}</div>` : ''}</td>
+                      <td>${escHtml(r.invoice_no || '-')} ${r.is_duplicate_invoice ? '<span class="chip chip-danger" style="margin-left:4px;">Duplikat Invoice</span>' : ''} ${r.notes ? `<div style="font-size:11px;color:var(--muted);">${escHtml(r.notes)}</div>` : ''}</td>
                       <td>${stChip(r.status)}</td>
                       <td>
                         ${r.status === 'pending'

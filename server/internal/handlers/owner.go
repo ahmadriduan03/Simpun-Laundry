@@ -1589,9 +1589,54 @@ func (s *Server) HandleOwnerCommissions(w http.ResponseWriter, r *http.Request) 
 		}
 		defer rows.Close()
 
+		// Ambil semua pasangan (invoice_no, role) aktif yang terduplikasi di seluruh tenant
+		// agar filter status (pending/approved) tetap mendeteksi tabrakan antar-status.
+		dupKeys := map[string]bool{}
+		dupRows, errDup := s.DB.Query(ctx, `
+			SELECT LOWER(TRIM(COALESCE(invoice_no,''))), LOWER(COALESCE(role,''))
+			FROM commission_reports
+			WHERE tenant_id = $1
+			  AND status IN ('pending','approved')
+			  AND TRIM(COALESCE(invoice_no,'')) <> ''
+			GROUP BY LOWER(TRIM(COALESCE(invoice_no,''))), LOWER(COALESCE(role,''))
+			HAVING COUNT(*) > 1
+		`, claims.TenantID)
+		if errDup == nil {
+			for dupRows.Next() {
+				var invK, roleK string
+				if dupRows.Scan(&invK, &roleK) == nil {
+					dupKeys[invK+"|"+roleK] = true
+				}
+			}
+			dupRows.Close()
+		}
+
+		// Hitung total klaim aktif per role untuk periode & cabang yang sama (tidak terpotong filter status).
+		claimedQtyByRole := map[string]float64{"kasir": 0, "cuci": 0, "setrika": 0, "kurir": 0}
+		clRows, errCl := s.DB.Query(ctx, `
+			SELECT LOWER(COALESCE(role,'kasir')), COALESCE(SUM(quantity), 0)
+			FROM commission_reports
+			WHERE tenant_id = $1
+			  AND status IN ('pending','approved')
+			  AND report_date >= $2 AND report_date < $3
+			  AND ($4 = 0 OR outlet_id = $4)
+			GROUP BY LOWER(COALESCE(role,'kasir'))
+		`, claims.TenantID, fromTime, toTime, outletID)
+		if errCl == nil {
+			for clRows.Next() {
+				var rk string
+				var q float64
+				if clRows.Scan(&rk, &q) == nil {
+					claimedQtyByRole[rk] = q
+				}
+			}
+			clRows.Close()
+		}
+
 		reports := make([]map[string]any, 0)
 		pendingCount := 0
 		approvedTotal := 0
+		duplicateCount := 0
 		for rows.Next() {
 			var uuid, oname, uname, ename, role, rtype, inv, notes, st string
 			var oid int64
@@ -1604,20 +1649,58 @@ func (s *Server) HandleOwnerCommissions(w http.ResponseWriter, r *http.Request) 
 				} else if st == "approved" {
 					approvedTotal += amt
 				}
+				isDup := false
+				if st != "rejected" {
+					if cleanInv := strings.ToLower(strings.TrimSpace(inv)); cleanInv != "" {
+						if dupKeys[cleanInv+"|"+strings.ToLower(role)] {
+							isDup = true
+							duplicateCount++
+						}
+					}
+				}
 				reports = append(reports, map[string]any{
 					"entity_uuid": uuid, "outlet_id": oid, "outlet_name": oname,
 					"username": uname, "employee_name": ename, "role": role,
 					"quantity": qty, "rate_type": rtype, "commission_rate": rate, "amount": amt,
 					"invoice_no": inv, "notes": notes, "status": st, "report_date": rAt,
+					"is_duplicate_invoice": isDup,
 				})
 			}
 		}
+
+		// Pembanding otomatis dari data order asli periode & cabang yang sama.
+		var totalOrders, deliveryOrders int
+		var totalKg float64
+		_ = s.DB.QueryRow(ctx, `
+			SELECT COUNT(*), COUNT(*) FILTER (WHERE is_delivery = TRUE)
+			FROM orders
+			WHERE tenant_id = $1 AND deleted_at IS NULL
+			  AND order_date >= $2 AND order_date < $3
+			  AND ($4 = 0 OR outlet_id = $4)
+		`, claims.TenantID, fromTime, toTime, outletID).Scan(&totalOrders, &deliveryOrders)
+		_ = s.DB.QueryRow(ctx, `
+			SELECT COALESCE(SUM(oi.quantity), 0)
+			FROM order_items oi
+			JOIN orders o ON o.entity_uuid = oi.order_uuid AND o.tenant_id = oi.tenant_id
+			WHERE oi.tenant_id = $1 AND LOWER(COALESCE(oi.unit,'')) = 'kg'
+			  AND o.deleted_at IS NULL
+			  AND o.order_date >= $2 AND o.order_date < $3
+			  AND ($4 = 0 OR o.outlet_id = $4)
+		`, claims.TenantID, fromTime, toTime, outletID).Scan(&totalKg)
+
 		WriteJSON(w, http.StatusOK, map[string]any{
 			"reports": reports,
 			"summary": map[string]any{
-				"pending_count":  pendingCount,
-				"approved_total": approvedTotal,
-				"total_count":    len(reports),
+				"pending_count":   pendingCount,
+				"approved_total":  approvedTotal,
+				"total_count":     len(reports),
+				"duplicate_count": duplicateCount,
+			},
+			"comparison": map[string]any{
+				"total_orders":     totalOrders,
+				"delivery_orders":  deliveryOrders,
+				"total_kg":         totalKg,
+				"claimed_by_role":  claimedQtyByRole,
 			},
 		})
 
