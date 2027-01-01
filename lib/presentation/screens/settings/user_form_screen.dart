@@ -650,7 +650,7 @@ class _UserFormScreenState extends State<UserFormScreen> {
                       ),
                     ),
                     Text(
-                      isOwner
+                      _selectedRole == UserRole.owner
                           ? 'Akses penuh ke semua fitur'
                           : 'Akses terbatas untuk operasional',
                       style: AppTypography.bodySmall.copyWith(
