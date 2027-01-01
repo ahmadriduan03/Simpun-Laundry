@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_laundry_offline_app/core/services/tracking_sync_service.dart';
 import 'package:flutter_laundry_offline_app/core/theme/app_theme.dart';
 import 'package:flutter_laundry_offline_app/core/utils/currency_formatter.dart';
+import 'package:flutter_laundry_offline_app/logic/cubits/auth/auth_cubit.dart';
 import 'package:flutter_laundry_offline_app/logic/cubits/customer/customer_cubit.dart';
 import 'package:flutter_laundry_offline_app/logic/cubits/order/order_cubit.dart';
 import 'package:flutter_laundry_offline_app/logic/cubits/service/service_cubit.dart';
@@ -11,7 +12,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 /// Halaman Antrean Jemput Hybrid (menarik permintaan dari Form Jemput Web).
 class PickupQueueScreen extends StatefulWidget {
-  const PickupQueueScreen({super.key});
+  final bool showLogoutButton;
+
+  const PickupQueueScreen({super.key, this.showLogoutButton = false});
 
   @override
   State<PickupQueueScreen> createState() => _PickupQueueScreenState();
@@ -230,6 +233,12 @@ class _PickupQueueScreenState extends State<PickupQueueScreen> {
             tooltip: 'Muat ulang antrean',
             onPressed: _loadRequests,
           ),
+          if (widget.showLogoutButton)
+            IconButton(
+              icon: const Icon(Icons.logout),
+              tooltip: 'Keluar',
+              onPressed: () => context.read<AuthCubit>().logout(),
+            ),
         ],
       ),
       body: _buildBody(),

@@ -3,13 +3,13 @@ class AppConstants {
 
   // App Info
   static const String appName = 'Simpun';
-  static const String appVersion = '1.0.5';
-  static const int appBuildNumber = 6;
+  static const String appVersion = '1.0.6';
+  static const int appBuildNumber = 7;
   static const String appDescription = 'Aplikasi Kasir Laundry UMKM Indonesia - Full Offline, Jalan Tanpa Internet!';
 
   // Database
   static const String databaseName = 'laundryfull.db';
-  static const int databaseVersion = 7;
+  static const int databaseVersion = 8;
 
   // Invoice
   static const String defaultInvoicePrefix = 'LNDR';

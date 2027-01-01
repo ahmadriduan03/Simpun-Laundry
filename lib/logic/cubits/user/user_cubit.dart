@@ -32,6 +32,8 @@ class UserCubit extends Cubit<UserState> {
     required String password,
     required String name,
     required UserRole role,
+    int commissionRate = 0,
+    String? commissionType,
   }) async {
     emit(const UserLoading());
 
@@ -42,6 +44,8 @@ class UserCubit extends Cubit<UserState> {
         password: password,
         name: name,
         role: role,
+        commissionRate: commissionRate,
+        commissionType: commissionType,
       );
 
       emit(const UserOperationSuccess('User berhasil ditambahkan'));
@@ -60,6 +64,8 @@ class UserCubit extends Cubit<UserState> {
     required int id,
     required String name,
     required UserRole role,
+    int? commissionRate,
+    String? commissionType,
   }) async {
     emit(const UserLoading());
 
@@ -69,6 +75,8 @@ class UserCubit extends Cubit<UserState> {
         id: id,
         name: name,
         role: role,
+        commissionRate: commissionRate,
+        commissionType: commissionType,
       );
 
       emit(const UserOperationSuccess('User berhasil diupdate'));

@@ -20,7 +20,9 @@ class _UserFormScreenState extends State<UserFormScreen> {
   final _usernameController = TextEditingController();
   final _nameController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _commissionRateController = TextEditingController(text: '0');
   UserRole _selectedRole = UserRole.kasir;
+  String _commissionType = 'per_order';
   bool _obscurePassword = true;
   bool _isLoading = false;
 
@@ -33,6 +35,8 @@ class _UserFormScreenState extends State<UserFormScreen> {
       _usernameController.text = widget.user!.username;
       _nameController.text = widget.user!.name;
       _selectedRole = widget.user!.role;
+      _commissionType = widget.user!.commissionType;
+      _commissionRateController.text = widget.user!.commissionRate.toString();
     }
   }
 
@@ -41,16 +45,20 @@ class _UserFormScreenState extends State<UserFormScreen> {
     _usernameController.dispose();
     _nameController.dispose();
     _passwordController.dispose();
+    _commissionRateController.dispose();
     super.dispose();
   }
 
   void _handleSave() {
     if (_formKey.currentState!.validate()) {
+      final rate = int.tryParse(_commissionRateController.text.trim()) ?? 0;
       if (isEditing) {
         context.read<UserCubit>().updateUser(
               id: widget.user!.id!,
               name: _nameController.text,
               role: _selectedRole,
+              commissionRate: _selectedRole == UserRole.owner ? 0 : rate,
+              commissionType: _selectedRole == UserRole.owner ? 'per_order' : _commissionType,
             );
       } else {
         context.read<UserCubit>().createUser(
@@ -58,6 +66,8 @@ class _UserFormScreenState extends State<UserFormScreen> {
               password: _passwordController.text,
               name: _nameController.text,
               role: _selectedRole,
+              commissionRate: _selectedRole == UserRole.owner ? 0 : rate,
+              commissionType: _selectedRole == UserRole.owner ? 'per_order' : _commissionType,
             );
       }
     }
@@ -253,9 +263,46 @@ class _UserFormScreenState extends State<UserFormScreen> {
                             const SizedBox(height: AppSpacing.lg),
 
                             // Role Selection
-                            _buildInputLabel('Role'),
+                            _buildInputLabel('Role / Bagian'),
                             const SizedBox(height: AppSpacing.sm),
                             _buildRoleSelector(),
+
+                            if (_selectedRole != UserRole.owner) ...[
+                              const SizedBox(height: AppSpacing.lg),
+                              _buildInputLabel('Skema Komisi / Borongan'),
+                              const SizedBox(height: AppSpacing.sm),
+                              DropdownButtonFormField<String>(
+                                initialValue: _commissionType,
+                                decoration: _buildInputDecoration(
+                                  hintText: 'Pilih skema komisi',
+                                  prefixIcon: Icons.calculate_outlined,
+                                ),
+                                items: const [
+                                  DropdownMenuItem(value: 'per_order', child: Text('Per Order')),
+                                  DropdownMenuItem(value: 'per_kg', child: Text('Per Kg')),
+                                ],
+                                onChanged: (v) {
+                                  if (v != null) setState(() => _commissionType = v);
+                                },
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              _buildInputLabel('Tarif Komisi (Rp)'),
+                              const SizedBox(height: AppSpacing.sm),
+                              TextFormField(
+                                controller: _commissionRateController,
+                                keyboardType: TextInputType.number,
+                                style: AppTypography.bodyMedium,
+                                decoration: _buildInputDecoration(
+                                  hintText: 'Contoh: 1000',
+                                  prefixIcon: Icons.payments_outlined,
+                                ),
+                                validator: (value) {
+                                  final n = int.tryParse((value ?? '').trim());
+                                  if (n == null || n < 0) return 'Masukkan angka >= 0';
+                                  return null;
+                                },
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -417,24 +464,16 @@ class _UserFormScreenState extends State<UserFormScreen> {
   static const Color _kasirColor = Color(0xFF7E57C2);
 
   Widget _buildRoleSelector() {
-    return Row(
+    return Wrap(
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.sm,
       children: [
-        Expanded(
-          child: _buildRoleOption(
-            role: UserRole.kasir,
-            icon: Icons.person,
-            color: _kasirColor,
-          ),
-        ),
-        const SizedBox(width: AppSpacing.md),
-        Expanded(
-          child: _buildRoleOption(
-            role: UserRole.owner,
-            icon: Icons.admin_panel_settings,
-            color: AppThemeColors.primary,
-          ),
-        ),
-      ],
+        _buildRoleOption(role: UserRole.kasir, icon: Icons.point_of_sale, color: _kasirColor),
+        _buildRoleOption(role: UserRole.cuci, icon: Icons.local_laundry_service, color: const Color(0xFF0284C7)),
+        _buildRoleOption(role: UserRole.setrika, icon: Icons.iron, color: const Color(0xFFD97706)),
+        _buildRoleOption(role: UserRole.kurir, icon: Icons.local_shipping_outlined, color: const Color(0xFF16A34A)),
+        _buildRoleOption(role: UserRole.owner, icon: Icons.admin_panel_settings, color: AppThemeColors.primary),
+      ].map((w) => SizedBox(width: 104, child: w)).toList(),
     );
   }
 
@@ -449,6 +488,9 @@ class _UserFormScreenState extends State<UserFormScreen> {
       onTap: () {
         setState(() {
           _selectedRole = role;
+          if (!isEditing) {
+            _commissionType = role.defaultCommissionType;
+          }
         });
       },
       child: AnimatedContainer(
@@ -527,26 +569,48 @@ class _UserFormScreenState extends State<UserFormScreen> {
   }
 
   Widget _buildPermissionsCard() {
-    final isOwner = _selectedRole == UserRole.owner;
-    final permissions = isOwner
-        ? [
-            _PermissionItem('Dashboard', 'Full access', true),
-            _PermissionItem('Orders', 'Full CRUD', true),
-            _PermissionItem('Services', 'Full CRUD', true),
-            _PermissionItem('Customers', 'Full + Export', true),
-            _PermissionItem('Reports', 'Full + Export', true),
-            _PermissionItem('Settings', 'Full access', true),
-            _PermissionItem('User Management', 'Full CRUD', true),
-          ]
-        : [
-            _PermissionItem('Dashboard', 'View only', true),
-            _PermissionItem('Orders', 'Create, View, Update', true),
-            _PermissionItem('Services', 'View only', true),
-            _PermissionItem('Customers', 'View only', true),
-            _PermissionItem('Reports', 'Tidak bisa akses', false),
-            _PermissionItem('Settings', 'Tidak bisa akses', false),
-            _PermissionItem('User Management', 'Tidak bisa akses', false),
-          ];
+    final List<_PermissionItem> permissions;
+    switch (_selectedRole) {
+      case UserRole.owner:
+        permissions = [
+          _PermissionItem('Dashboard', 'Full access', true),
+          _PermissionItem('Orders', 'Full CRUD', true),
+          _PermissionItem('Services', 'Full CRUD', true),
+          _PermissionItem('Customers', 'Full + Export', true),
+          _PermissionItem('Reports', 'Full + Export', true),
+          _PermissionItem('Komisi Karyawan', 'Catat & Verifikasi', true),
+          _PermissionItem('Settings & Users', 'Full access', true),
+        ];
+        break;
+      case UserRole.kasir:
+        permissions = [
+          _PermissionItem('Dashboard', 'View operasional', true),
+          _PermissionItem('Orders & Jemput', 'Create, View, Update', true),
+          _PermissionItem('Komisi Saya', 'Lapor & lihat gaji sendiri', true),
+          _PermissionItem('Reports Usaha', 'Tidak bisa akses', false),
+          _PermissionItem('Settings & Users', 'Tidak bisa akses', false),
+        ];
+        break;
+      case UserRole.kurir:
+        permissions = [
+          _PermissionItem('Antrean Jemput', 'Lihat & proses jemput', true),
+          _PermissionItem('Komisi Saya', 'Lapor & lihat gaji sendiri', true),
+          _PermissionItem('Dashboard & Orders', 'Tidak bisa akses', false),
+          _PermissionItem('Reports Usaha', 'Tidak bisa akses', false),
+          _PermissionItem('Settings & Users', 'Tidak bisa akses', false),
+        ];
+        break;
+      case UserRole.cuci:
+      case UserRole.setrika:
+        permissions = [
+          _PermissionItem('Komisi Saya', 'Lapor kerja harian & lihat gaji', true),
+          _PermissionItem('Orders & Kasir', 'Tidak bisa akses', false),
+          _PermissionItem('Antrean Jemput', 'Tidak bisa akses', false),
+          _PermissionItem('Reports Usaha', 'Tidak bisa akses', false),
+          _PermissionItem('Settings & Users', 'Tidak bisa akses', false),
+        ];
+        break;
+    }
 
     return Container(
       decoration: BoxDecoration(

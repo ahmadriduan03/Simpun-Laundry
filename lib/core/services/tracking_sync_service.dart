@@ -467,10 +467,16 @@ class TrackingSyncService {
         }
       }
 
-      // 2c. Cashiers (Pro lintas cabang — simpan hash PBKDF2 untuk login offline)
+      // 2c. Cashiers / Karyawan (Pro lintas cabang — simpan hash PBKDF2, role & tarif komisi untuk login offline)
       final cashiers = data['cashiers'];
       if (cashiers is List) {
         restored += await _upsertSyncedCashiers(db, cashiers);
+      }
+
+      // 2d. Laporan Komisi Karyawan
+      final commReports = data['commission_reports'];
+      if (commReports is List) {
+        restored += await _upsertSyncedCommissions(db, commReports);
       }
 
       // 3. Orders
@@ -1053,11 +1059,11 @@ class TrackingSyncService {
       });
     }
 
-    // 4c. Cashiers (2-arah HP -> Server -> Web Owner: hanya push kasir yang dibuat/diubah lokal di HP)
+    // 4c. Staff / Karyawan (2-arah HP -> Server -> Web Owner: semua role selain owner)
     final cashierRows = await db.query(
       'users',
-      where: 'role = ? AND last_synced_at IS NULL',
-      whereArgs: ['kasir'],
+      where: 'role <> ? AND last_synced_at IS NULL',
+      whereArgs: ['owner'],
       limit: 50,
     );
     final cashierPayload = <Map<String, dynamic>>[];
@@ -1066,14 +1072,56 @@ class TrackingSyncService {
       final uname = (cs['username'] ?? '').toString().trim().toLowerCase();
       final cname = (cs['name'] ?? '').toString().trim();
       final phash = (cs['password_hash'] ?? '').toString();
+      final role = (cs['role'] ?? 'kasir').toString().trim().toLowerCase();
+      final ctype = (cs['commission_type'] ?? ((role == 'cuci' || role == 'setrika') ? 'per_kg' : 'per_order')).toString();
+      final crate = (cs['commission_rate'] as num?)?.toInt() ?? 0;
       if (uname.length < 3 || cname.isEmpty || phash.isEmpty) continue;
       cashierIds.add(cs['id'] as int);
       cashierPayload.add({
         'username': uname,
         'password_hash': phash,
         'name': cname,
+        'role': role,
+        'commission_rate': crate,
+        'commission_type': ctype,
         'is_active': (cs['is_active'] as num?)?.toInt() != 0,
         'updated_at': _toUtcIso(cs['updated_at']),
+      });
+    }
+
+    // 4d. Laporan Komisi Karyawan (2-arah HP -> Server -> Web Owner)
+    final commRows = await db.query(
+      'commissions',
+      where: 'last_synced_at IS NULL AND username IS NOT NULL AND username <> ?',
+      whereArgs: [''],
+      limit: 50,
+    );
+    final commPayload = <Map<String, dynamic>>[];
+    final commIds = <int>[];
+    for (final cr in commRows) {
+      var uuid = (cr['entity_uuid'] ?? '').toString().trim();
+      if (uuid.isEmpty) {
+        uuid = UuidHelper.generateUuid();
+        await db.update('commissions', {'entity_uuid': uuid}, where: 'id = ?', whereArgs: [cr['id']]);
+      }
+      final uname = (cr['username'] ?? '').toString().trim().toLowerCase();
+      final qty = (cr['quantity'] as num?)?.toDouble() ?? 0;
+      if (uname.isEmpty || qty <= 0) continue;
+      commIds.add(cr['id'] as int);
+      commPayload.add({
+        'entity_uuid': uuid,
+        'username': uname,
+        'employee_name': (cr['employee_name'] ?? '').toString(),
+        'role': (cr['role'] ?? 'kasir').toString(),
+        'quantity': qty,
+        'rate_type': (cr['rate_type'] ?? 'per_kg').toString(),
+        'commission_rate': (cr['commission_rate'] as num?)?.toInt() ?? 0,
+        'amount': (cr['amount'] as num?)?.toInt() ?? 0,
+        'invoice_no': (cr['invoice_no'] ?? '').toString(),
+        'notes': (cr['notes'] ?? '').toString(),
+        'status': (cr['status'] ?? 'pending').toString(),
+        'report_date': _toUtcIso(cr['commission_date']),
+        'updated_at': _toUtcIso(cr['updated_at'] ?? cr['commission_date']),
       });
     }
 
@@ -1087,13 +1135,15 @@ class TrackingSyncService {
         payPayload.isEmpty &&
         expPayload.isEmpty &&
         invPayload.isEmpty &&
-        cashierPayload.isEmpty) {
+        cashierPayload.isEmpty &&
+        commPayload.isEmpty) {
       return pushed;
     }
 
     final ok = await _postJson('$apiBase/api/v1/sync/push', storeKey, {
       if (servicePayload.isNotEmpty) 'services': servicePayload,
       if (cashierPayload.isNotEmpty) 'cashiers': cashierPayload,
+      if (commPayload.isNotEmpty) 'commission_reports': commPayload,
       if (custPayload.isNotEmpty) 'customers': custPayload,
       if (orderPayload.isNotEmpty) 'orders': orderPayload,
       if (orderItemPayload.isNotEmpty) 'order_items': orderItemPayload,
@@ -1131,6 +1181,9 @@ class TrackingSyncService {
     for (final id in cashierIds) {
       await db.update('users', {'last_synced_at': now}, where: 'id = ?', whereArgs: [id]);
     }
+    for (final id in commIds) {
+      await db.update('commissions', {'last_synced_at': now}, where: 'id = ?', whereArgs: [id]);
+    }
     for (final id in shiftIds) {
       await db.update('cashier_shifts', {'last_synced_at': now}, where: 'id = ?', whereArgs: [id]);
     }
@@ -1149,6 +1202,7 @@ class TrackingSyncService {
         expIds.length +
         invIds.length +
         cashierIds.length +
+        commIds.length +
         shiftIds.length +
         auditIds.length +
         depIds.length;
@@ -1313,10 +1367,16 @@ class TrackingSyncService {
         }
       }
 
-      // 4. Cashiers (Pro lintas cabang — login tetap 100% offline)
+      // 4. Cashiers / Karyawan (Pro lintas cabang — login tetap 100% offline)
       final cashiers = decoded['cashiers'];
       if (cashiers is List) {
         pulled += await _upsertSyncedCashiers(db, cashiers);
+      }
+
+      // 5. Laporan Komisi Karyawan (tarik status Verifikasi Approved/Rejected dari Web Owner)
+      final commReports = decoded['commission_reports'];
+      if (commReports is List) {
+        pulled += await _upsertSyncedCommissions(db, commReports);
       }
 
       // Simpan server_time dari server (bukan jam lokal HP) agar delta sync kebal clock skew.
@@ -1397,19 +1457,26 @@ class TrackingSyncService {
       final username = (c['username'] ?? '').toString().trim().toLowerCase();
       final passwordHash = (c['password_hash'] ?? '').toString();
       final name = (c['name'] ?? '').toString().trim();
+      final rawRole = (c['role'] ?? 'kasir').toString().trim().toLowerCase();
+      final role = (rawRole == 'cuci' || rawRole == 'setrika' || rawRole == 'kurir' || rawRole == 'kasir') ? rawRole : 'kasir';
+      final rawType = (c['commission_type'] ?? '').toString().trim().toLowerCase();
+      final commType = (rawType == 'per_kg' || rawType == 'per_order') ? rawType : ((role == 'cuci' || role == 'setrika') ? 'per_kg' : 'per_order');
+      final commRate = (c['commission_rate'] as num?)?.toInt() ?? 0;
       final isActive = (c['is_active'] == false) ? 0 : 1;
       final serverUpdatedAt = (c['updated_at'] ?? now).toString();
       if (username.isEmpty || passwordHash.isEmpty || name.isEmpty) continue;
 
       final existing = await db.query('users', where: 'username = ?', whereArgs: [username], limit: 1);
       if (existing.isEmpty) {
-        // Jangan masukkan kasir yang tidak ditugaskan ke cabang ini
+        // Jangan masukkan karyawan yang tidak ditugaskan ke cabang ini
         if (isActive == 0) continue;
         await db.insert('users', {
           'username': username,
           'password_hash': passwordHash,
           'name': name,
-          'role': 'kasir',
+          'role': role,
+          'commission_rate': commRate,
+          'commission_type': commType,
           'is_active': 1,
           'created_at': now,
           'updated_at': serverUpdatedAt,
@@ -1418,13 +1485,103 @@ class TrackingSyncService {
       } else {
         // Jangan pernah menimpa akun owner lokal perangkat
         if ((existing.first['role'] ?? '').toString() == 'owner') continue;
+        // Jangan timpa perubahan lokal yang belum sempat ter-push, kecuali server menonaktifkan/memindahkan cabang.
+        final localSyncedAt = (existing.first['last_synced_at'] ?? '').toString().trim();
+        if (localSyncedAt.isEmpty && isActive == 1) continue;
         await db.update(
           'users',
           {
             'password_hash': passwordHash,
             'name': name,
+            'role': role,
+            'commission_rate': commRate,
+            'commission_type': commType,
             'is_active': isActive,
             'updated_at': serverUpdatedAt,
+            'last_synced_at': now,
+          },
+          where: 'id = ?',
+          whereArgs: [existing.first['id']],
+        );
+      }
+      count++;
+    }
+    return count;
+  }
+
+  Future<int> _upsertSyncedCommissions(dynamic db, List reports) async {
+    var count = 0;
+    final now = DateTime.now().toUtc().toIso8601String();
+    for (final r in reports) {
+      if (r is! Map<String, dynamic>) continue;
+      final uuid = (r['entity_uuid'] ?? '').toString().trim();
+      final uname = (r['username'] ?? '').toString().trim().toLowerCase();
+      final ename = (r['employee_name'] ?? uname).toString().trim();
+      final role = (r['role'] ?? 'kasir').toString().trim().toLowerCase();
+      final qty = (r['quantity'] as num?)?.toDouble() ?? 1;
+      final rtype = (r['rate_type'] ?? 'per_kg').toString();
+      final rate = (r['commission_rate'] as num?)?.toInt() ?? 0;
+      final amt = (r['amount'] as num?)?.toInt() ?? 0;
+      final inv = (r['invoice_no'] ?? '').toString().trim();
+      final notes = (r['notes'] ?? '').toString().trim();
+      final status = (r['status'] ?? 'pending').toString().trim().toLowerCase();
+      final reportDate = _toLocalIso(r['report_date'] ?? now);
+      final updatedAt = (r['updated_at'] ?? now).toString();
+      if (uuid.isEmpty || uname.isEmpty) continue;
+
+      final existing = await db.query('commissions', where: 'entity_uuid = ?', whereArgs: [uuid], limit: 1);
+      if (existing.isEmpty) {
+        // Pastikan ada baris employees pendamping untuk FK.
+        int empId;
+        final empRows = await db.query('employees', where: 'LOWER(name) = ?', whereArgs: [ename.toLowerCase()], limit: 1);
+        if (empRows.isNotEmpty) {
+          empId = empRows.first['id'] as int;
+        } else {
+          empId = await db.insert('employees', {
+            'name': ename.isEmpty ? uname : ename,
+            'role': role,
+            'commission_rate': rate,
+            'rate_type': rtype,
+            'is_active': 1,
+            'created_at': now,
+          });
+        }
+        await db.insert('commissions', {
+          'entity_uuid': uuid,
+          'employee_id': empId,
+          'username': uname,
+          'employee_name': ename,
+          'role': role,
+          'invoice_no': inv.isEmpty ? null : inv,
+          'quantity': qty,
+          'rate_type': rtype,
+          'commission_rate': rate,
+          'amount': amt,
+          'notes': notes.isEmpty ? null : notes,
+          'status': status,
+          'commission_date': reportDate,
+          'created_at': now,
+          'updated_at': updatedAt,
+          'last_synced_at': now,
+        });
+      } else {
+        final localSyncedAt = (existing.first['last_synced_at'] ?? '').toString().trim();
+        final localStatus = (existing.first['status'] ?? 'pending').toString().trim().toLowerCase();
+        // Jangan timpa keputusan approve/reject lokal yang belum sempat ter-push ke server.
+        if (localSyncedAt.isEmpty && localStatus != 'pending' && status == 'pending') {
+          continue;
+        }
+        await db.update(
+          'commissions',
+          {
+            'quantity': qty,
+            'rate_type': rtype,
+            'commission_rate': rate,
+            'amount': amt,
+            'invoice_no': inv.isEmpty ? null : inv,
+            'notes': notes.isEmpty ? null : notes,
+            'status': status,
+            'updated_at': updatedAt,
             'last_synced_at': now,
           },
           where: 'id = ?',

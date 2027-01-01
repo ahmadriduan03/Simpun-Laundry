@@ -65,6 +65,8 @@ class UserRepository {
     required String password,
     required String name,
     required UserRole role,
+    int commissionRate = 0,
+    String? commissionType,
   }) async {
     final db = await _databaseHelper.database;
 
@@ -86,6 +88,11 @@ class UserRepository {
       throw Exception(passwordValidation);
     }
 
+    final safeRate = commissionRate < 0 ? 0 : commissionRate;
+    final safeType = (commissionType == 'per_kg' || commissionType == 'per_order')
+        ? commissionType!
+        : role.defaultCommissionType;
+
     // Hash password
     final passwordHash = PasswordHelper.hashPassword(password);
 
@@ -96,6 +103,8 @@ class UserRepository {
       'password_hash': passwordHash,
       'name': name.trim(),
       'role': role.value,
+      'commission_rate': safeRate,
+      'commission_type': safeType,
       'is_active': 1,
       'created_at': now,
       'updated_at': now,
@@ -115,6 +124,8 @@ class UserRepository {
       passwordHash: passwordHash,
       name: name.trim(),
       role: role,
+      commissionRate: safeRate,
+      commissionType: safeType,
       isActive: true,
       createdAt: DateTime.now(),
       updatedAt: DateTime.now(),
@@ -126,6 +137,8 @@ class UserRepository {
     required int id,
     required String name,
     required UserRole role,
+    int? commissionRate,
+    String? commissionType,
   }) async {
     final db = await _databaseHelper.database;
 
@@ -142,6 +155,14 @@ class UserRepository {
       await _ensureAnotherActiveOwner(id);
     }
 
+    final safeRate = (commissionRate ?? existing.commissionRate) < 0
+        ? 0
+        : (commissionRate ?? existing.commissionRate);
+    final rawType = commissionType ?? existing.commissionType;
+    final safeType = (rawType == 'per_kg' || rawType == 'per_order')
+        ? rawType
+        : role.defaultCommissionType;
+
     // Update user
     final now = DateTime.now().toIso8601String();
     await db.update(
@@ -149,6 +170,8 @@ class UserRepository {
       {
         'name': name.trim(),
         'role': role.value,
+        'commission_rate': safeRate,
+        'commission_type': safeType,
         'updated_at': now,
         'last_synced_at': null,
       },
@@ -160,6 +183,8 @@ class UserRepository {
     return existing.copyWith(
       name: name.trim(),
       role: role,
+      commissionRate: safeRate,
+      commissionType: safeType,
       updatedAt: DateTime.now(),
     );
   }

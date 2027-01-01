@@ -495,6 +495,11 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v4l3 3"/><circle cx="12" cy="12" r="9"/></svg>
           Log Audit
         </button>
+        <button class="nav-btn" data-page="commissions">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><line x1="12" y1="12" x2="12" y2="16"/><line x1="10" y1="14" x2="14" y2="14"/></svg>
+          Komisi &amp; Gaji
+          <span class="nav-badge" id="pendingCommBadge" style="display:none;">0</span>
+        </button>
         <button class="nav-btn" data-page="invoices">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
           Tagihan &amp; Invoice
@@ -508,7 +513,7 @@
         </button>
         <button class="nav-btn" data-page="cashiers">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          Kelola Kasir
+          Kelola Karyawan
         </button>
         <button class="nav-btn" data-page="services">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
@@ -657,11 +662,12 @@
       shipping: 'Ongkir Antar-Jemput',
       branding: 'Promo & Branding',
       services: 'Layanan & Harga',
-      cashiers: 'Kelola Kasir (Lintas Cabang)',
+      cashiers: 'Kelola Karyawan (Lintas Cabang)',
+      commissions: 'Komisi & Gaji Karyawan',
       profile: 'Profil & Password'
     };
 
-    const state = { page: 'summary', outlet: 'all', period: 'month', search: '', lastOutletKeyMsg: '', shipOutletId: 0, invoiceCheckMsg: '', invoiceCheckType: 'info', checkingInvoiceNo: '', revealedStoreKeys: {} };
+    const state = { page: 'summary', outlet: 'all', period: 'month', search: '', lastOutletKeyMsg: '', shipOutletId: 0, invoiceCheckMsg: '', invoiceCheckType: 'info', checkingInvoiceNo: '', revealedStoreKeys: {}, commMonth: new Date().toISOString().slice(0, 7), commStatus: 'all' };
     const isLiveOwner = () => Boolean(window.simpunOwnerApi && window.simpunOwnerApi.token() && window.SIMPUN_OWNER_LIVE);
     const rupiah = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
     const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -1381,11 +1387,11 @@
         return `
           <div class="card" style="border-color:#BFDBFE;background:#EFF5FF;">
             <div class="card-title" style="margin-bottom:8px;">
-              <span>Kelola Kasir Lintas Cabang Terkunci</span>
+              <span>Kelola Karyawan Lintas Cabang Terkunci</span>
               <span class="chip chip-pending">Paket Free / Expired</span>
             </div>
             <p style="font-size:13px;color:var(--text-secondary);line-height:1.6;">
-              Buat &amp; sinkronkan akun kasir 1× dari Web untuk semua HP cabang setelah upgrade / perpanjang paket <strong>Pro</strong>. Pada paket Free, akun kasir tetap dikelola lokal di masing-masing HP.
+              Buat &amp; sinkronkan akun karyawan (<strong>Kasir</strong>, <strong>Cuci</strong>, <strong>Setrika</strong>, <strong>Kurir</strong>) beserta tarif komisinya dari Web untuk semua HP cabang setelah upgrade / perpanjang paket <strong>Pro</strong>. Pada paket Free, akun dikelola lokal di masing-masing HP.
             </p>
           </div>
         `;
@@ -1400,17 +1406,33 @@
       const rowOutletOpts = (selectedId) =>
         `<option value="0" ${Number(selectedId || 0) === 0 ? 'selected' : ''}>Semua Cabang</option>` +
         outletList.map((o) => `<option value="${o.id}" ${Number(selectedId || 0) === Number(o.id) ? 'selected' : ''}>${escHtml(o.name)}</option>`).join('');
+      const roleLabels = { kasir: 'Kasir', cuci: 'Cuci', setrika: 'Setrika', kurir: 'Kurir' };
+      const roleOpts = (sel) => Object.entries(roleLabels).map(([k, v]) => `<option value="${k}" ${String(sel || 'kasir') === k ? 'selected' : ''}>${v}</option>`).join('');
 
       return `
         <div class="card" style="margin-bottom:16px;">
           <div class="card-title">
-            <span>Tambah Akun Kasir Baru</span>
-            <button class="btn btn-primary btn-sm" type="button" onclick="saveOwnerCashier()">Simpan Kasir</button>
+            <span>Tambah Akun Karyawan Baru</span>
+            <button class="btn btn-primary btn-sm" type="button" onclick="saveOwnerCashier()">Simpan Karyawan</button>
           </div>
-          <div class="form-grid">
+          <div class="form-grid-3">
             <div class="field"><label>Nama Lengkap</label><input id="csName" placeholder="Contoh: Rani Saputri" /></div>
             <div class="field"><label>Username Login</label><input id="csUser" placeholder="Contoh: rani" /></div>
             <div class="field"><label>Password (min. 6 karakter)</label><input id="csPass" type="password" placeholder="Min. 6 karakter" /></div>
+            <div class="field">
+              <label>Role / Bagian</label>
+              <select id="csRole" onchange="onCashierRolePreset(this.value)">
+                ${roleOpts('kasir')}
+              </select>
+            </div>
+            <div class="field">
+              <label>Skema Komisi</label>
+              <select id="csCommType">
+                <option value="per_order">Per Order</option>
+                <option value="per_kg">Per Kg</option>
+              </select>
+            </div>
+            <div class="field"><label>Tarif Komisi (Rp)</label><input id="csCommRate" type="number" min="0" value="0" placeholder="Contoh: 1000" /></div>
             <div class="field">
               <label>Penugasan Cabang</label>
               <select id="csOutlet">
@@ -1419,20 +1441,34 @@
               </select>
             </div>
           </div>
-          <div id="csStatus" style="font-size:12px;color:var(--muted);margin-top:8px;">Password disimpan ter-hash aman (PBKDF2). Begitu HP cabang online, akun kasir otomatis tersinkron &amp; tetap bisa login 100% offline.</div>
+          <div id="csStatus" style="font-size:12px;color:var(--muted);margin-top:8px;">Password disimpan ter-hash aman (PBKDF2). Begitu HP cabang online, akun karyawan beserta role &amp; tarif komisinya otomatis tersinkron &amp; tetap bisa login 100% offline.</div>
         </div>
         <div class="card">
-          <div class="card-title">Daftar Akun Kasir (${list.length})</div>
+          <div class="card-title">Daftar Akun Karyawan (${list.length})</div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Nama</th><th>Username</th><th>Penugasan</th><th>Status</th><th>Aksi</th></tr></thead>
+              <thead><tr><th>Nama</th><th>Username</th><th>Role</th><th>Komisi Default</th><th>Penugasan</th><th>Status</th><th>Aksi</th></tr></thead>
               <tbody>
                 ${list.length === 0
-                  ? '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:20px;">Belum ada kasir tersinkron. Tambahkan lewat form di atas.</td></tr>'
+                  ? '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:20px;">Belum ada karyawan tersinkron. Tambahkan lewat form di atas.</td></tr>'
                   : list.map((c) => `
                     <tr>
                       <td><strong>${escHtml(c.name)}</strong></td>
                       <td><code>${escHtml(c.username)}</code></td>
+                      <td>
+                        <select class="select" style="min-height:32px;padding:4px 8px;font-size:12px;" onchange="updateOwnerStaffField('${escHtml(c.entity_uuid)}', { role: this.value })">
+                          ${roleOpts(c.role)}
+                        </select>
+                      </td>
+                      <td>
+                        <div style="display:flex;align-items:center;gap:6px;">
+                          <input type="number" min="0" value="${Number(c.commission_rate || 0)}" style="width:90px;padding:4px 6px;border:1px solid var(--border);border-radius:6px;font-size:12px;" onchange="updateOwnerStaffField('${escHtml(c.entity_uuid)}', { commission_rate: Number(this.value) || 0 })" />
+                          <select style="padding:4px 6px;border:1px solid var(--border);border-radius:6px;font-size:11.5px;" onchange="updateOwnerStaffField('${escHtml(c.entity_uuid)}', { commission_type: this.value })">
+                            <option value="per_kg" ${(c.commission_type || 'per_order') === 'per_kg' ? 'selected' : ''}>/kg</option>
+                            <option value="per_order" ${(c.commission_type || 'per_order') === 'per_order' ? 'selected' : ''}>/order</option>
+                          </select>
+                        </div>
+                      </td>
                       <td>
                         <select class="select" style="min-height:32px;padding:4px 8px;font-size:12px;" onchange="reassignOwnerCashier('${escHtml(c.entity_uuid)}', Number(this.value))">
                           ${rowOutletOpts(c.outlet_id)}
@@ -1441,6 +1477,82 @@
                       <td><span class="chip ${c.is_active ? 'chip-ready' : 'chip-danger'}">${c.is_active ? 'Aktif' : 'Nonaktif'}</span></td>
                       <td>
                         <button class="btn btn-sm" type="button" onclick="toggleOwnerCashier('${escHtml(c.entity_uuid)}', ${c.is_active ? 'false' : 'true'})">${c.is_active ? 'Nonaktifkan' : 'Aktifkan'}</button>
+                      </td>
+                    </tr>
+                  `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderCommissions() {
+      if (!isProActive()) {
+        return `
+          <div class="card" style="border-color:#BFDBFE;background:#EFF5FF;">
+            <div class="card-title" style="margin-bottom:8px;">
+              <span>Komisi &amp; Gaji Karyawan Lintas Cabang Terkunci</span>
+              <span class="chip chip-pending">Paket Free / Expired</span>
+            </div>
+            <p style="font-size:13px;color:var(--text-secondary);line-height:1.6;">
+              Pantau laporan harian karyawan, setujui komisi, dan export rekap gaji bulanan dari Web setelah upgrade / perpanjang paket <strong>Pro</strong>.
+            </p>
+          </div>
+        `;
+      }
+      const data = (window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.commissions) || { reports: [], summary: { pending_count: 0, approved_total: 0, total_count: 0 } };
+      const reports = Array.isArray(data.reports) ? data.reports : [];
+      const sum = data.summary || { pending_count: 0, approved_total: 0, total_count: 0 };
+      const roleLabels = { kasir: 'Kasir', cuci: 'Cuci', setrika: 'Setrika', kurir: 'Kurir' };
+      const stChip = (st) => st === 'approved'
+        ? '<span class="chip chip-ready">Disetujui</span>'
+        : (st === 'rejected' ? '<span class="chip chip-danger">Ditolak</span>' : '<span class="chip chip-pending">Menunggu</span>');
+
+      return `
+        <div class="kpi-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));">
+          <div class="card"><div class="kpi-label">Total Gaji Komisi Disetujui</div><div class="kpi-value text-success">${rupiah(sum.approved_total || 0)}</div><div class="kpi-sub">Periode ${escHtml(state.commMonth)}</div></div>
+          <div class="card"><div class="kpi-label">Menunggu Verifikasi</div><div class="kpi-value text-warning">${Number(sum.pending_count || 0)}</div><div class="kpi-sub">Perlu dicek Owner</div></div>
+          <div class="card"><div class="kpi-label">Total Laporan</div><div class="kpi-value">${Number(sum.total_count || 0)}</div><div class="kpi-sub">Semua status</div></div>
+        </div>
+        <div class="card">
+          <div class="card-title">
+            <span>Laporan Harian &amp; Rekap Komisi</span>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <input type="month" value="${escHtml(state.commMonth)}" onchange="onCommFilterChange(this.value, state.commStatus)" style="padding:6px 10px;border:1px solid var(--border);border-radius:8px;font:inherit;font-size:12px;" />
+              <select onchange="onCommFilterChange(state.commMonth, this.value)" style="padding:6px 10px;font-size:12px;">
+                <option value="all" ${state.commStatus === 'all' ? 'selected' : ''}>Semua Status</option>
+                <option value="pending" ${state.commStatus === 'pending' ? 'selected' : ''}>Menunggu</option>
+                <option value="approved" ${state.commStatus === 'approved' ? 'selected' : ''}>Disetujui</option>
+                <option value="rejected" ${state.commStatus === 'rejected' ? 'selected' : ''}>Ditolak</option>
+              </select>
+              <button class="btn btn-sm" type="button" onclick="exportCommissionsCsv()">Export CSV</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Tanggal</th><th>Cabang</th><th>Karyawan</th><th>Role</th><th>Qty &amp; Skema</th><th>Tarif</th><th>Total</th><th>Invoice / Catatan</th><th>Status</th><th>Aksi</th></tr></thead>
+              <tbody>
+                ${reports.length === 0
+                  ? '<tr><td colspan="10" style="text-align:center;color:var(--muted);padding:20px;">Belum ada laporan komisi karyawan pada filter ini.</td></tr>'
+                  : reports.map((r) => `
+                    <tr>
+                      <td>${escHtml(formatInvDateTime(r.report_date))}</td>
+                      <td>${escHtml(r.outlet_name || '-')}</td>
+                      <td><strong>${escHtml(r.employee_name || r.username)}</strong><div style="font-size:11px;color:var(--muted);">@${escHtml(r.username)}</div></td>
+                      <td><span class="chip chip-process">${escHtml(roleLabels[r.role] || r.role)}</span></td>
+                      <td>${Number(r.quantity || 0)} ${r.rate_type === 'per_kg' ? 'kg' : 'order'}</td>
+                      <td>${rupiah(r.commission_rate)}</td>
+                      <td><strong>${rupiah(r.amount)}</strong></td>
+                      <td>${escHtml(r.invoice_no || '-')} ${r.notes ? `<div style="font-size:11px;color:var(--muted);">${escHtml(r.notes)}</div>` : ''}</td>
+                      <td>${stChip(r.status)}</td>
+                      <td>
+                        ${r.status === 'pending'
+                          ? `<div style="display:flex;gap:6px;flex-wrap:wrap;">
+                               <button class="btn btn-primary btn-sm" type="button" onclick="setCommissionStatus('${escHtml(r.entity_uuid)}','approved')">Setujui</button>
+                               <button class="btn btn-sm" type="button" style="color:var(--danger);border-color:#FECACA;" onclick="setCommissionStatus('${escHtml(r.entity_uuid)}','rejected')">Tolak</button>
+                             </div>`
+                          : '<span style="font-size:11.5px;color:var(--muted);">Terproses</span>'}
                       </td>
                     </tr>
                   `).join('')}
@@ -1809,6 +1921,7 @@
         branding: renderBranding,
         services: renderServices,
         cashiers: renderCashiers,
+        commissions: renderCommissions,
         profile: renderProfile
       };
       document.getElementById('pageContent').innerHTML = map[state.page]();
@@ -1853,13 +1966,14 @@
       state.outlet = e.target.value;
       if (window.simpunOwnerApi && window.simpunOwnerApi.token() && window.SIMPUN_OWNER_LIVE) {
         const oid = state.outlet === 'all' ? '' : state.outlet;
-        const [summary, orders, finance, customers, inventory, audit] = await Promise.all([
+        const [summary, orders, finance, customers, inventory, audit, commissions] = await Promise.all([
           window.simpunOwnerApi.summary(oid, state.period),
           window.simpunOwnerApi.orders(oid),
           window.simpunOwnerApi.finance(oid, state.period),
           window.simpunOwnerApi.customers(oid),
           window.simpunOwnerApi.inventory(oid),
-          window.simpunOwnerApi.audit(oid)
+          window.simpunOwnerApi.audit(oid),
+          window.simpunOwnerApi.commissions(oid, state.commMonth, state.commStatus)
         ]);
         if (summary) window.SIMPUN_OWNER_LIVE.summary = summary;
         if (orders) window.SIMPUN_OWNER_LIVE.orders = orders;
@@ -1867,6 +1981,7 @@
         if (customers) window.SIMPUN_OWNER_LIVE.customers = customers;
         if (inventory) window.SIMPUN_OWNER_LIVE.inventory = inventory;
         if (audit) window.SIMPUN_OWNER_LIVE.audit = audit;
+        if (commissions) window.SIMPUN_OWNER_LIVE.commissions = commissions;
         updateLiveSidebarChrome();
       }
       render();
@@ -2016,6 +2131,30 @@
         window.simpunOwnerApi.request('/api/v1/owner/cashiers', {
           method: 'PATCH',
           body: JSON.stringify({ entity_uuid: entityUuid, outlet_id: outletId })
+        }),
+      updateStaff: (payload) =>
+        window.simpunOwnerApi.request('/api/v1/owner/cashiers', {
+          method: 'PATCH',
+          body: JSON.stringify(payload)
+        }),
+      commissions: (outletId, month, status) => {
+        const params = new URLSearchParams();
+        if (outletId) params.set('outlet_id', String(outletId));
+        if (month) {
+          params.set('month', String(month));
+          const [y, m] = String(month).split('-').map(Number);
+          if (y && m) {
+            params.set('from', new Date(y, m - 1, 1).toISOString());
+            params.set('to', new Date(y, m, 1).toISOString());
+          }
+        }
+        if (status && status !== 'all') params.set('status', String(status));
+        return window.simpunOwnerApi.request('/api/v1/owner/commissions?' + params.toString());
+      },
+      setCommissionStatus: (entityUuid, status) =>
+        window.simpunOwnerApi.request('/api/v1/owner/commissions', {
+          method: 'PATCH',
+          body: JSON.stringify({ entity_uuid: entityUuid, status })
         }),
       async uploadBranding(file, promoText) {
         const token = this.token();
@@ -2728,12 +2867,22 @@
       render();
     }
 
+    function onCashierRolePreset(role) {
+      const ct = document.getElementById('csCommType');
+      if (!ct) return;
+      ct.value = (role === 'cuci' || role === 'setrika') ? 'per_kg' : 'per_order';
+    }
+
     async function saveOwnerCashier() {
       const st = document.getElementById('csStatus');
+      const role = document.getElementById('csRole')?.value || 'kasir';
       const payload = {
         name: (document.getElementById('csName').value || '').trim(),
         username: (document.getElementById('csUser').value || '').trim().toLowerCase(),
         password: document.getElementById('csPass').value || '',
+        role,
+        commission_type: document.getElementById('csCommType')?.value || ((role === 'cuci' || role === 'setrika') ? 'per_kg' : 'per_order'),
+        commission_rate: Number(document.getElementById('csCommRate')?.value || 0),
         outlet_id: Number(document.getElementById('csOutlet').value || 0),
         is_active: true
       };
@@ -2744,12 +2893,12 @@
       }
       if (!window.simpunOwnerApi.token()) {
         st.style.color = '#15803D';
-        st.textContent = `Preview kasir "${payload.name}" (@${payload.username}) siap disimpan saat login live.`;
+        st.textContent = `Preview karyawan "${payload.name}" (@${payload.username}, ${payload.role}) siap disimpan saat login live.`;
         return;
       }
       const res = await window.simpunOwnerApi.saveCashier(payload);
       st.style.color = res && res.ok ? '#15803D' : '#B91C1C';
-      st.textContent = res && res.ok ? `Kasir "${payload.name}" tersimpan & siap tertarik ke HP cabang!` : 'Gagal menyimpan kasir (username mungkin sudah dipakai).';
+      st.textContent = res && res.ok ? `Karyawan "${payload.name}" tersimpan & siap tertarik ke HP cabang!` : (window.simpunOwnerApi.lastError || 'Gagal menyimpan karyawan (username mungkin sudah dipakai).');
       if (res && res.ok) {
         const fresh = await window.simpunOwnerApi.cashiers();
         if (fresh && window.SIMPUN_OWNER_LIVE) {
@@ -2757,6 +2906,66 @@
           render();
         }
       }
+    }
+
+    async function updateOwnerStaffField(uuid, fields) {
+      if (!window.simpunOwnerApi.token()) return;
+      const res = await window.simpunOwnerApi.updateStaff({ entity_uuid: uuid, ...fields });
+      if (res && res.ok) {
+        const fresh = await window.simpunOwnerApi.cashiers();
+        if (fresh && window.SIMPUN_OWNER_LIVE) {
+          window.SIMPUN_OWNER_LIVE.cashiers = fresh;
+          render();
+        }
+      }
+    }
+
+    async function onCommFilterChange(month, status) {
+      state.commMonth = month || state.commMonth;
+      state.commStatus = status || 'all';
+      if (window.simpunOwnerApi.token() && window.SIMPUN_OWNER_LIVE) {
+        const oid = state.outlet === 'all' ? '' : state.outlet;
+        const fresh = await window.simpunOwnerApi.commissions(oid, state.commMonth, state.commStatus);
+        if (fresh) window.SIMPUN_OWNER_LIVE.commissions = fresh;
+        updateLiveSidebarChrome();
+      }
+      render();
+    }
+
+    async function setCommissionStatus(uuid, status) {
+      if (!window.simpunOwnerApi.token()) return;
+      const res = await window.simpunOwnerApi.setCommissionStatus(uuid, status);
+      if (res && res.ok) {
+        const oid = state.outlet === 'all' ? '' : state.outlet;
+        const fresh = await window.simpunOwnerApi.commissions(oid, state.commMonth, state.commStatus);
+        if (fresh && window.SIMPUN_OWNER_LIVE) {
+          window.SIMPUN_OWNER_LIVE.commissions = fresh;
+          updateLiveSidebarChrome();
+        }
+        render();
+      }
+    }
+
+    function exportCommissionsCsv() {
+      const list = (window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.commissions && Array.isArray(window.SIMPUN_OWNER_LIVE.commissions.reports))
+        ? window.SIMPUN_OWNER_LIVE.commissions.reports
+        : [];
+      if (!list.length) return;
+      const rows = list.map((r) => ({
+        tanggal: formatInvDateTime(r.report_date),
+        cabang: r.outlet_name || '-',
+        karyawan: r.employee_name || r.username,
+        username: r.username,
+        role: r.role,
+        qty: r.quantity,
+        skema: r.rate_type,
+        tarif: r.commission_rate,
+        total_komisi: r.amount,
+        status: r.status,
+        invoice: r.invoice_no || '-',
+        catatan: r.notes || '-'
+      }));
+      window.simpunOwnerApi.exportCsv(rows, `komisi-karyawan-${state.commMonth}.csv`);
     }
 
     async function toggleOwnerCashier(uuid, nextActive) {
@@ -2897,6 +3106,12 @@
         invBadge.textContent = String(pendingInvCount);
         invBadge.style.display = pendingInvCount > 0 ? '' : 'none';
       }
+      const commBadge = document.getElementById('pendingCommBadge');
+      if (commBadge) {
+        const pc = Number((live.commissions && live.commissions.summary && live.commissions.summary.pending_count) || 0);
+        commBadge.textContent = String(pc);
+        commBadge.style.display = pc > 0 ? '' : 'none';
+      }
       const ownerNameEl = document.querySelector('.sidebar-footer .owner-name');
       const ownerRoleEl = document.querySelector('.sidebar-footer .owner-role');
       if (ownerNameEl) {
@@ -2910,7 +3125,7 @@
 
     async function loadLiveOwnerData() {
       if (!window.simpunOwnerApi.token()) return;
-      const [summary, orders, finance, customers, inventory, outlets, audit, services, vouchers, cashiers, branding, sub, profile] = await Promise.all([
+      const [summary, orders, finance, customers, inventory, outlets, audit, services, vouchers, cashiers, commissions, branding, sub, profile] = await Promise.all([
         window.simpunOwnerApi.summary(),
         window.simpunOwnerApi.orders(),
         window.simpunOwnerApi.finance(),
@@ -2921,6 +3136,7 @@
         window.simpunOwnerApi.services(),
         window.simpunOwnerApi.vouchers(),
         window.simpunOwnerApi.cashiers(),
+        window.simpunOwnerApi.commissions('', state.commMonth, state.commStatus),
         window.simpunOwnerApi.branding(),
         window.simpunOwnerApi.subscription(),
         window.simpunOwnerApi.profile()
@@ -2933,7 +3149,7 @@
       }
       const firstOutletId = (outlets && Array.isArray(outlets.outlets) && outlets.outlets[0]) ? outlets.outlets[0].id : 1;
       if (!state.shipOutletId) state.shipOutletId = firstOutletId;
-      window.SIMPUN_OWNER_LIVE = { summary, orders, finance, customers, inventory, outlets, audit, services, vouchers, cashiers, branding, sub, profile, tenantId, firstOutletId };
+      window.SIMPUN_OWNER_LIVE = { summary, orders, finance, customers, inventory, outlets, audit, services, vouchers, cashiers, commissions, branding, sub, profile, tenantId, firstOutletId };
       if (outlets && Array.isArray(outlets.outlets) && outlets.outlets.length > 0) {
         const sel = document.getElementById('outletFilter');
         if (sel) {

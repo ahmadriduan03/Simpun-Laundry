@@ -1,6 +1,6 @@
 import 'package:equatable/equatable.dart';
 
-enum UserRole { owner, kasir }
+enum UserRole { owner, kasir, cuci, setrika, kurir }
 
 extension UserRoleExtension on UserRole {
   String get value {
@@ -9,6 +9,12 @@ extension UserRoleExtension on UserRole {
         return 'owner';
       case UserRole.kasir:
         return 'kasir';
+      case UserRole.cuci:
+        return 'cuci';
+      case UserRole.setrika:
+        return 'setrika';
+      case UserRole.kurir:
+        return 'kurir';
     }
   }
 
@@ -18,6 +24,26 @@ extension UserRoleExtension on UserRole {
         return 'Owner';
       case UserRole.kasir:
         return 'Kasir';
+      case UserRole.cuci:
+        return 'Cuci';
+      case UserRole.setrika:
+        return 'Setrika';
+      case UserRole.kurir:
+        return 'Kurir';
+    }
+  }
+
+  bool get isEmployee => this != UserRole.owner;
+
+  String get defaultCommissionType {
+    switch (this) {
+      case UserRole.cuci:
+      case UserRole.setrika:
+        return 'per_kg';
+      case UserRole.owner:
+      case UserRole.kasir:
+      case UserRole.kurir:
+        return 'per_order';
     }
   }
 
@@ -25,8 +51,13 @@ extension UserRoleExtension on UserRole {
     switch (value.toLowerCase()) {
       case 'owner':
         return UserRole.owner;
+      case 'cuci':
+        return UserRole.cuci;
+      case 'setrika':
+        return UserRole.setrika;
+      case 'kurir':
+        return UserRole.kurir;
       case 'kasir':
-        return UserRole.kasir;
       default:
         return UserRole.kasir;
     }
@@ -39,6 +70,8 @@ class User extends Equatable {
   final String passwordHash;
   final String name;
   final UserRole role;
+  final int commissionRate;
+  final String commissionType; // 'per_kg' | 'per_order'
   final bool isActive;
   final DateTime? createdAt;
   final DateTime? updatedAt;
@@ -49,6 +82,8 @@ class User extends Equatable {
     required this.passwordHash,
     required this.name,
     required this.role,
+    this.commissionRate = 0,
+    this.commissionType = 'per_order',
     this.isActive = true,
     this.createdAt,
     this.updatedAt,
@@ -61,6 +96,8 @@ class User extends Equatable {
       'password_hash': passwordHash,
       'name': name,
       'role': role.value,
+      'commission_rate': commissionRate,
+      'commission_type': commissionType,
       'is_active': isActive ? 1 : 0,
       'created_at': createdAt?.toIso8601String(),
       'updated_at': updatedAt?.toIso8601String(),
@@ -68,12 +105,19 @@ class User extends Equatable {
   }
 
   factory User.fromMap(Map<String, dynamic> map) {
+    final role = UserRoleExtension.fromString(map['role'] as String);
+    final rawType = (map['commission_type'] as String?)?.toLowerCase() ?? '';
+    final commType = (rawType == 'per_kg' || rawType == 'per_order')
+        ? rawType
+        : role.defaultCommissionType;
     return User(
       id: map['id'] as int?,
       username: map['username'] as String,
       passwordHash: map['password_hash'] as String,
       name: map['name'] as String,
-      role: UserRoleExtension.fromString(map['role'] as String),
+      role: role,
+      commissionRate: (map['commission_rate'] as num?)?.toInt() ?? 0,
+      commissionType: commType,
       isActive: (map['is_active'] as int?) == 1,
       createdAt: map['created_at'] != null
           ? DateTime.parse(map['created_at'] as String)
@@ -90,6 +134,8 @@ class User extends Equatable {
     String? passwordHash,
     String? name,
     UserRole? role,
+    int? commissionRate,
+    String? commissionType,
     bool? isActive,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -100,6 +146,8 @@ class User extends Equatable {
       passwordHash: passwordHash ?? this.passwordHash,
       name: name ?? this.name,
       role: role ?? this.role,
+      commissionRate: commissionRate ?? this.commissionRate,
+      commissionType: commissionType ?? this.commissionType,
       isActive: isActive ?? this.isActive,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -121,6 +169,8 @@ class User extends Equatable {
         passwordHash,
         name,
         role,
+        commissionRate,
+        commissionType,
         isActive,
         createdAt,
         updatedAt,

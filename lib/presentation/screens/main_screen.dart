@@ -7,11 +7,15 @@ import 'package:flutter_laundry_offline_app/core/theme/app_theme.dart';
 import 'package:flutter_laundry_offline_app/data/models/user.dart';
 import 'package:flutter_laundry_offline_app/logic/cubits/auth/auth_cubit.dart';
 import 'package:flutter_laundry_offline_app/logic/cubits/auth/auth_state.dart';
+import 'package:flutter_laundry_offline_app/logic/cubits/customer/customer_cubit.dart';
 import 'package:flutter_laundry_offline_app/logic/cubits/order/order_cubit.dart';
+import 'package:flutter_laundry_offline_app/logic/cubits/service/service_cubit.dart';
 import 'package:flutter_laundry_offline_app/logic/cubits/user/user_cubit.dart';
 import 'package:flutter_laundry_offline_app/logic/cubits/report/report_cubit.dart';
+import 'package:flutter_laundry_offline_app/presentation/screens/commissions/commission_screen.dart';
 import 'package:flutter_laundry_offline_app/presentation/screens/dashboard/dashboard_screen.dart';
 import 'package:flutter_laundry_offline_app/presentation/screens/orders/order_list_screen.dart';
+import 'package:flutter_laundry_offline_app/presentation/screens/orders/pickup_queue_screen.dart';
 import 'package:flutter_laundry_offline_app/presentation/screens/reports/report_screen.dart';
 import 'package:flutter_laundry_offline_app/presentation/screens/settings/settings_screen.dart';
 import 'package:flutter_laundry_offline_app/presentation/widgets/owner_only.dart';
@@ -92,68 +96,108 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
 
         final user = state.user;
         final isOwner = user.role == UserRole.owner;
+        final isKasir = user.role == UserRole.kasir;
+        final isKurir = user.role == UserRole.kurir;
+        final isProduction = user.role == UserRole.cuci || user.role == UserRole.setrika;
 
-        // Build navigation items based on role
-        final navItems = <BottomNavigationBarItem>[
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.dashboard_outlined),
-            activeIcon: Icon(Icons.dashboard),
-            label: 'Dashboard',
-          ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.receipt_long_outlined),
-            activeIcon: Icon(Icons.receipt_long),
-            label: 'Orders',
-          ),
-        ];
+        final navItems = <BottomNavigationBarItem>[];
+        final screens = <Widget>[];
 
-        // Only owner can access reports
-        if (isOwner) {
+        if (isProduction) {
+          // Cuci & Setrika: fokus lapor kerja harian & lihat rekap gaji komisi sendiri
           navItems.add(
             const BottomNavigationBarItem(
-              icon: Icon(Icons.analytics_outlined),
-              activeIcon: Icon(Icons.analytics),
-              label: 'Laporan',
+              icon: Icon(Icons.payments_outlined),
+              activeIcon: Icon(Icons.payments),
+              label: 'Komisi Saya',
             ),
           );
-        }
-
-        // Only owner can access settings
-        if (isOwner) {
-          navItems.add(
-            const BottomNavigationBarItem(
-              icon: Icon(Icons.settings_outlined),
-              activeIcon: Icon(Icons.settings),
-              label: 'Settings',
+          screens.add(CommissionScreen(currentUser: user, showLogoutButton: true));
+        } else if (isKurir) {
+          // Kurir: Antrean Jemput + Komisi Saya
+          navItems.addAll(const [
+            BottomNavigationBarItem(
+              icon: Icon(Icons.local_shipping_outlined),
+              activeIcon: Icon(Icons.local_shipping),
+              label: 'Jemput',
             ),
-          );
-        }
-
-        // Build screens list based on role
-        final screens = <Widget>[
-          BlocProvider.value(
-            value: _orderCubit,
-            child: const DashboardScreen(),
-          ),
-          BlocProvider.value(
-            value: _orderCubit,
-            child: const OrderListScreen(),
-          ),
-        ];
-
-        if (isOwner) {
-          screens.add(
+            BottomNavigationBarItem(
+              icon: Icon(Icons.payments_outlined),
+              activeIcon: Icon(Icons.payments),
+              label: 'Komisi Saya',
+            ),
+          ]);
+          screens.addAll([
+            MultiBlocProvider(
+              providers: [
+                BlocProvider.value(value: _orderCubit),
+                BlocProvider(create: (_) => CustomerCubit()..loadCustomers()),
+                BlocProvider(create: (_) => ServiceCubit()..loadServices()),
+              ],
+              child: const PickupQueueScreen(showLogoutButton: true),
+            ),
+            CommissionScreen(currentUser: user, showLogoutButton: true),
+          ]);
+        } else {
+          // Owner & Kasir: pertahankan akses eksisting
+          navItems.addAll(const [
+            BottomNavigationBarItem(
+              icon: Icon(Icons.dashboard_outlined),
+              activeIcon: Icon(Icons.dashboard),
+              label: 'Dashboard',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.receipt_long_outlined),
+              activeIcon: Icon(Icons.receipt_long),
+              label: 'Orders',
+            ),
+          ]);
+          screens.addAll([
             BlocProvider.value(
-              value: _reportCubit,
-              child: const OwnerOnly(child: ReportScreen()),
+              value: _orderCubit,
+              child: const DashboardScreen(),
             ),
-          );
-          screens.add(
-            BlocProvider(
-              create: (_) => UserCubit(),
-              child: const OwnerOnly(child: SettingsScreen()),
+            BlocProvider.value(
+              value: _orderCubit,
+              child: const OrderListScreen(),
             ),
-          );
+          ]);
+
+          if (isKasir) {
+            navItems.add(
+              const BottomNavigationBarItem(
+                icon: Icon(Icons.payments_outlined),
+                activeIcon: Icon(Icons.payments),
+                label: 'Komisi Saya',
+              ),
+            );
+            screens.add(CommissionScreen(currentUser: user));
+          }
+
+          if (isOwner) {
+            navItems.addAll(const [
+              BottomNavigationBarItem(
+                icon: Icon(Icons.analytics_outlined),
+                activeIcon: Icon(Icons.analytics),
+                label: 'Laporan',
+              ),
+              BottomNavigationBarItem(
+                icon: Icon(Icons.settings_outlined),
+                activeIcon: Icon(Icons.settings),
+                label: 'Settings',
+              ),
+            ]);
+            screens.addAll([
+              BlocProvider.value(
+                value: _reportCubit,
+                child: const OwnerOnly(child: ReportScreen()),
+              ),
+              BlocProvider(
+                create: (_) => UserCubit(),
+                child: const OwnerOnly(child: SettingsScreen()),
+              ),
+            ]);
+          }
         }
 
         // Ensure current index is valid
@@ -166,7 +210,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
             index: _currentIndex,
             children: screens,
           ),
-          bottomNavigationBar: _buildCustomBottomNav(navItems),
+          bottomNavigationBar: navItems.length > 1 ? _buildCustomBottomNav(navItems) : null,
         );
       },
     );

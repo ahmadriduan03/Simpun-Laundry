@@ -54,14 +54,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.dispose();
   }
 
-  String _getRoleDisplayName(UserRole role) {
-    switch (role) {
-      case UserRole.owner:
-        return 'Owner';
-      case UserRole.kasir:
-        return 'Kasir';
-    }
-  }
+  String _getRoleDisplayName(UserRole role) => role.displayName;
 
   void _showLogoutDialog(BuildContext context) {
     final authCubit = context.read<AuthCubit>();

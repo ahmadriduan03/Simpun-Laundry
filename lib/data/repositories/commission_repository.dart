@@ -1,6 +1,9 @@
+import 'package:flutter_laundry_offline_app/core/services/tracking_sync_service.dart';
 import 'package:flutter_laundry_offline_app/core/utils/date_formatter.dart';
+import 'package:flutter_laundry_offline_app/core/utils/uuid_helper.dart';
 import 'package:flutter_laundry_offline_app/data/database/database_helper.dart';
 import 'package:flutter_laundry_offline_app/data/models/commission.dart';
+import 'package:flutter_laundry_offline_app/data/models/user.dart';
 import 'package:flutter_laundry_offline_app/data/repositories/audit_repository.dart';
 
 class CommissionRepository {
@@ -49,6 +52,84 @@ class CommissionRepository {
     return id;
   }
 
+  /// Pastikan ada baris `employees` pendamping untuk memenuhi FK `commissions.employee_id`.
+  Future<int> _ensureEmployeeRowForUser(dynamic db, User user) async {
+    final existing = await db.query(
+      'employees',
+      where: 'LOWER(name) = ? AND LOWER(role) = ?',
+      whereArgs: [user.name.trim().toLowerCase(), user.role.value],
+      limit: 1,
+    );
+    if (existing.isNotEmpty) {
+      final empId = existing.first['id'] as int;
+      await db.update(
+        'employees',
+        {
+          'commission_rate': user.commissionRate,
+          'rate_type': user.commissionType,
+          'is_active': user.isActive ? 1 : 0,
+        },
+        where: 'id = ?',
+        whereArgs: [empId],
+      );
+      return empId;
+    }
+    return await db.insert('employees', {
+      'name': user.name.trim(),
+      'role': user.role.value,
+      'commission_rate': user.commissionRate,
+      'rate_type': user.commissionType,
+      'is_active': user.isActive ? 1 : 0,
+      'created_at': DateTime.now().toIso8601String(),
+    });
+  }
+
+  /// Pencatatan komisi berbasis akun `User` (dipakai baik laporan harian karyawan maupun input Owner).
+  Future<void> addUserCommission({
+    required User user,
+    required double quantity,
+    String? invoiceNo,
+    String? notes,
+    bool autoApproved = false,
+  }) async {
+    if (quantity <= 0) throw Exception('Jumlah harus lebih dari 0');
+
+    final db = await _databaseHelper.database;
+    final empId = await _ensureEmployeeRowForUser(db, user);
+    final rate = user.commissionRate < 0 ? 0 : user.commissionRate;
+    final amount = (rate * quantity).round();
+    final now = DateTime.now().toIso8601String();
+    final uuid = UuidHelper.generateUuid();
+    final status = autoApproved ? 'approved' : 'pending';
+
+    final id = await db.insert('commissions', {
+      'entity_uuid': uuid,
+      'employee_id': empId,
+      'user_id': user.id,
+      'username': user.username,
+      'employee_name': user.name,
+      'role': user.role.value,
+      'invoice_no': invoiceNo?.trim().isEmpty == true ? null : invoiceNo?.trim(),
+      'quantity': quantity,
+      'rate_type': user.commissionType,
+      'commission_rate': rate,
+      'amount': amount,
+      'notes': notes?.trim().isEmpty == true ? null : notes?.trim(),
+      'status': status,
+      'commission_date': now,
+      'created_at': now,
+      'updated_at': now,
+    });
+
+    await _auditRepository.log(
+      action: autoApproved ? 'ADD_COMMISSION' : 'REPORT_COMMISSION',
+      entityType: 'commission',
+      entityId: id.toString(),
+      details: '${user.name} (@${user.username}, ${user.role.value}): Rp $amount (${quantity.toStringAsFixed(1)} ${user.commissionType == 'per_kg' ? 'kg' : 'order'}) [$status]',
+    );
+    TrackingSyncService().triggerBackgroundSync();
+  }
+
   Future<void> addCommission({
     required Employee employee,
     required double quantity,
@@ -58,20 +139,25 @@ class CommissionRepository {
     if (employee.id == null) return;
     if (quantity <= 0) throw Exception('Jumlah harus lebih dari 0');
 
-    final amount = employee.rateType == 'per_kg'
-        ? (employee.commissionRate * quantity).round()
-        : employee.commissionRate;
+    final amount = (employee.commissionRate * quantity).round();
 
     final db = await _databaseHelper.database;
-    final now = DateTime.now();
+    final now = DateTime.now().toIso8601String();
     final id = await db.insert('commissions', {
+      'entity_uuid': UuidHelper.generateUuid(),
       'employee_id': employee.id,
+      'employee_name': employee.name,
+      'role': employee.role,
+      'rate_type': employee.rateType,
+      'commission_rate': employee.commissionRate,
       'invoice_no': invoiceNo?.trim(),
       'quantity': quantity,
       'amount': amount,
       'notes': notes?.trim(),
-      'commission_date': now.toIso8601String(),
-      'created_at': now.toIso8601String(),
+      'status': 'approved',
+      'commission_date': now,
+      'created_at': now,
+      'updated_at': now,
     });
 
     await _auditRepository.log(
@@ -80,24 +166,61 @@ class CommissionRepository {
       entityId: id.toString(),
       details: '${employee.name}: Rp $amount (${quantity.toStringAsFixed(1)})',
     );
+    TrackingSyncService().triggerBackgroundSync();
   }
 
-  Future<List<CommissionEntry>> getCommissionsByMonth(DateTime month) async {
+  Future<void> updateCommissionStatus(int id, String status) async {
+    if (status != 'approved' && status != 'rejected') {
+      throw Exception('Status tidak valid');
+    }
+    final db = await _databaseHelper.database;
+    await db.update(
+      'commissions',
+      {
+        'status': status,
+        'updated_at': DateTime.now().toIso8601String(),
+        'last_synced_at': null,
+      },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    await _auditRepository.log(
+      action: status == 'approved' ? 'APPROVE_COMMISSION' : 'REJECT_COMMISSION',
+      entityType: 'commission',
+      entityId: id.toString(),
+      details: 'Verifikasi laporan komisi #$id → $status',
+    );
+    TrackingSyncService().triggerBackgroundSync();
+  }
+
+  Future<List<CommissionEntry>> getCommissionsByMonth(
+    DateTime month, {
+    String? username,
+  }) async {
     final db = await _databaseHelper.database;
     final range = DateFormatter.dayRangeArgs(
       DateTime(month.year, month.month, 1),
       DateTime(month.year, month.month + 1, 0),
     );
 
+    final whereClause = (username != null && username.trim().isNotEmpty)
+        ? 'WHERE c.commission_date >= ? AND c.commission_date < ? AND LOWER(c.username) = ?'
+        : 'WHERE c.commission_date >= ? AND c.commission_date < ?';
+    final args = (username != null && username.trim().isNotEmpty)
+        ? [...range, username.trim().toLowerCase()]
+        : range;
+
     final result = await db.rawQuery(
       '''
-      SELECT c.*, e.name as employee_name
+      SELECT c.*,
+             COALESCE(NULLIF(c.employee_name, ''), e.name) as employee_name,
+             COALESCE(NULLIF(c.role, ''), e.role) as role
       FROM commissions c
       LEFT JOIN employees e ON e.id = c.employee_id
-      WHERE c.commission_date >= ? AND c.commission_date < ?
+      $whereClause
       ORDER BY c.commission_date DESC
       ''',
-      range,
+      args,
     );
     return result.map((m) => CommissionEntry.fromMap(m)).toList();
   }

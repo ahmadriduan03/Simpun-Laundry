@@ -128,14 +128,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     super.dispose();
   }
 
-  String _getRoleDisplayName(UserRole role) {
-    switch (role) {
-      case UserRole.owner:
-        return 'Owner';
-      case UserRole.kasir:
-        return 'Kasir';
-    }
-  }
+  String _getRoleDisplayName(UserRole role) => role.displayName;
 
   @override
   Widget build(BuildContext context) {

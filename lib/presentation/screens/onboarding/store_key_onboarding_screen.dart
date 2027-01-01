@@ -158,6 +158,13 @@ class _StoreKeyOnboardingScreenState extends State<StoreKeyOnboardingScreen> {
     widget.onComplete();
   }
 
+  Future<void> _proceedAsEmployee() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(StoreKeyOnboardingScreen.prefKeyDone, true);
+    if (!mounted) return;
+    widget.onComplete();
+  }
+
   Future<void> _createOwnerAndEnter() async {
     final name = _nameController.text.trim();
     final username = _usernameController.text.trim().toLowerCase();
@@ -545,20 +552,41 @@ class _StoreKeyOnboardingScreenState extends State<StoreKeyOnboardingScreen> {
                         ),
                       ),
                       const SizedBox(height: AppSpacing.lg),
-                      ElevatedButton(
-                        onPressed: _proceedFromStoreKey,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppThemeColors.primary,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(borderRadius: AppRadius.mdRadius),
+                      if (widget.createOwnerAccount) ...[
+                        ElevatedButton.icon(
+                          onPressed: _proceedFromStoreKey,
+                          icon: const Icon(Icons.admin_panel_settings_outlined),
+                          label: const Text('Saya Owner (Buat Akun Owner)'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppThemeColors.primary,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(borderRadius: AppRadius.mdRadius),
+                          ),
                         ),
-                        child: Text(
-                          widget.createOwnerAccount
-                              ? 'Lanjut Buat Akun Owner'
-                              : 'Mulai Gunakan Aplikasi',
+                        const SizedBox(height: AppSpacing.sm),
+                        OutlinedButton.icon(
+                          onPressed: _proceedAsEmployee,
+                          icon: const Icon(Icons.badge_outlined),
+                          label: const Text('Saya Karyawan (Langsung Login)'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppThemeColors.primary,
+                            side: const BorderSide(color: AppThemeColors.primary),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(borderRadius: AppRadius.mdRadius),
+                          ),
                         ),
-                      ),
+                      ] else
+                        ElevatedButton(
+                          onPressed: _proceedFromStoreKey,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppThemeColors.primary,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(borderRadius: AppRadius.mdRadius),
+                          ),
+                          child: const Text('Mulai Gunakan Aplikasi'),
+                        ),
                     ],
                   ],
                 ),

@@ -1,12 +1,30 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_laundry_offline_app/core/constants/app_constants.dart';
 import 'package:flutter_laundry_offline_app/core/theme/app_theme.dart';
 import 'package:flutter_laundry_offline_app/core/utils/currency_formatter.dart';
 import 'package:flutter_laundry_offline_app/core/utils/date_formatter.dart';
 import 'package:flutter_laundry_offline_app/data/models/commission.dart';
+import 'package:flutter_laundry_offline_app/data/models/user.dart';
 import 'package:flutter_laundry_offline_app/data/repositories/commission_repository.dart';
+import 'package:flutter_laundry_offline_app/data/repositories/settings_repository.dart';
+import 'package:flutter_laundry_offline_app/data/repositories/user_repository.dart';
+import 'package:flutter_laundry_offline_app/logic/cubits/auth/auth_cubit.dart';
 
+/// Halaman Komisi Karyawan / Borongan terpadu:
+/// - Mode Owner (`currentUser == null` atau `owner`): memilih user dari `Tambah User`, mencatat
+///   komisi langsung (`approved`), serta memverifikasi laporan harian karyawan (`pending` -> `approved`/`rejected`).
+/// - Mode Karyawan (`currentUser != null` non-owner): menampilkan nama cabang, aturan komisi,
+///   form Lapor Kerja Hari Ini (`pending`), estimasi hari ini, dan rekap gaji komisi 1 bulan.
 class CommissionScreen extends StatefulWidget {
-  const CommissionScreen({super.key});
+  final User? currentUser;
+  final bool showLogoutButton;
+
+  const CommissionScreen({
+    super.key,
+    this.currentUser,
+    this.showLogoutButton = false,
+  });
 
   @override
   State<CommissionScreen> createState() => _CommissionScreenState();
@@ -14,9 +32,16 @@ class CommissionScreen extends StatefulWidget {
 
 class _CommissionScreenState extends State<CommissionScreen> {
   final CommissionRepository _repo = CommissionRepository();
+  final UserRepository _userRepo = UserRepository();
+  final SettingsRepository _settingsRepo = SettingsRepository();
+
   bool _isLoading = true;
-  List<Employee> _employees = [];
+  String _branchName = '';
+  List<User> _staffUsers = [];
   List<CommissionEntry> _entries = [];
+
+  bool get _isEmployeeMode =>
+      widget.currentUser != null && widget.currentUser!.role.isEmployee;
 
   @override
   void initState() {
@@ -27,11 +52,29 @@ class _CommissionScreenState extends State<CommissionScreen> {
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
     try {
-      final emps = await _repo.getEmployees();
-      final entries = await _repo.getCommissionsByMonth(DateTime.now());
-      if (mounted) {
+      final settings = await _settingsRepo.getAllSettings();
+      final branch = (settings[AppConstants.keyLaundryName] ?? '').trim();
+      final now = DateTime.now();
+
+      if (_isEmployeeMode) {
+        final entries = await _repo.getCommissionsByMonth(
+          now,
+          username: widget.currentUser!.username,
+        );
+        if (!mounted) return;
         setState(() {
-          _employees = emps;
+          _branchName = branch;
+          _entries = entries;
+          _isLoading = false;
+        });
+      } else {
+        final allUsers = await _userRepo.getActiveUsers();
+        final staff = allUsers.where((u) => u.role.isEmployee).toList();
+        final entries = await _repo.getCommissionsByMonth(now);
+        if (!mounted) return;
+        setState(() {
+          _branchName = branch;
+          _staffUsers = staff;
           _entries = entries;
           _isLoading = false;
         });
@@ -41,151 +84,68 @@ class _CommissionScreenState extends State<CommissionScreen> {
     }
   }
 
-  void _showAddEmployeeDialog() {
-    final nameCtrl = TextEditingController();
-    final rateCtrl = TextEditingController(text: '1000');
-    String role = Employee.roles.first;
-    String rateType = 'per_kg';
+  void _showRecordCommissionDialog(User targetUser, {required bool isOwnerEntry}) {
+    final qtyCtrl = TextEditingController(text: '1');
+    final invCtrl = TextEditingController();
+    final notesCtrl = TextEditingController();
+    final isPerKg = targetUser.commissionType == 'per_kg';
 
     showDialog(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (_, setDlg) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: AppRadius.lgRadius),
-          title: const Text('Tambah Karyawan'),
-          content: Column(
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.lgRadius),
+        title: Text(
+          isOwnerEntry
+              ? 'Catat Komisi: ${targetUser.name}'
+              : 'Lapor Kerja Hari Ini',
+        ),
+        content: SingleChildScrollView(
+          child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppThemeColors.primarySurface,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '${targetUser.name} (${targetUser.role.displayName})\nTarif: ${CurrencyFormatter.format(targetUser.commissionRate)} / ${isPerKg ? 'kg' : 'order'}',
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppThemeColors.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
               TextField(
-                controller: nameCtrl,
+                controller: qtyCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: InputDecoration(
-                  labelText: 'Nama Karyawan',
+                  labelText: isPerKg ? 'Jumlah Berat (kg)' : 'Jumlah Order',
                   border: OutlineInputBorder(borderRadius: AppRadius.mdRadius),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              DropdownButtonFormField<String>(
-                initialValue: role,
-                decoration: InputDecoration(
-                  labelText: 'Bagian',
-                  border: OutlineInputBorder(borderRadius: AppRadius.mdRadius),
-                ),
-                items: Employee.roles
-                    .map((r) => DropdownMenuItem(value: r, child: Text(r)))
-                    .toList(),
-                onChanged: (v) {
-                  if (v != null) setDlg(() => role = v);
-                },
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              DropdownButtonFormField<String>(
-                initialValue: rateType,
-                decoration: InputDecoration(
-                  labelText: 'Skema Komisi',
-                  border: OutlineInputBorder(borderRadius: AppRadius.mdRadius),
-                ),
-                items: const [
-                  DropdownMenuItem(value: 'per_kg', child: Text('Per Kg')),
-                  DropdownMenuItem(value: 'per_order', child: Text('Per Order')),
-                ],
-                onChanged: (v) {
-                  if (v != null) setDlg(() => rateType = v);
-                },
               ),
               const SizedBox(height: AppSpacing.sm),
               TextField(
-                controller: rateCtrl,
-                keyboardType: TextInputType.number,
+                controller: invCtrl,
                 decoration: InputDecoration(
-                  labelText: 'Nominal Komisi (Rp)',
+                  labelText: 'No. Invoice (Opsional)',
+                  border: OutlineInputBorder(borderRadius: AppRadius.mdRadius),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              TextField(
+                controller: notesCtrl,
+                decoration: InputDecoration(
+                  labelText: 'Catatan (Opsional)',
                   border: OutlineInputBorder(borderRadius: AppRadius.mdRadius),
                 ),
               ),
             ],
           ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppThemeColors.primary,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () async {
-                final messenger = ScaffoldMessenger.of(context);
-                if (nameCtrl.text.trim().isEmpty) {
-                  messenger.showSnackBar(
-                    const SnackBar(
-                      content: Text('Nama karyawan wajib diisi'),
-                      backgroundColor: AppThemeColors.error,
-                    ),
-                  );
-                  return;
-                }
-                final rate = int.tryParse(rateCtrl.text.trim());
-                if (rate == null || rate < 0) {
-                  messenger.showSnackBar(
-                    const SnackBar(
-                      content: Text('Nominal komisi harus angka >= 0'),
-                      backgroundColor: AppThemeColors.error,
-                    ),
-                  );
-                  return;
-                }
-                final nav = Navigator.of(ctx);
-                try {
-                  await _repo.addEmployee(
-                    name: nameCtrl.text,
-                    role: role,
-                    commissionRate: rate,
-                    rateType: rateType,
-                  );
-                  nav.pop();
-                  await _loadData();
-                } catch (e) {
-                  messenger.showSnackBar(
-                    SnackBar(
-                      content: Text(e.toString().replaceFirst('Exception: ', '')),
-                      backgroundColor: AppThemeColors.error,
-                    ),
-                  );
-                }
-              },
-              child: const Text('Simpan'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _showAddCommissionDialog(Employee emp) {
-    final qtyCtrl = TextEditingController(text: '1');
-    final invCtrl = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.lgRadius),
-        title: Text('Catat Komisi: ${emp.name}'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: qtyCtrl,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(
-                labelText: emp.rateType == 'per_kg' ? 'Jumlah Berat (kg)' : 'Jumlah Order',
-                border: OutlineInputBorder(borderRadius: AppRadius.mdRadius),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            TextField(
-              controller: invCtrl,
-              decoration: InputDecoration(
-                labelText: 'No. Invoice (Opsional)',
-                border: OutlineInputBorder(borderRadius: AppRadius.mdRadius),
-              ),
-            ),
-          ],
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
@@ -196,7 +156,7 @@ class _CommissionScreenState extends State<CommissionScreen> {
             ),
             onPressed: () async {
               final messenger = ScaffoldMessenger.of(context);
-              final qty = double.tryParse(qtyCtrl.text.trim()) ?? 0;
+              final qty = double.tryParse(qtyCtrl.text.trim().replaceAll(',', '.')) ?? 0;
               if (qty <= 0) {
                 messenger.showSnackBar(
                   const SnackBar(
@@ -208,12 +168,24 @@ class _CommissionScreenState extends State<CommissionScreen> {
               }
               final nav = Navigator.of(ctx);
               try {
-                await _repo.addCommission(
-                  employee: emp,
+                await _repo.addUserCommission(
+                  user: targetUser,
                   quantity: qty,
                   invoiceNo: invCtrl.text.trim().isEmpty ? null : invCtrl.text,
+                  notes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text,
+                  autoApproved: isOwnerEntry,
                 );
                 nav.pop();
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      isOwnerEntry
+                          ? 'Komisi dicatat & langsung disetujui'
+                          : 'Laporan terkirim (Menunggu verifikasi Owner)',
+                    ),
+                    backgroundColor: AppThemeColors.success,
+                  ),
+                );
                 await _loadData();
               } catch (e) {
                 messenger.showSnackBar(
@@ -224,111 +196,320 @@ class _CommissionScreenState extends State<CommissionScreen> {
                 );
               }
             },
-            child: const Text('Catat'),
+            child: Text(isOwnerEntry ? 'Catat' : 'Kirim Laporan'),
           ),
         ],
       ),
     );
   }
 
+  Future<void> _setStatus(CommissionEntry entry, String status) async {
+    if (entry.id == null) return;
+    try {
+      await _repo.updateCommissionStatus(entry.id!, status);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(status == 'approved' ? 'Laporan disetujui' : 'Laporan ditolak'),
+          backgroundColor: status == 'approved' ? AppThemeColors.success : AppThemeColors.error,
+        ),
+      );
+      await _loadData();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: AppThemeColors.error,
+        ),
+      );
+    }
+  }
+
+  Widget _buildStatusBadge(String status) {
+    Color bg;
+    Color fg;
+    String label;
+    switch (status) {
+      case 'approved':
+        bg = AppThemeColors.success.withValues(alpha: 0.12);
+        fg = AppThemeColors.success;
+        label = 'Disetujui';
+        break;
+      case 'rejected':
+        bg = AppThemeColors.error.withValues(alpha: 0.12);
+        fg = AppThemeColors.error;
+        label = 'Ditolak';
+        break;
+      default:
+        bg = AppThemeColors.warning.withValues(alpha: 0.14);
+        fg = AppThemeColors.warning;
+        label = 'Menunggu';
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(6)),
+      child: Text(label, style: AppTypography.labelSmall.copyWith(color: fg, fontWeight: FontWeight.w600)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final totalMonth = _entries.fold<int>(0, (sum, e) => sum + e.amount);
+    final now = DateTime.now();
+    final approvedTotal = _entries
+        .where((e) => e.status == 'approved')
+        .fold<int>(0, (sum, e) => sum + e.amount);
+    final pendingTotal = _entries
+        .where((e) => e.status == 'pending')
+        .fold<int>(0, (sum, e) => sum + e.amount);
+    final todayTotal = _entries
+        .where((e) =>
+            e.status != 'rejected' &&
+            e.commissionDate.year == now.year &&
+            e.commissionDate.month == now.month &&
+            e.commissionDate.day == now.day)
+        .fold<int>(0, (sum, e) => sum + e.amount);
 
     return Scaffold(
       backgroundColor: AppThemeColors.background,
       appBar: AppBar(
-        title: const Text('Komisi Karyawan / Borongan'),
+        title: Text(_isEmployeeMode ? 'Komisi & Laporan Saya' : 'Komisi Karyawan / Borongan'),
         backgroundColor: AppThemeColors.primary,
         foregroundColor: Colors.white,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            tooltip: 'Muat ulang',
+            onPressed: _loadData,
+          ),
+          if (widget.showLogoutButton)
+            IconButton(
+              icon: const Icon(Icons.logout),
+              tooltip: 'Keluar',
+              onPressed: () => context.read<AuthCubit>().logout(),
+            ),
+        ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _showAddEmployeeDialog,
-        backgroundColor: AppThemeColors.primary,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.person_add),
-        label: const Text('Karyawan'),
-      ),
+      floatingActionButton: _isEmployeeMode
+          ? FloatingActionButton.extended(
+              onPressed: () => _showRecordCommissionDialog(widget.currentUser!, isOwnerEntry: false),
+              backgroundColor: AppThemeColors.primary,
+              foregroundColor: Colors.white,
+              icon: const Icon(Icons.add_task),
+              label: const Text('Lapor Kerja'),
+            )
+          : null,
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(AppSpacing.lg),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: AppRadius.lgRadius,
-                    boxShadow: AppShadows.small,
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          : RefreshIndicator(
+              onRefresh: _loadData,
+              child: ListView(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                children: [
+                  if (_isEmployeeMode) ...[
+                    Container(
+                      padding: const EdgeInsets.all(AppSpacing.lg),
+                      decoration: BoxDecoration(
+                        gradient: AppThemeColors.primaryGradient,
+                        borderRadius: AppRadius.lgRadius,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.currentUser!.name,
+                            style: AppTypography.titleLarge.copyWith(color: Colors.white, fontWeight: FontWeight.bold),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${widget.currentUser!.role.displayName}${_branchName.isNotEmpty ? ' • $_branchName' : ''}',
+                            style: AppTypography.bodySmall.copyWith(color: Colors.white70),
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.2),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              'Tarif: ${CurrencyFormatter.format(widget.currentUser!.commissionRate)} / ${widget.currentUser!.commissionType == 'per_kg' ? 'kg' : 'order'}',
+                              style: AppTypography.labelSmall.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+
+                  // Summary Cards
+                  Row(
                     children: [
-                      const Text('Total Komisi Bulan Ini'),
-                      Text(
-                        CurrencyFormatter.format(totalMonth),
-                        style: AppTypography.titleLarge.copyWith(
-                          color: AppThemeColors.primary,
-                          fontWeight: FontWeight.bold,
+                      Expanded(
+                        child: Container(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: AppRadius.mdRadius,
+                            boxShadow: AppShadows.small,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Disetujui Bulan Ini', style: AppTypography.labelSmall.copyWith(color: AppThemeColors.textSecondary)),
+                              const SizedBox(height: 4),
+                              Text(
+                                CurrencyFormatter.format(approvedTotal),
+                                style: AppTypography.titleMedium.copyWith(color: AppThemeColors.success, fontWeight: FontWeight.bold),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Container(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: AppRadius.mdRadius,
+                            boxShadow: AppShadows.small,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(_isEmployeeMode ? 'Estimasi Hari Ini' : 'Menunggu Cek', style: AppTypography.labelSmall.copyWith(color: AppThemeColors.textSecondary)),
+                              const SizedBox(height: 4),
+                              Text(
+                                CurrencyFormatter.format(_isEmployeeMode ? todayTotal : pendingTotal),
+                                style: AppTypography.titleMedium.copyWith(color: AppThemeColors.warning, fontWeight: FontWeight.bold),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                Text('Daftar Karyawan (${_employees.length})', style: AppTypography.titleMedium),
-                const SizedBox(height: AppSpacing.sm),
-                if (_employees.isEmpty)
-                  const Text('Belum ada karyawan. Tap + Karyawan untuk menambahkan.')
-                else
-                  ..._employees.map((emp) => Container(
-                        margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  const SizedBox(height: AppSpacing.lg),
+
+                  if (!_isEmployeeMode) ...[
+                    Text('Daftar Karyawan (${_staffUsers.length})', style: AppTypography.titleMedium),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      'Tambah/edit nama, role & tarif karyawan lewat menu Settings → Kelola User (atau dari Dashboard Web Pro).',
+                      style: AppTypography.bodySmall.copyWith(color: AppThemeColors.textSecondary),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    if (_staffUsers.isEmpty)
+                      Container(
+                        padding: const EdgeInsets.all(AppSpacing.lg),
                         decoration: BoxDecoration(
                           color: Colors.white,
                           borderRadius: AppRadius.mdRadius,
-                          boxShadow: AppShadows.small,
+                          border: Border.all(color: AppThemeColors.border),
                         ),
-                        child: ListTile(
-                          title: Text(emp.name, style: AppTypography.titleMedium),
-                          subtitle: Text(
-                            '${emp.role} • ${CurrencyFormatter.format(emp.commissionRate)}/${emp.rateType == 'per_kg' ? 'kg' : 'order'}',
-                          ),
-                          trailing: ElevatedButton(
-                            onPressed: () => _showAddCommissionDialog(emp),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppThemeColors.primary,
-                              foregroundColor: Colors.white,
+                        child: const Text('Belum ada akun karyawan (kasir/cuci/setrika/kurir). Tambahkan lewat menu Kelola User.'),
+                      )
+                    else
+                      ..._staffUsers.map((u) => Container(
+                            margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: AppRadius.mdRadius,
+                              boxShadow: AppShadows.small,
                             ),
-                            child: const Text('Catat'),
+                            child: ListTile(
+                              title: Text(u.name, style: AppTypography.titleSmall.copyWith(fontWeight: FontWeight.w600)),
+                              subtitle: Text(
+                                '${u.role.displayName} • ${CurrencyFormatter.format(u.commissionRate)}/${u.commissionType == 'per_kg' ? 'kg' : 'order'}',
+                              ),
+                              trailing: ElevatedButton(
+                                onPressed: () => _showRecordCommissionDialog(u, isOwnerEntry: true),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppThemeColors.primary,
+                                  foregroundColor: Colors.white,
+                                ),
+                                child: const Text('Catat'),
+                              ),
+                            ),
+                          )),
+                    const SizedBox(height: AppSpacing.lg),
+                  ],
+
+                  Text('Riwayat Komisi Bulan Ini (${_entries.length})', style: AppTypography.titleMedium),
+                  const SizedBox(height: AppSpacing.sm),
+                  if (_entries.isEmpty)
+                    const Text('Belum ada laporan komisi bulan ini.')
+                  else
+                    ..._entries.map((e) => Container(
+                          margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: AppRadius.mdRadius,
+                            boxShadow: AppShadows.small,
                           ),
-                        ),
-                      )),
-                const SizedBox(height: AppSpacing.lg),
-                Text('Riwayat Komisi (${_entries.length})', style: AppTypography.titleMedium),
-                const SizedBox(height: AppSpacing.sm),
-                ..._entries.map((e) => Container(
-                      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: AppRadius.mdRadius,
-                        boxShadow: AppShadows.small,
-                      ),
-                      child: ListTile(
-                        title: Text(e.employeeName ?? 'Karyawan'),
-                        subtitle: Text(
-                          '${DateFormatter.formatDateTime(e.commissionDate)}${e.invoiceNo != null ? ' • ${e.invoiceNo}' : ''}',
-                        ),
-                        trailing: Text(
-                          CurrencyFormatter.format(e.amount),
-                          style: const TextStyle(
-                            color: AppThemeColors.success,
-                            fontWeight: FontWeight.bold,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      e.employeeName ?? e.username ?? 'Karyawan',
+                                      style: AppTypography.titleSmall.copyWith(fontWeight: FontWeight.w600),
+                                    ),
+                                  ),
+                                  _buildStatusBadge(e.status),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${DateFormatter.formatDateTime(e.commissionDate)} • ${e.quantity.toStringAsFixed(1)} ${e.rateType == 'per_kg' ? 'kg' : 'order'}${e.invoiceNo != null && e.invoiceNo!.isNotEmpty ? ' • ${e.invoiceNo}' : ''}',
+                                style: AppTypography.bodySmall.copyWith(color: AppThemeColors.textSecondary),
+                              ),
+                              if (e.notes != null && e.notes!.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(e.notes!, style: AppTypography.bodySmall),
+                              ],
+                              const SizedBox(height: 6),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    CurrencyFormatter.format(e.amount),
+                                    style: AppTypography.titleSmall.copyWith(
+                                      color: AppThemeColors.primary,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  if (!_isEmployeeMode && e.status == 'pending')
+                                    Row(
+                                      children: [
+                                        TextButton(
+                                          onPressed: () => _setStatus(e, 'rejected'),
+                                          child: Text('Tolak', style: TextStyle(color: AppThemeColors.error)),
+                                        ),
+                                        ElevatedButton(
+                                          onPressed: () => _setStatus(e, 'approved'),
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: AppThemeColors.success,
+                                            foregroundColor: Colors.white,
+                                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                          ),
+                                          child: const Text('Setujui'),
+                                        ),
+                                      ],
+                                    ),
+                                ],
+                              ),
+                            ],
                           ),
-                        ),
-                      ),
-                    )),
-                const SizedBox(height: 80),
-              ],
+                        )),
+                  const SizedBox(height: 72),
+                ],
+              ),
             ),
     );
   }

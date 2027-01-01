@@ -31,8 +31,9 @@ func (s *Server) HandleWhoAmI(w http.ResponseWriter, r *http.Request) {
 
 type SyncPushRequest struct {
 	Services            []ServicePayload      `json:"services"`
-	Cashiers            []CashierPayload      `json:"cashiers"`
-	Orders              []OrderPayload        `json:"orders"`
+	Cashiers            []CashierPayload          `json:"cashiers"`
+	CommissionReports   []CommissionReportPayload `json:"commission_reports"`
+	Orders              []OrderPayload            `json:"orders"`
 	OrderItems          []OrderItemPayload    `json:"order_items"`
 	Payments            []PaymentPayload      `json:"payments"`
 	Expenses            []ExpensePayload      `json:"expenses"`
@@ -57,12 +58,52 @@ type ServicePayload struct {
 }
 
 type CashierPayload struct {
-	EntityUUID   string    `json:"entity_uuid"`
-	Username     string    `json:"username"`
-	PasswordHash string    `json:"password_hash"`
-	Name         string    `json:"name"`
-	IsActive     bool      `json:"is_active"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	EntityUUID     string    `json:"entity_uuid"`
+	Username       string    `json:"username"`
+	PasswordHash   string    `json:"password_hash"`
+	Name           string    `json:"name"`
+	Role           string    `json:"role"`
+	CommissionRate int       `json:"commission_rate"`
+	CommissionType string    `json:"commission_type"`
+	IsActive       bool      `json:"is_active"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
+
+type CommissionReportPayload struct {
+	EntityUUID     string    `json:"entity_uuid"`
+	Username       string    `json:"username"`
+	EmployeeName   string    `json:"employee_name"`
+	Role           string    `json:"role"`
+	Quantity       float64   `json:"quantity"`
+	RateType       string    `json:"rate_type"`
+	CommissionRate int       `json:"commission_rate"`
+	Amount         int       `json:"amount"`
+	InvoiceNo      string    `json:"invoice_no"`
+	Notes          string    `json:"notes"`
+	Status         string    `json:"status"`
+	ReportDate     time.Time `json:"report_date"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
+
+func normalizeStaffRole(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "cuci", "setrika", "kurir", "kasir":
+		return strings.ToLower(strings.TrimSpace(raw))
+	default:
+		return "kasir"
+	}
+}
+
+func normalizeCommissionType(raw, role string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "per_kg", "per_order":
+		return strings.ToLower(strings.TrimSpace(raw))
+	default:
+		if role == "cuci" || role == "setrika" {
+			return "per_kg"
+		}
+		return "per_order"
+	}
 }
 
 type OrderPayload struct {
@@ -250,12 +291,18 @@ func (s *Server) HandleSyncPush(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// 0b. Cashiers (2-arah Last-Write-Wins by updated_at — hanya akun role kasir dari HP)
+	// 0b. Staff / Karyawan (2-arah Last-Write-Wins — mendukung kasir, cuci, setrika, kurir)
 	for _, cs := range req.Cashiers {
 		uname := strings.ToLower(strings.TrimSpace(cs.Username))
 		cname := strings.TrimSpace(cs.Name)
 		if uname == "" || len(uname) < 3 || cname == "" || cs.PasswordHash == "" {
 			continue
+		}
+		role := normalizeStaffRole(cs.Role)
+		ctype := normalizeCommissionType(cs.CommissionType, role)
+		rate := cs.CommissionRate
+		if rate < 0 {
+			rate = 0
 		}
 		if cs.EntityUUID == "" {
 			cs.EntityUUID, _ = auth.RandomHex(12)
@@ -264,17 +311,82 @@ func (s *Server) HandleSyncPush(w http.ResponseWriter, r *http.Request) {
 			cs.UpdatedAt = time.Now().UTC()
 		}
 		_, err = tx.Exec(ctx, `
-			INSERT INTO cashier_users (entity_uuid, tenant_id, outlet_id, username, password_hash, name, is_active, updated_at)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,NOW())
+			INSERT INTO cashier_users (entity_uuid, tenant_id, outlet_id, username, password_hash, name, role, commission_rate, commission_type, is_active, updated_at)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NOW())
 			ON CONFLICT (tenant_id, username) DO UPDATE SET
 				name = EXCLUDED.name,
 				password_hash = EXCLUDED.password_hash,
+				role = EXCLUDED.role,
+				commission_rate = EXCLUDED.commission_rate,
+				commission_type = EXCLUDED.commission_type,
 				is_active = EXCLUDED.is_active,
 				updated_at = NOW()
 			WHERE (cashier_users.outlet_id IS NULL OR cashier_users.outlet_id = $3)
-		`, cs.EntityUUID, oc.TenantID, oc.OutletID, uname, cs.PasswordHash, cname, cs.IsActive)
+		`, cs.EntityUUID, oc.TenantID, oc.OutletID, uname, cs.PasswordHash, cname, role, rate, ctype, cs.IsActive)
 		if err != nil {
 			WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal sync cashiers"})
+			return
+		}
+	}
+
+	// 0c. Commission Reports (anti-fraud: tarif diverifikasi dari server & status approved/rejected tidak bisa diturunkan oleh HP)
+	for _, cr := range req.CommissionReports {
+		if strings.TrimSpace(cr.EntityUUID) == "" || strings.TrimSpace(cr.Username) == "" || cr.Quantity <= 0 {
+			continue
+		}
+		uname := strings.ToLower(strings.TrimSpace(cr.Username))
+		role := normalizeStaffRole(cr.Role)
+		rateType := normalizeCommissionType(cr.RateType, role)
+		rate := cr.CommissionRate
+		if rate < 0 {
+			rate = 0
+		}
+		// Ambil tarif resmi dari cashier_users jika tersedia agar karyawan tidak bisa memanipulasi tarif.
+		var srvRole, srvType string
+		var srvRate int
+		if err := tx.QueryRow(ctx, `
+			SELECT COALESCE(role,'kasir'), COALESCE(commission_type,'per_order'), COALESCE(commission_rate,0)
+			FROM cashier_users WHERE tenant_id = $1 AND username = $2
+		`, oc.TenantID, uname).Scan(&srvRole, &srvType, &srvRate); err == nil {
+			role = normalizeStaffRole(srvRole)
+			rateType = normalizeCommissionType(srvType, role)
+			rate = srvRate
+		}
+		amount := int(float64(rate)*cr.Quantity + 0.5)
+		st := strings.ToLower(strings.TrimSpace(cr.Status))
+		if st != "approved" && st != "rejected" {
+			st = "pending"
+		}
+		var approvedAt *time.Time
+		if st == "approved" {
+			now := time.Now().UTC()
+			approvedAt = &now
+		}
+		repDate := cr.ReportDate
+		if repDate.IsZero() {
+			repDate = time.Now().UTC()
+		}
+		_, err = tx.Exec(ctx, `
+			INSERT INTO commission_reports (entity_uuid, tenant_id, outlet_id, username, employee_name, role, quantity, rate_type, commission_rate, amount, invoice_no, notes, status, report_date, updated_at, approved_at)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULLIF($11,''),NULLIF($12,''),$13,$14,NOW(),$15)
+			ON CONFLICT (entity_uuid) DO UPDATE SET
+				quantity = EXCLUDED.quantity,
+				amount = EXCLUDED.amount,
+				invoice_no = EXCLUDED.invoice_no,
+				notes = EXCLUDED.notes,
+				status = CASE
+					WHEN commission_reports.status IN ('approved','rejected') THEN commission_reports.status
+					ELSE EXCLUDED.status
+				END,
+				approved_at = CASE
+					WHEN commission_reports.status IN ('approved','rejected') THEN commission_reports.approved_at
+					ELSE EXCLUDED.approved_at
+				END,
+				updated_at = NOW()
+			WHERE commission_reports.tenant_id = EXCLUDED.tenant_id AND commission_reports.outlet_id = EXCLUDED.outlet_id
+		`, cr.EntityUUID, oc.TenantID, oc.OutletID, uname, strings.TrimSpace(cr.EmployeeName), role, cr.Quantity, rateType, rate, amount, strings.TrimSpace(cr.InvoiceNo), strings.TrimSpace(cr.Notes), st, repDate, approvedAt)
+		if err != nil {
+			WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal sync commission_reports"})
 			return
 		}
 	}
@@ -726,6 +838,7 @@ func (s *Server) HandleSyncPull(w http.ResponseWriter, r *http.Request) {
 	}
 
 	cashiers, _ := s.queryCashiers(ctx, oc.TenantID, oc.OutletID, since)
+	commReports, _ := s.queryCommissionReports(ctx, oc.TenantID, oc.OutletID, since)
 
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"server_time":          time.Now().UTC(),
@@ -734,12 +847,14 @@ func (s *Server) HandleSyncPull(w http.ResponseWriter, r *http.Request) {
 		"customers":            customers,
 		"deposit_transactions": deposits,
 		"cashiers":             cashiers,
+		"commission_reports":   commReports,
 	})
 }
 
 func (s *Server) queryCashiers(ctx context.Context, tenantID, outletID int64, since time.Time) ([]map[string]any, error) {
 	rows, err := s.DB.Query(ctx, `
 		SELECT entity_uuid, username, password_hash, name,
+		       COALESCE(role,'kasir'), COALESCE(commission_rate,0), COALESCE(commission_type,'per_order'),
 		       (is_active AND (outlet_id IS NULL OR outlet_id = $2)) AS active_for_outlet,
 		       updated_at
 		FROM cashier_users
@@ -752,13 +867,47 @@ func (s *Server) queryCashiers(ctx context.Context, tenantID, outletID int64, si
 	defer rows.Close()
 	list := make([]map[string]any, 0)
 	for rows.Next() {
-		var uuid, uname, phash, name string
+		var uuid, uname, phash, name, role, ctype string
+		var rate int
 		var activeForOutlet bool
 		var uAt time.Time
-		if rows.Scan(&uuid, &uname, &phash, &name, &activeForOutlet, &uAt) == nil {
+		if rows.Scan(&uuid, &uname, &phash, &name, &role, &rate, &ctype, &activeForOutlet, &uAt) == nil {
 			list = append(list, map[string]any{
 				"entity_uuid": uuid, "username": uname, "password_hash": phash,
-				"name": name, "is_active": activeForOutlet, "updated_at": uAt,
+				"name": name, "role": normalizeStaffRole(role),
+				"commission_rate": rate, "commission_type": normalizeCommissionType(ctype, role),
+				"is_active": activeForOutlet, "updated_at": uAt,
+			})
+		}
+	}
+	return list, nil
+}
+
+func (s *Server) queryCommissionReports(ctx context.Context, tenantID, outletID int64, since time.Time) ([]map[string]any, error) {
+	rows, err := s.DB.Query(ctx, `
+		SELECT entity_uuid, username, COALESCE(employee_name,''), COALESCE(role,'kasir'),
+		       quantity, COALESCE(rate_type,'per_kg'), commission_rate, amount,
+		       COALESCE(invoice_no,''), COALESCE(notes,''), status, report_date, updated_at
+		FROM commission_reports
+		WHERE tenant_id = $1 AND outlet_id = $2 AND updated_at >= $3
+		ORDER BY report_date DESC
+		LIMIT 500
+	`, tenantID, outletID, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list := make([]map[string]any, 0)
+	for rows.Next() {
+		var uuid, uname, ename, role, rtype, inv, notes, st string
+		var qty float64
+		var rate, amt int
+		var rAt, uAt time.Time
+		if rows.Scan(&uuid, &uname, &ename, &role, &qty, &rtype, &rate, &amt, &inv, &notes, &st, &rAt, &uAt) == nil {
+			list = append(list, map[string]any{
+				"entity_uuid": uuid, "username": uname, "employee_name": ename, "role": role,
+				"quantity": qty, "rate_type": rtype, "commission_rate": rate, "amount": amt,
+				"invoice_no": inv, "notes": notes, "status": st, "report_date": rAt, "updated_at": uAt,
 			})
 		}
 	}
@@ -782,6 +931,7 @@ func (s *Server) HandleSyncRestore(w http.ResponseWriter, r *http.Request) {
 	services, _ := s.queryServices(ctx, oc.TenantID, epoch)
 	vouchers, _ := s.queryVouchers(ctx, oc.TenantID, epoch)
 	cashiers, _ := s.queryCashiers(ctx, oc.TenantID, oc.OutletID, epoch)
+	commReports, _ := s.queryCommissionReports(ctx, oc.TenantID, oc.OutletID, epoch)
 
 	// Customers milik owner ini (lintas cabang agar saldo deposit & kuota ikut terpulihkan)
 	cRows, err := s.DB.Query(ctx, `
@@ -945,9 +1095,10 @@ func (s *Server) HandleSyncRestore(w http.ResponseWriter, r *http.Request) {
 		"tenant_name":     oc.TenantName,
 		"outlet_name":     oc.OutletName,
 		"services":        services,
-		"vouchers":        vouchers,
-		"cashiers":        cashiers,
-		"customers":       customers,
+		"vouchers":           vouchers,
+		"cashiers":           cashiers,
+		"commission_reports": commReports,
+		"customers":          customers,
 		"orders":          orders,
 		"order_items":     orderItems,
 		"payments":        payments,

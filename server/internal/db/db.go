@@ -35,5 +35,30 @@ func Connect(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 	_, _ = pool.Exec(pingCtx, `ALTER TABLE expenses ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ`)
 	_, _ = pool.Exec(pingCtx, `ALTER TABLE tenants ADD COLUMN IF NOT EXISTS registration_source TEXT NOT NULL DEFAULT 'self'`)
 	_, _ = pool.Exec(pingCtx, `ALTER TABLE outlets ADD COLUMN IF NOT EXISTS store_key_plain TEXT`)
+	_, _ = pool.Exec(pingCtx, `ALTER TABLE cashier_users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'kasir'`)
+	_, _ = pool.Exec(pingCtx, `ALTER TABLE cashier_users ADD COLUMN IF NOT EXISTS commission_rate INTEGER NOT NULL DEFAULT 0`)
+	_, _ = pool.Exec(pingCtx, `ALTER TABLE cashier_users ADD COLUMN IF NOT EXISTS commission_type TEXT NOT NULL DEFAULT 'per_order'`)
+	_, _ = pool.Exec(pingCtx, `
+		CREATE TABLE IF NOT EXISTS commission_reports (
+			id BIGSERIAL PRIMARY KEY,
+			entity_uuid TEXT UNIQUE NOT NULL,
+			tenant_id BIGINT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+			outlet_id BIGINT NOT NULL REFERENCES outlets(id) ON DELETE CASCADE,
+			username TEXT NOT NULL,
+			employee_name TEXT NOT NULL DEFAULT '',
+			role TEXT NOT NULL DEFAULT 'kasir',
+			quantity DOUBLE PRECISION NOT NULL DEFAULT 1,
+			rate_type TEXT NOT NULL DEFAULT 'per_kg',
+			commission_rate INTEGER NOT NULL DEFAULT 0,
+			amount INTEGER NOT NULL DEFAULT 0,
+			invoice_no TEXT,
+			notes TEXT,
+			status TEXT NOT NULL DEFAULT 'pending',
+			report_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			approved_at TIMESTAMPTZ
+		)
+	`)
+	_, _ = pool.Exec(pingCtx, `CREATE INDEX IF NOT EXISTS idx_commission_reports_tenant ON commission_reports(tenant_id, report_date DESC)`)
 	return pool, nil
 }

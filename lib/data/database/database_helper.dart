@@ -176,6 +176,9 @@ class DatabaseHelper {
     // Create Phase B v6 sync columns & tables (entity_uuid, tracking_token, vouchers, sync_queue)
     await _createV6Schema(db);
 
+    // Create v8 schema (multi-role user commissions & approval status)
+    await _createV8Schema(db);
+
     // Create indexes
     await _createIndexes(db);
 
@@ -393,6 +396,25 @@ class DatabaseHelper {
     if (oldVersion < 7) {
       await _addColumnIfMissing(db, 'users', 'last_synced_at', 'TEXT');
     }
+    if (oldVersion < 8) {
+      await _createV8Schema(db);
+    }
+  }
+
+  Future<void> _createV8Schema(Database db) async {
+    await _addColumnIfMissing(db, 'users', 'commission_rate', 'INTEGER DEFAULT 0');
+    await _addColumnIfMissing(db, 'users', 'commission_type', "TEXT DEFAULT 'per_order'");
+
+    await _addColumnIfMissing(db, 'commissions', 'entity_uuid', 'TEXT');
+    await _addColumnIfMissing(db, 'commissions', 'user_id', 'INTEGER');
+    await _addColumnIfMissing(db, 'commissions', 'username', 'TEXT');
+    await _addColumnIfMissing(db, 'commissions', 'employee_name', 'TEXT');
+    await _addColumnIfMissing(db, 'commissions', 'role', 'TEXT');
+    await _addColumnIfMissing(db, 'commissions', 'rate_type', "TEXT DEFAULT 'per_kg'");
+    await _addColumnIfMissing(db, 'commissions', 'commission_rate', 'INTEGER DEFAULT 0');
+    await _addColumnIfMissing(db, 'commissions', 'status', "TEXT DEFAULT 'approved'");
+    await _addColumnIfMissing(db, 'commissions', 'updated_at', 'TEXT');
+    await _addColumnIfMissing(db, 'commissions', 'last_synced_at', 'TEXT');
   }
 
   Future<void> _createV6Schema(Database db) async {
