@@ -392,7 +392,7 @@ class TrackingSyncService {
             'unit': sunit,
             'price': (s['price'] as num?)?.toInt() ?? 0,
             'duration_days': (s['duration_days'] as num?)?.toInt() ?? 3,
-            'is_active': (s['is_active'] == false) ? 0 : 1,
+            'is_active': (s['is_active'] == false || (s['deleted_at'] != null && s['deleted_at'].toString().isNotEmpty)) ? 0 : 1,
             'last_synced_at': DateTime.now().toUtc().toIso8601String(),
           };
           if (existing.isEmpty) {
@@ -740,6 +740,7 @@ class TrackingSyncService {
     if (!enabled || plan != 'pro' || storeKey.isEmpty) return 0;
 
     final db = await _dbHelper.database;
+    await _deduplicateLocalServicesAndInventory(db);
     var pushed = 0;
 
     // 1. Flush antrean sync_queue (orders)
@@ -1314,7 +1315,7 @@ class TrackingSyncService {
             'unit': sunit,
             'price': (s['price'] as num?)?.toInt() ?? 0,
             'duration_days': (s['duration_days'] as num?)?.toInt() ?? 3,
-            'is_active': (s['is_active'] == false) ? 0 : 1,
+            'is_active': (s['is_active'] == false || (s['deleted_at'] != null && s['deleted_at'].toString().isNotEmpty)) ? 0 : 1,
             'last_synced_at': DateTime.now().toUtc().toIso8601String(),
           };
           if (existing.isEmpty) {
@@ -1663,7 +1664,7 @@ class TrackingSyncService {
   /// mempertahankan baris terbaru / yang sudah tersinkron).
   Future<void> _deduplicateLocalServicesAndInventory(dynamic db) async {
     try {
-      final svcRows = await db.query('services', orderBy: 'last_synced_at DESC, id DESC');
+      final svcRows = await db.query('services', orderBy: 'is_active DESC, last_synced_at DESC, id DESC');
       final seenSvc = <String>{};
       for (final row in svcRows) {
         final key = '${(row['name'] ?? '').toString().trim().toLowerCase()}|${(row['unit'] ?? 'kg').toString().trim().toLowerCase()}';

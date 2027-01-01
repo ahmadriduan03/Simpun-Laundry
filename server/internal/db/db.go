@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"fmt"
+	"log"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -61,29 +62,34 @@ func Connect(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 	`)
 	_, _ = pool.Exec(pingCtx, `CREATE INDEX IF NOT EXISTS idx_commission_reports_tenant ON commission_reports(tenant_id, report_date DESC)`)
 	// Bersihkan duplikat services & inventory_items akibat seed lokal multi-cabang (idempotent, soft-delete baris lama).
-	_, _ = pool.Exec(pingCtx, `
+	// Catatan: kedua tabel memakai PRIMARY KEY `entity_uuid` (tidak ada kolom `id`).
+	if _, err := pool.Exec(pingCtx, `
 		WITH ranked AS (
-			SELECT id, ROW_NUMBER() OVER (
+			SELECT entity_uuid, ROW_NUMBER() OVER (
 				PARTITION BY tenant_id, LOWER(TRIM(name)), LOWER(TRIM(unit))
-				ORDER BY updated_at DESC, id DESC
+				ORDER BY updated_at DESC, entity_uuid DESC
 			) AS rn
 			FROM services
 			WHERE deleted_at IS NULL
 		)
 		UPDATE services SET deleted_at = NOW(), is_active = FALSE, updated_at = NOW()
-		WHERE id IN (SELECT id FROM ranked WHERE rn > 1)
-	`)
-	_, _ = pool.Exec(pingCtx, `
+		WHERE entity_uuid IN (SELECT entity_uuid FROM ranked WHERE rn > 1)
+	`); err != nil {
+		log.Printf("db dedup services warning: %v", err)
+	}
+	if _, err := pool.Exec(pingCtx, `
 		WITH ranked AS (
-			SELECT id, ROW_NUMBER() OVER (
+			SELECT entity_uuid, ROW_NUMBER() OVER (
 				PARTITION BY tenant_id, outlet_id, LOWER(TRIM(name)), LOWER(TRIM(unit))
-				ORDER BY updated_at DESC, id DESC
+				ORDER BY updated_at DESC, entity_uuid DESC
 			) AS rn
 			FROM inventory_items
 			WHERE deleted_at IS NULL
 		)
 		UPDATE inventory_items SET deleted_at = NOW(), updated_at = NOW()
-		WHERE id IN (SELECT id FROM ranked WHERE rn > 1)
-	`)
+		WHERE entity_uuid IN (SELECT entity_uuid FROM ranked WHERE rn > 1)
+	`); err != nil {
+		log.Printf("db dedup inventory_items warning: %v", err)
+	}
 	return pool, nil
 }

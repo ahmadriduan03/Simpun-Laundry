@@ -1172,7 +1172,14 @@ func (s *Server) HandleOwnerServices(w http.ResponseWriter, r *http.Request) {
 			WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal membaca services"})
 			return
 		}
-		WriteJSON(w, http.StatusOK, map[string]any{"services": list})
+		active := make([]map[string]any, 0, len(list))
+		for _, item := range list {
+			if dt, ok := item["deleted_at"].(*time.Time); ok && dt != nil {
+				continue
+			}
+			active = append(active, item)
+		}
+		WriteJSON(w, http.StatusOK, map[string]any{"services": active})
 	case http.MethodPost, http.MethodPut:
 		if !s.isTenantProActive(r.Context(), claims.TenantID) {
 			WriteJSON(w, http.StatusPaymentRequired, map[string]string{"error": "sinkronisasi layanan terpusat hanya tersedia untuk paket Pro yang masih aktif"})
@@ -1201,7 +1208,17 @@ func (s *Server) HandleOwnerServices(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if req.EntityUUID == "" {
-			req.EntityUUID, _ = auth.RandomHex(12)
+			// Cek layanan aktif dengan nama & satuan sama agar tidak menciptakan duplikat dari Web Owner.
+			var existingUUID string
+			if errMatch := s.DB.QueryRow(r.Context(), `
+				SELECT entity_uuid FROM services
+				WHERE tenant_id = $1 AND LOWER(TRIM(name)) = LOWER($2) AND LOWER(TRIM(unit)) = LOWER($3) AND deleted_at IS NULL
+				ORDER BY updated_at DESC LIMIT 1
+			`, claims.TenantID, req.Name, req.Unit).Scan(&existingUUID); errMatch == nil && existingUUID != "" {
+				req.EntityUUID = existingUUID
+			} else {
+				req.EntityUUID, _ = auth.RandomHex(12)
+			}
 		}
 		if req.DurationDays < 1 {
 			req.DurationDays = 3
