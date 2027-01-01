@@ -825,34 +825,64 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
   // Secondary purple color for Kasir role
   static const Color _kasirColor = Color(0xFF7E57C2);
 
+  Color _roleColor(UserRole role) {
+    switch (role) {
+      case UserRole.owner:
+        return AppThemeColors.primary;
+      case UserRole.kasir:
+        return _kasirColor;
+      case UserRole.cuci:
+        return const Color(0xFF0284C7);
+      case UserRole.setrika:
+        return const Color(0xFFD97706);
+      case UserRole.kurir:
+        return const Color(0xFF16A34A);
+    }
+  }
+
+  IconData _roleIcon(UserRole role) {
+    switch (role) {
+      case UserRole.owner:
+        return Icons.admin_panel_settings;
+      case UserRole.kasir:
+        return Icons.point_of_sale;
+      case UserRole.cuci:
+        return Icons.local_laundry_service;
+      case UserRole.setrika:
+        return Icons.iron;
+      case UserRole.kurir:
+        return Icons.local_shipping_outlined;
+    }
+  }
+
   Widget _buildUserAvatar(User user, {double size = 48}) {
     final isOwner = user.role == UserRole.owner;
+    final color = _roleColor(user.role);
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
         gradient: isOwner
             ? AppThemeColors.primaryGradient
-            : const LinearGradient(
+            : LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [
-                  Color(0xFF9575CD),
-                  Color(0xFF7E57C2),
+                  color.withValues(alpha: 0.78),
+                  color,
                 ],
               ),
         borderRadius: AppRadius.mdRadius,
         boxShadow: [
           BoxShadow(
-            color: (isOwner ? AppThemeColors.primary : _kasirColor)
-                .withValues(alpha: 0.3),
+            color: color.withValues(alpha: 0.3),
             blurRadius: 8,
             offset: const Offset(0, 2),
           ),
         ],
       ),
       child: Icon(
-        isOwner ? Icons.admin_panel_settings : Icons.person,
+        _roleIcon(user.role),
         color: Colors.white,
         size: size * 0.5,
       ),
@@ -860,30 +890,29 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
   }
 
   Widget _buildRoleBadge(UserRole role) {
-    final isOwner = role == UserRole.owner;
+    final color = _roleColor(role);
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.sm,
         vertical: 4,
       ),
       decoration: BoxDecoration(
-        color: (isOwner ? AppThemeColors.primary : _kasirColor)
-            .withValues(alpha: 0.1),
+        color: color.withValues(alpha: 0.12),
         borderRadius: AppRadius.smRadius,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
-            isOwner ? Icons.verified : Icons.badge_outlined,
+            role == UserRole.owner ? Icons.verified : _roleIcon(role),
             size: 12,
-            color: isOwner ? AppThemeColors.primary : _kasirColor,
+            color: color,
           ),
           const SizedBox(width: 4),
           Text(
             role.displayName,
             style: AppTypography.labelSmall.copyWith(
-              color: isOwner ? AppThemeColors.primary : _kasirColor,
+              color: color,
               fontWeight: FontWeight.w600,
             ),
           ),

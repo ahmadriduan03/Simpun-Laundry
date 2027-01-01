@@ -837,7 +837,9 @@ func (s *Server) HandleSyncPull(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	cashiers, _ := s.queryCashiers(ctx, oc.TenantID, oc.OutletID, since)
+	// Selalu kirim daftar lengkap staff/karyawan (jumlah kecil per tenant) agar perubahan role,
+	// tarif komisi, atau upgrade dari APK versi lama langsung tersinkron penuh tanpa terhalang delta timestamp.
+	cashiers, _ := s.queryCashiers(ctx, oc.TenantID, oc.OutletID, time.Unix(0, 0).UTC())
 	commReports, _ := s.queryCommissionReports(ctx, oc.TenantID, oc.OutletID, since)
 
 	WriteJSON(w, http.StatusOK, map[string]any{
