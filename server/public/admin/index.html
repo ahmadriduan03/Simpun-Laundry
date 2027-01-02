@@ -716,7 +716,7 @@
       const manual = paid.filter((p) => p.method === 'Transfer Manual' || p.method === 'manual').reduce((s, p) => s + p.amount, 0);
       const gateway = total - manual;
       return `
-        <div class="kpi-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));">
+        <div class="kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));">
           <div class="card"><div class="kpi-label">Total Pendapatan Lunas</div><div class="kpi-value text-primary">${rupiah(total)}</div></div>
           <div class="card"><div class="kpi-label">Via Transfer Manual</div><div class="kpi-value text-success">${rupiah(manual)}</div></div>
           <div class="card"><div class="kpi-label">Via Payment Gateway</div><div class="kpi-value">${rupiah(gateway)}</div></div>
@@ -863,35 +863,127 @@ Tim Simpun</textarea>
     }
 
     function renderAppVersion() {
-      const av = STATE.appVersion || { latest_version: '1.0.0', build_number: 1, download_url: STATE.email.apkDownloadUrl, changelog: '', force_update: false };
+      const av = STATE.appVersion || {
+        latest_version: '1.0.0',
+        build_number: 1,
+        download_url: STATE.email.apkDownloadUrl || '',
+        changelog: '',
+        force_update: false,
+        web_version: '1.0.0',
+        web_changelog: ''
+      };
+      const apkVer = av.latest_version || '1.0.0';
+      const buildNum = Number(av.build_number || 1);
+      const dlUrl = (av.download_url || '').trim();
+      const hasValidUrl = /^https?:\/\//i.test(dlUrl);
+      const webVer = av.web_version || '1.0.0';
+      const webNote = (av.web_changelog || '').trim();
+
       return `
-        <div class="card">
-          <div class="card-title"><span>Notifikasi Update Aplikasi (APK Eksternal)</span></div>
-          <p style="font-size:12.5px;color:var(--muted);margin-bottom:14px;">
-            Pengguna aplikasi HP yang sedang online akan menerima notifikasi update otomatis jika versi di sini lebih baru dari versi APK yang terinstal.
-          </p>
-          <div class="form-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;">
-            <div class="field"><label>Versi Terbaru (contoh: 1.1.0)</label><input id="appLatestVer" value="${escHtml(av.latest_version || '1.0.0')}" /></div>
-            <div class="field"><label>Build Number (angka naik)</label><input id="appBuildNum" type="number" min="1" value="${Number(av.build_number || 1)}" /></div>
+        <div class="kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));">
+          <div class="card">
+            <div class="kpi-label">Rilis APK Mobile Aktif</div>
+            <div class="kpi-value text-primary" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span>v${escHtml(apkVer)}</span>
+              <span class="chip ${av.force_update ? 'chip-expired' : 'chip-paid'}">${av.force_update ? 'Wajib Update' : 'Opsional'}</span>
+            </div>
+            <div class="kpi-sub">Build Number #${buildNum}</div>
           </div>
-          <div class="field"><label>Link Download APK (Google Drive / Website)</label><input id="appDownloadUrl" value="${escHtml(av.download_url || '')}" /></div>
-          <div class="field"><label>Catatan Perubahan (Changelog)</label><textarea id="appChangelog" style="min-height:130px;" placeholder="• Perbaikan bug...&#10;• Fitur baru...">${escHtml(av.changelog || '')}</textarea></div>
-          <label style="display:flex;align-items:center;gap:8px;margin:8px 0 14px;font-size:13px;font-weight:600;cursor:pointer;">
-            <input id="appForceUpdate" type="checkbox" style="width:auto;" ${av.force_update ? 'checked' : ''} />
-            Wajib Update (sembunyikan tombol "Nanti" di aplikasi)
-          </label>
-          <button class="btn btn-primary" onclick="saveAppVersion()">Simpan Info Update Aplikasi</button>
+          <div class="card">
+            <div class="kpi-label">Banner Web Dashboard Owner</div>
+            <div class="kpi-value">v${escHtml(webVer)}</div>
+            <div class="kpi-sub">${webNote ? 'Pop-up aktif untuk versi ini' : 'Belum ada catatan update web'}</div>
+          </div>
+          <div class="card">
+            <div class="kpi-label">Tautan Download APK</div>
+            <div class="kpi-value" style="font-size:15px;margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="chip ${hasValidUrl ? 'chip-paid' : 'chip-pending'}">${hasValidUrl ? 'Link Tersedia' : 'Belum Diatur'}</span>
+              ${hasValidUrl ? `<a href="${escHtml(dlUrl)}" target="_blank" rel="noopener" style="font-size:12px;color:var(--primary);text-decoration:none;font-weight:500;">Uji Tautan &rarr;</a>` : ''}
+            </div>
+            <div class="kpi-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(dlUrl || 'Isi tautan Google Drive / rilis APK')}</div>
+          </div>
         </div>
-        <div class="card" style="margin-top:14px;">
-          <div class="card-title"><span>Banner Update Terbaru Web (Dashboard Owner)</span></div>
-          <p style="font-size:12.5px;color:var(--muted);margin-bottom:12px;">
-            Gunakan bagian ini jika hanya ada pembaruan <strong>tampilan / fitur Web</strong> (tanpa perlu update APK mobile).
-          </p>
-          <div class="field"><label>Versi Web Terbaru (contoh: 1.1.0)</label><input id="webVer" value="${escHtml(av.web_version || '1.0.0')}" /></div>
-          <div class="field"><label>Catatan Update Web</label><textarea id="webChangelog" style="min-height:95px;" placeholder="• Tampilan baru menu...&#10;• Perbaikan laporan...">${escHtml(av.web_changelog || '')}</textarea></div>
-          <button class="btn btn-primary" onclick="saveAppVersion()">Simpan Banner Update Web</button>
+
+        <div class="plan-grid" style="align-items:start;">
+          <div class="card">
+            <div class="card-title">
+              <span>Update Aplikasi Mobile (APK)</span>
+              <span class="chip chip-pro">v${escHtml(apkVer)}+${buildNum}</span>
+            </div>
+            <p style="font-size:12.5px;color:var(--muted);line-height:1.5;margin-bottom:16px;">
+              Pengguna aplikasi HP yang sedang online akan otomatis mendapat pop-up pembaruan bila Build Number di sini lebih tinggi dari APK yang terpasang.
+            </p>
+            <div class="form-grid">
+              <div class="field">
+                <label for="appLatestVer">Versi Terbaru</label>
+                <input id="appLatestVer" value="${escHtml(apkVer)}" placeholder="Contoh: 1.0.10" />
+              </div>
+              <div class="field">
+                <label for="appBuildNum">Build Number</label>
+                <input id="appBuildNum" type="number" min="1" value="${buildNum}" placeholder="11" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="appDownloadUrl">Link Download APK (Google Drive / Website)</label>
+              <input id="appDownloadUrl" type="url" value="${escHtml(dlUrl)}" placeholder="https://drive.google.com/..." />
+            </div>
+            <div class="field">
+              <label for="appChangelog">Catatan Perubahan Mobile (Changelog)</label>
+              <textarea id="appChangelog" style="min-height:148px;line-height:1.55;" placeholder="- Perbaikan bug sinkronisasi...&#10;- Fitur baru...">${escHtml(av.changelog || '')}</textarea>
+            </div>
+            <label for="appForceUpdate" style="display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border-radius:8px;background:var(--surface-subtle);border:1px solid var(--border);margin:4px 0 16px;cursor:pointer;">
+              <input id="appForceUpdate" type="checkbox" style="width:16px;height:16px;margin-top:2px;flex-shrink:0;" ${av.force_update ? 'checked' : ''} />
+              <span style="display:flex;flex-direction:column;gap:2px;">
+                <span style="font-size:13px;font-weight:600;color:var(--text);">Wajib Update (Force Update)</span>
+                <span style="font-size:11.5px;color:var(--muted);line-height:1.45;">Menyembunyikan tombol "Nanti" di aplikasi HP sampai kasir/owner memperbarui APK.</span>
+              </span>
+            </label>
+            <div style="display:flex;justify-content:flex-end;">
+              <button class="btn btn-primary" type="button" onclick="saveAppVersion()">Simpan Info Update APK</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span>Banner Update Web (Dashboard Owner)</span>
+              <span class="chip chip-free">Web v${escHtml(webVer)}</span>
+            </div>
+            <p style="font-size:12.5px;color:var(--muted);line-height:1.5;margin-bottom:16px;">
+              Ditampilkan sebagai pop-up notifikasi di Dashboard Owner saat ada pembaruan fitur atau tampilan Web tanpa perlu update APK.
+            </p>
+            <div class="field">
+              <label for="webVer">Versi Web Terbaru</label>
+              <input id="webVer" value="${escHtml(webVer)}" placeholder="Contoh: 1.0.11" oninput="updateWebReleasePreview()" />
+              <span style="font-size:11px;color:var(--muted);">Naikkan nomor versi agar pop-up tampil kembali ke Owner yang sudah menutup versi sebelumnya.</span>
+            </div>
+            <div class="field">
+              <label for="webChangelog">Catatan Update Web</label>
+              <textarea id="webChangelog" style="min-height:148px;line-height:1.55;" placeholder="- Peningkatan Log Audit Aktivitas...&#10;- Perbaikan tampilan dashboard..." oninput="updateWebReleasePreview()">${escHtml(av.web_changelog || '')}</textarea>
+            </div>
+            <div style="padding:12px 14px;border-radius:8px;background:var(--surface-subtle);border:1px solid var(--border);margin-bottom:16px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+                <span style="font-size:11.5px;font-weight:600;color:var(--text-secondary);">Pratinjau Pop-up Dashboard Owner</span>
+                <span class="chip chip-pro" id="webPreviewVerChip">Versi ${escHtml(webVer)}</span>
+              </div>
+              <div id="webPreviewNote" style="font-size:12px;color:var(--text-secondary);line-height:1.55;white-space:pre-line;max-height:110px;overflow-y:auto;">${escHtml(webNote || 'Belum ada catatan update web (pop-up tidak akan tampil jika kosong).')}</div>
+            </div>
+            <div style="display:flex;justify-content:flex-end;">
+              <button class="btn btn-primary" type="button" onclick="saveAppVersion()">Simpan Banner Update Web</button>
+            </div>
+          </div>
         </div>
       `;
+    }
+
+    function updateWebReleasePreview() {
+      const vEl = document.getElementById('webVer');
+      const nEl = document.getElementById('webChangelog');
+      const chip = document.getElementById('webPreviewVerChip');
+      const note = document.getElementById('webPreviewNote');
+      if (chip && vEl) chip.textContent = 'Versi ' + (vEl.value.trim() || '1.0.0');
+      if (note && nEl) {
+        note.textContent = nEl.value.trim() || 'Belum ada catatan update web (pop-up tidak akan tampil jika kosong).';
+      }
     }
 
     // Integrasi API Go Super Admin (aktif otomatis jika token JWT tersimpan di localStorage)
@@ -1418,6 +1510,7 @@ Tim Simpun</textarea>
         }
       }
       STATE.appVersion = payload;
+      render();
       showToast(`Rilis APK v${payload.latest_version} & Web v${payload.web_version} disimpan`);
     }
 
