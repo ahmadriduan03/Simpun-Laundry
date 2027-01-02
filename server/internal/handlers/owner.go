@@ -1133,13 +1133,110 @@ func (s *Server) HandleOwnerAudit(w http.ResponseWriter, r *http.Request) {
 	if claims == nil {
 		return
 	}
-	outletFilter, _ := strconv.ParseInt(r.URL.Query().Get("outlet_id"), 10, 64)
-	rows, err := s.DB.Query(r.Context(), `
+	ctx := r.Context()
+	q := r.URL.Query()
+	outletFilter, _ := strconv.ParseInt(q.Get("outlet_id"), 10, 64)
+	actionFilter := strings.ToUpper(strings.TrimSpace(q.Get("action")))
+	userFilter := strings.ToLower(strings.TrimSpace(q.Get("username")))
+	riskFilter := strings.ToLower(strings.TrimSpace(q.Get("risk")))
+	search := strings.TrimSpace(q.Get("q"))
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	if limit <= 0 {
+		limit = 200
+	} else if limit > 500 {
+		limit = 500
+	}
+	offset, _ := strconv.Atoi(q.Get("offset"))
+	if offset < 0 {
+		offset = 0
+	}
+
+	var fromTime, toTime time.Time
+	if raw := strings.TrimSpace(q.Get("from")); raw != "" {
+		if t, err := time.Parse(time.RFC3339, raw); err == nil {
+			fromTime = t
+		} else if t, err := time.Parse("2006-01-02", raw); err == nil {
+			fromTime = t
+		}
+	}
+	if raw := strings.TrimSpace(q.Get("to")); raw != "" {
+		if t, err := time.Parse(time.RFC3339, raw); err == nil {
+			toTime = t
+		} else if t, err := time.Parse("2006-01-02", raw); err == nil {
+			toTime = t.AddDate(0, 0, 1)
+		}
+	}
+
+	// Base filter untuk ringkasan KPI (tenant + cabang + rentang tanggal).
+	baseWhere := []string{"tenant_id = $1", "($2 = 0 OR outlet_id = $2)"}
+	baseArgs := []any{claims.TenantID, outletFilter}
+	if !fromTime.IsZero() {
+		baseArgs = append(baseArgs, fromTime)
+		baseWhere = append(baseWhere, "created_at >= $"+strconv.Itoa(len(baseArgs)))
+	}
+	if !toTime.IsZero() {
+		baseArgs = append(baseArgs, toTime)
+		baseWhere = append(baseWhere, "created_at < $"+strconv.Itoa(len(baseArgs)))
+	}
+	baseSQL := strings.Join(baseWhere, " AND ")
+
+	highActions := []string{"DELETE_ORDER", "DELETE_EXPENSE", "DELETE_CUSTOMER", "DELETE_INVENTORY_ITEM", "RESET_PASSWORD", "DEACTIVATE_USER"}
+	medActions := []string{"CLOSE_SHIFT", "DEPOSIT_USAGE", "UPDATE_ORDER_LOGISTICS", "ADD_COMMISSION"}
+
+	var totalAll, highCount, deleteCount, resetPwCount int
+	sumArgs := append(append([]any{}, baseArgs...), highActions)
+	highPlaceholder := "$" + strconv.Itoa(len(sumArgs))
+	_ = s.DB.QueryRow(ctx, `
+		SELECT
+			COUNT(*),
+			COUNT(*) FILTER (WHERE UPPER(action) = ANY(`+highPlaceholder+`)),
+			COUNT(*) FILTER (WHERE UPPER(action) LIKE 'DELETE_%'),
+			COUNT(*) FILTER (WHERE UPPER(action) IN ('RESET_PASSWORD','DEACTIVATE_USER'))
+		FROM audit_logs
+		WHERE `+baseSQL, sumArgs...).Scan(&totalAll, &highCount, &deleteCount, &resetPwCount)
+
+	// Filter lanjutan untuk daftar log.
+	where := append([]string{}, baseWhere...)
+	args := append([]any{}, baseArgs...)
+	if actionFilter != "" && actionFilter != "ALL" {
+		args = append(args, actionFilter)
+		where = append(where, "UPPER(action) = $"+strconv.Itoa(len(args)))
+	}
+	if userFilter != "" && userFilter != "all" {
+		args = append(args, userFilter)
+		where = append(where, "LOWER(COALESCE(username,'')) = $"+strconv.Itoa(len(args)))
+	}
+	switch riskFilter {
+	case "high":
+		args = append(args, highActions)
+		where = append(where, "UPPER(action) = ANY($"+strconv.Itoa(len(args))+")")
+	case "medium":
+		args = append(args, medActions)
+		where = append(where, "UPPER(action) = ANY($"+strconv.Itoa(len(args))+")")
+	case "low":
+		nonLow := append(append([]string{}, highActions...), medActions...)
+		args = append(args, nonLow)
+		where = append(where, "NOT (UPPER(action) = ANY($"+strconv.Itoa(len(args))+"))")
+	}
+	if search != "" {
+		args = append(args, "%"+search+"%")
+		ph := "$" + strconv.Itoa(len(args))
+		where = append(where, "(COALESCE(details,'') ILIKE "+ph+" OR COALESCE(entity_id,'') ILIKE "+ph+" OR COALESCE(username,'') ILIKE "+ph+" OR COALESCE(action,'') ILIKE "+ph+")")
+	}
+	whereSQL := strings.Join(where, " AND ")
+
+	var filteredTotal int
+	_ = s.DB.QueryRow(ctx, `SELECT COUNT(*) FROM audit_logs WHERE `+whereSQL, args...).Scan(&filteredTotal)
+
+	listArgs := append(append([]any{}, args...), limit, offset)
+	limPh := "$" + strconv.Itoa(len(listArgs)-1)
+	offPh := "$" + strconv.Itoa(len(listArgs))
+	rows, err := s.DB.Query(ctx, `
 		SELECT entity_uuid, outlet_id, COALESCE(username,''), action, entity_type, COALESCE(entity_id,''), COALESCE(details,''), created_at
 		FROM audit_logs
-		WHERE tenant_id = $1 AND ($2 = 0 OR outlet_id = $2)
-		ORDER BY created_at DESC LIMIT 100
-	`, claims.TenantID, outletFilter)
+		WHERE `+whereSQL+`
+		ORDER BY created_at DESC
+		LIMIT `+limPh+` OFFSET `+offPh, listArgs...)
 	if err != nil {
 		WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal membaca audit log"})
 		return
@@ -1157,7 +1254,52 @@ func (s *Server) HandleOwnerAudit(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"logs": logs})
+
+	users := make([]string, 0)
+	if uRows, errU := s.DB.Query(ctx, `
+		SELECT DISTINCT LOWER(COALESCE(username,'')) FROM audit_logs
+		WHERE tenant_id = $1 AND ($2 = 0 OR outlet_id = $2) AND COALESCE(username,'') <> ''
+		ORDER BY 1 ASC LIMIT 100
+	`, claims.TenantID, outletFilter); errU == nil {
+		for uRows.Next() {
+			var u string
+			if uRows.Scan(&u) == nil && u != "" {
+				users = append(users, u)
+			}
+		}
+		uRows.Close()
+	}
+
+	actions := make([]string, 0)
+	if aRows, errA := s.DB.Query(ctx, `
+		SELECT DISTINCT UPPER(action) FROM audit_logs
+		WHERE tenant_id = $1 AND ($2 = 0 OR outlet_id = $2) AND COALESCE(action,'') <> ''
+		ORDER BY 1 ASC LIMIT 100
+	`, claims.TenantID, outletFilter); errA == nil {
+		for aRows.Next() {
+			var a string
+			if aRows.Scan(&a) == nil && a != "" {
+				actions = append(actions, a)
+			}
+		}
+		aRows.Close()
+	}
+
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"logs":     logs,
+		"total":    filteredTotal,
+		"limit":    limit,
+		"offset":   offset,
+		"has_more": offset+len(logs) < filteredTotal,
+		"summary": map[string]any{
+			"total_count":     totalAll,
+			"high_risk_count": highCount,
+			"delete_count":    deleteCount,
+			"reset_pw_count":  resetPwCount,
+		},
+		"users":   users,
+		"actions": actions,
+	})
 }
 
 func (s *Server) HandleOwnerServices(w http.ResponseWriter, r *http.Request) {

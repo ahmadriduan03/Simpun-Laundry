@@ -689,7 +689,7 @@
         } catch (_) {}
       }
     }
-    const state = { page: resolveInitialOwnerPage(), outlet: 'all', period: 'month', search: '', lastOutletKeyMsg: '', shipOutletId: 0, invoiceCheckMsg: '', invoiceCheckType: 'info', checkingInvoiceNo: '', revealedStoreKeys: {}, commMonth: new Date().toISOString().slice(0, 7), commStatus: 'all' };
+    const state = { page: resolveInitialOwnerPage(), outlet: 'all', period: 'month', search: '', lastOutletKeyMsg: '', shipOutletId: 0, invoiceCheckMsg: '', invoiceCheckType: 'info', checkingInvoiceNo: '', revealedStoreKeys: {}, commMonth: new Date().toISOString().slice(0, 7), commStatus: 'all', auditRisk: 'all', auditAction: 'all', auditUser: 'all', auditSearch: '', auditFrom: '', auditTo: '', auditLimit: 200 };
     const isLiveOwner = () => Boolean(window.simpunOwnerApi && window.simpunOwnerApi.token() && window.SIMPUN_OWNER_LIVE);
     const rupiah = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
     const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -1131,48 +1131,171 @@
       `;
     }
 
+    const AUDIT_META = {
+      DELETE_ORDER: { label: 'Hapus Order', risk: 'high' },
+      DELETE_EXPENSE: { label: 'Hapus Pengeluaran', risk: 'high' },
+      DELETE_CUSTOMER: { label: 'Hapus Pelanggan', risk: 'high' },
+      DELETE_INVENTORY_ITEM: { label: 'Hapus Bahan Baku', risk: 'high' },
+      RESET_PASSWORD: { label: 'Reset Password', risk: 'high' },
+      DEACTIVATE_USER: { label: 'Nonaktifkan User', risk: 'high' },
+      CLOSE_SHIFT: { label: 'Tutup Shift', risk: 'medium' },
+      DEPOSIT_USAGE: { label: 'Pakai Deposit', risk: 'medium' },
+      UPDATE_ORDER_LOGISTICS: { label: 'Ubah Antar-Jemput', risk: 'medium' },
+      ADD_COMMISSION: { label: 'Catat Komisi', risk: 'medium' },
+      OPEN_SHIFT: { label: 'Buka Shift', risk: 'low' },
+      CREATE_USER: { label: 'Tambah User', risk: 'low' },
+      ACTIVATE_USER: { label: 'Aktifkan User', risk: 'low' },
+      CREATE_EMPLOYEE: { label: 'Tambah Karyawan', risk: 'low' },
+      CREATE_EXPENSE: { label: 'Catat Pengeluaran', risk: 'low' },
+      CREATE_INVENTORY_ITEM: { label: 'Tambah Bahan Baku', risk: 'low' },
+      CREATE_MACHINE: { label: 'Tambah Mesin', risk: 'low' },
+      MACHINE_SERVICE: { label: 'Servis Mesin', risk: 'low' },
+      CREATE_B2B_INVOICE: { label: 'Buat Invoice B2B', risk: 'low' },
+      B2B_INVOICE_PAID: { label: 'Invoice B2B Lunas', risk: 'low' }
+    };
+    const auditMeta = (action) => {
+      const code = String(action || '').toUpperCase();
+      return AUDIT_META[code] || { label: code || '-', risk: code.startsWith('DELETE_') ? 'high' : 'low' };
+    };
+    const formatLocalDateTime = (iso) => {
+      if (!iso) return '-';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return String(iso).slice(0, 16).replace('T', ' ');
+      return d.toLocaleString('id-ID', {
+        day: '2-digit', month: 'short', year: 'numeric',
+        hour: '2-digit', minute: '2-digit'
+      });
+    };
+    const auditCsvCell = (v) => {
+      let s = String(v ?? '').replace(/\r?\n/g, ' ');
+      if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+      return '"' + s.replace(/"/g, '""') + '"';
+    };
+
     function renderAudit() {
-      const liveLogs = window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.audit && Array.isArray(window.SIMPUN_OWNER_LIVE.audit.logs)
-        ? window.SIMPUN_OWNER_LIVE.audit.logs
-        : null;
-      const list = liveLogs
+      const liveAudit = (window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.audit) || null;
+      const liveLogs = liveAudit && Array.isArray(liveAudit.logs) ? liveAudit.logs : null;
+      const rawList = liveLogs
         ? liveLogs.map((a) => ({
-            time: a.created_at ? String(a.created_at).slice(0, 16).replace('T', ' ') : '-',
+            time: formatLocalDateTime(a.created_at),
+            rawTime: a.created_at || '',
             outlet: liveOutletNameById(a.outlet_id),
             user: a.username || 'system',
-            action: a.action || '-',
+            action: String(a.action || '-').toUpperCase(),
+            entityType: a.entity_type || '',
+            entityId: a.entity_id || '',
             detail: a.details || '-'
           }))
         : DATA.audit.filter((a) => matchOutlet(a.outlet)).map((a) => ({
             time: a.time,
+            rawTime: a.time,
             outlet: outletName(a.outlet),
             user: a.user,
-            action: a.action,
+            action: String(a.action || '-').toUpperCase(),
+            entityType: '',
+            entityId: '',
             detail: a.detail
           }));
+
+      const sum = (liveAudit && liveAudit.summary) || {
+        total_count: rawList.length,
+        high_risk_count: rawList.filter((x) => auditMeta(x.action).risk === 'high').length,
+        delete_count: rawList.filter((x) => x.action.startsWith('DELETE_')).length,
+        reset_pw_count: rawList.filter((x) => x.action === 'RESET_PASSWORD' || x.action === 'DEACTIVATE_USER').length
+      };
+      const totalFiltered = liveAudit && typeof liveAudit.total === 'number' ? liveAudit.total : rawList.length;
+      const hasMore = Boolean(liveAudit && liveAudit.has_more);
+      const userOpts = liveAudit && Array.isArray(liveAudit.users) ? liveAudit.users : [...new Set(rawList.map((x) => x.user))];
+      const actionOpts = liveAudit && Array.isArray(liveAudit.actions) ? liveAudit.actions : [...new Set(rawList.map((x) => x.action))];
+      const riskChip = (risk, label) => {
+        const cls = risk === 'high' ? 'chip-danger' : (risk === 'medium' ? 'chip-pending' : 'chip-process');
+        return `<span class="chip ${cls}">${escHtml(label)}</span>`;
+      };
+      const riskLabel = (risk) => risk === 'high' ? 'Tinggi' : (risk === 'medium' ? 'Sedang' : 'Normal');
+
       return `
+        <div class="kpi-grid">
+          <div class="card">
+            <div class="kpi-label">Aksi Risiko Tinggi</div>
+            <div class="kpi-value" style="color:var(--danger);">${Number(sum.high_risk_count || 0)}</div>
+            <div class="kpi-sub">Perlu dicek Owner</div>
+          </div>
+          <div class="card">
+            <div class="kpi-label">Hapus Order / Data</div>
+            <div class="kpi-value" style="color:var(--danger);">${Number(sum.delete_count || 0)}</div>
+            <div class="kpi-sub">Aksi DELETE_*</div>
+          </div>
+          <div class="card">
+            <div class="kpi-label">Reset Password / Nonaktif</div>
+            <div class="kpi-value text-warning">${Number(sum.reset_pw_count || 0)}</div>
+            <div class="kpi-sub">Perubahan akses akun</div>
+          </div>
+          <div class="card">
+            <div class="kpi-label">Total Log (Periode)</div>
+            <div class="kpi-value">${Number(sum.total_count || 0)}</div>
+            <div class="kpi-sub">Tampil ${rawList.length} dari ${totalFiltered}</div>
+          </div>
+        </div>
         <div class="card">
-          <div class="card-title">Log Audit Aktivitas (Anti-Fraud)</div>
+          <div class="card-title">
+            <span>Log Audit Aktivitas (Anti-Fraud)</span>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn btn-sm" type="button" onclick="resetAuditFilters()">Reset Filter</button>
+              <button class="btn btn-primary btn-sm" type="button" onclick="exportAuditCsv()">Export CSV</button>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px;">
+            <select id="auditRiskFilter" style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:12.5px;background:#fff;">
+              <option value="all" ${state.auditRisk === 'all' ? 'selected' : ''}>Semua Risiko</option>
+              <option value="high" ${state.auditRisk === 'high' ? 'selected' : ''}>Risiko Tinggi</option>
+              <option value="medium" ${state.auditRisk === 'medium' ? 'selected' : ''}>Risiko Sedang</option>
+              <option value="low" ${state.auditRisk === 'low' ? 'selected' : ''}>Normal</option>
+            </select>
+            <select id="auditUserFilter" style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:12.5px;background:#fff;">
+              <option value="all" ${state.auditUser === 'all' ? 'selected' : ''}>Semua User</option>
+              ${userOpts.map((u) => `<option value="${escHtml(u)}" ${state.auditUser === u ? 'selected' : ''}>@${escHtml(u)}</option>`).join('')}
+            </select>
+            <select id="auditActionFilter" style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:12.5px;background:#fff;">
+              <option value="all" ${state.auditAction === 'all' ? 'selected' : ''}>Semua Aksi</option>
+              ${actionOpts.map((act) => `<option value="${escHtml(act)}" ${state.auditAction === act ? 'selected' : ''}>${escHtml(auditMeta(act).label)}</option>`).join('')}
+            </select>
+            <input type="date" id="auditFromFilter" value="${escHtml(state.auditFrom)}" title="Dari tanggal" style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:12.5px;" />
+            <input type="date" id="auditToFilter" value="${escHtml(state.auditTo)}" title="Sampai tanggal" style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:12.5px;" />
+            <input type="text" id="auditSearchInput" value="${escHtml(state.auditSearch)}" placeholder="Cari invoice / detail..." onkeydown="if(event.key==='Enter')applyAuditFilters()" style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:12.5px;" />
+            <button class="btn btn-primary btn-sm" type="button" onclick="applyAuditFilters()" style="height:36px;">Terapkan</button>
+          </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Waktu</th><th>Cabang</th><th>User</th><th>Aksi</th><th>Detail</th></tr></thead>
+              <thead><tr><th>Waktu (Lokal)</th><th>Cabang</th><th>User</th><th>Risiko</th><th>Aksi</th><th>Objek</th><th>Detail</th></tr></thead>
               <tbody>
-                ${list.length === 0
-                  ? '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:20px;">Belum ada log audit tersinkron.</td></tr>'
-                  : list.map((a) => `
-                    <tr>
-                      <td>${escHtml(a.time)}</td>
-                      <td>${escHtml(a.outlet)}</td>
-                      <td>@${escHtml(a.user)}</td>
-                      <td><span class="chip chip-process">${escHtml(a.action)}</span></td>
-                      <td>${escHtml(a.detail)}</td>
-                    </tr>
-                  `).join('')}
+                ${rawList.length === 0
+                  ? '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:20px;">Tidak ada log audit yang cocok dengan filter.</td></tr>'
+                  : rawList.map((a) => {
+                      const m = auditMeta(a.action);
+                      const objText = [a.entityType, a.entityId].filter(Boolean).join(' #') || '-';
+                      return `
+                        <tr>
+                          <td style="white-space:nowrap;">${escHtml(a.time)}</td>
+                          <td>${escHtml(a.outlet)}</td>
+                          <td>@${escHtml(a.user)}</td>
+                          <td>${riskChip(m.risk, riskLabel(m.risk))}</td>
+                          <td>
+                            ${riskChip(m.risk, m.label)}
+                            <div style="font-size:10.5px;color:var(--muted);margin-top:2px;">${escHtml(a.action)}</div>
+                          </td>
+                          <td style="font-size:12px;color:var(--muted);">${escHtml(objText)}</td>
+                          <td>${escHtml(a.detail)}</td>
+                        </tr>
+                      `;
+                    }).join('')}
               </tbody>
             </table>
           </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:12px;color:var(--muted);flex-wrap:wrap;gap:8px;">
+            <span>Menampilkan ${rawList.length} dari ${totalFiltered} log</span>
+            ${hasMore ? `<button class="btn btn-sm" type="button" onclick="loadMoreAuditLogs()">Muat Lebih Banyak</button>` : ''}
+          </div>
         </div>
-
       `;
     }
 
@@ -2050,7 +2173,15 @@
           window.simpunOwnerApi.finance(oid, state.period),
           window.simpunOwnerApi.customers(oid),
           window.simpunOwnerApi.inventory(oid),
-          window.simpunOwnerApi.audit(oid),
+          window.simpunOwnerApi.audit(oid, {
+            risk: state.auditRisk,
+            username: state.auditUser,
+            action: state.auditAction,
+            from: state.auditFrom,
+            to: state.auditTo,
+            q: state.auditSearch,
+            limit: state.auditLimit
+          }),
           window.simpunOwnerApi.commissions(oid, state.commMonth, state.commStatus)
         ]);
         if (summary) window.SIMPUN_OWNER_LIVE.summary = summary;
@@ -2150,7 +2281,20 @@
       inventory: (outletId) => window.simpunOwnerApi.request('/api/v1/owner/inventory' + (outletId ? `?outlet_id=${encodeURIComponent(outletId)}` : '')),
       branding: () => window.simpunOwnerApi.request('/api/v1/owner/branding'),
       outlets: () => window.simpunOwnerApi.request('/api/v1/owner/outlets'),
-      audit: (outletId) => window.simpunOwnerApi.request('/api/v1/owner/audit' + (outletId ? `?outlet_id=${encodeURIComponent(outletId)}` : '')),
+      audit: (outletId, opts = {}) => {
+        const params = new URLSearchParams();
+        if (outletId) params.set('outlet_id', outletId);
+        if (opts.risk && opts.risk !== 'all') params.set('risk', opts.risk);
+        if (opts.username && opts.username !== 'all') params.set('username', opts.username);
+        if (opts.action && opts.action !== 'all') params.set('action', opts.action);
+        if (opts.from) params.set('from', opts.from);
+        if (opts.to) params.set('to', opts.to);
+        if (opts.q) params.set('q', opts.q);
+        if (opts.limit) params.set('limit', String(opts.limit));
+        if (opts.offset) params.set('offset', String(opts.offset));
+        const qs = params.toString();
+        return window.simpunOwnerApi.request('/api/v1/owner/audit' + (qs ? '?' + qs : ''));
+      },
       services: () => window.simpunOwnerApi.request('/api/v1/owner/services'),
       vouchers: () => window.simpunOwnerApi.request('/api/v1/owner/vouchers'),
       subscription: () => window.simpunOwnerApi.request('/api/v1/owner/subscription'),
@@ -3008,6 +3152,92 @@
         updateLiveSidebarChrome();
       }
       render();
+    }
+
+    async function applyAuditFilters(resetLimit = true) {
+      const rEl = document.getElementById('auditRiskFilter');
+      const uEl = document.getElementById('auditUserFilter');
+      const aEl = document.getElementById('auditActionFilter');
+      const fEl = document.getElementById('auditFromFilter');
+      const tEl = document.getElementById('auditToFilter');
+      const qEl = document.getElementById('auditSearchInput');
+      if (rEl) state.auditRisk = rEl.value;
+      if (uEl) state.auditUser = uEl.value;
+      if (aEl) state.auditAction = aEl.value;
+      if (fEl) state.auditFrom = fEl.value;
+      if (tEl) state.auditTo = tEl.value;
+      if (qEl) state.auditSearch = qEl.value.trim();
+      if (resetLimit) state.auditLimit = 200;
+      if (window.simpunOwnerApi.token() && window.SIMPUN_OWNER_LIVE) {
+        const oid = state.outlet === 'all' ? '' : state.outlet;
+        const fresh = await window.simpunOwnerApi.audit(oid, {
+          risk: state.auditRisk,
+          username: state.auditUser,
+          action: state.auditAction,
+          from: state.auditFrom,
+          to: state.auditTo,
+          q: state.auditSearch,
+          limit: state.auditLimit
+        });
+        if (fresh) window.SIMPUN_OWNER_LIVE.audit = fresh;
+      }
+      render();
+    }
+
+    async function resetAuditFilters() {
+      state.auditRisk = 'all';
+      state.auditUser = 'all';
+      state.auditAction = 'all';
+      state.auditFrom = '';
+      state.auditTo = '';
+      state.auditSearch = '';
+      state.auditLimit = 200;
+      if (window.simpunOwnerApi.token() && window.SIMPUN_OWNER_LIVE) {
+        const oid = state.outlet === 'all' ? '' : state.outlet;
+        const fresh = await window.simpunOwnerApi.audit(oid, { limit: state.auditLimit });
+        if (fresh) window.SIMPUN_OWNER_LIVE.audit = fresh;
+      }
+      render();
+    }
+
+    async function loadMoreAuditLogs() {
+      state.auditLimit = Math.min(500, (state.auditLimit || 200) + 200);
+      await applyAuditFilters(false);
+    }
+
+    function exportAuditCsv() {
+      const liveLogs = (window.SIMPUN_OWNER_LIVE && window.SIMPUN_OWNER_LIVE.audit && Array.isArray(window.SIMPUN_OWNER_LIVE.audit.logs))
+        ? window.SIMPUN_OWNER_LIVE.audit.logs
+        : [];
+      if (liveLogs.length === 0) {
+        alert('Tidak ada log audit untuk diekspor.');
+        return;
+      }
+      const rows = [['Waktu (Lokal)', 'Cabang', 'User', 'Risiko', 'Kode Aksi', 'Nama Aksi', 'Tipe Objek', 'ID Objek', 'Detail']];
+      for (const a of liveLogs) {
+        const m = auditMeta(a.action);
+        rows.push([
+          formatLocalDateTime(a.created_at),
+          liveOutletNameById(a.outlet_id),
+          '@' + (a.username || 'system'),
+          m.risk === 'high' ? 'Tinggi' : (m.risk === 'medium' ? 'Sedang' : 'Normal'),
+          String(a.action || ''),
+          m.label,
+          String(a.entity_type || ''),
+          String(a.entity_id || ''),
+          String(a.details || '')
+        ]);
+      }
+      const csv = '\uFEFF' + rows.map((r) => r.map(auditCsvCell).join(',')).join('\r\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `log-audit-simpun-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
     }
 
     async function setCommissionStatus(uuid, status) {
