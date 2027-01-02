@@ -797,56 +797,140 @@
 
     function renderEmail() {
       const s = STATE.email;
+      const activeTab = STATE.emailTab || 'pro';
+      const apkUrl = (s.apkDownloadUrl || '').trim();
+      const hasValidApk = /^https?:\/\//i.test(apkUrl);
+      const tabBtnStyle = (key) => activeTab === key
+        ? 'background:var(--primary);color:#fff;border-color:var(--primary);'
+        : '';
+
       return `
-        <div class="card">
-          <div class="card-title">
-            <span>Konfigurasi Brevo API</span>
-            <span class="chip chip-pro">HTTP API v3</span>
-          </div>
-          <div class="form-grid">
-            <div class="field"><label>Base URL Brevo API</label><input id="emailBaseUrl" value="${escHtml(s.baseUrl)}" /></div>
-            <div class="field">
-              <label>API Key Brevo ${s.hasApiKey ? '<span class="chip chip-paid" style="margin-left:6px;font-size:10px;">Tersimpan</span>' : '<span class="chip chip-pending" style="margin-left:6px;font-size:10px;">Belum diatur</span>'}</label>
-              <input id="emailApiKey" type="password" value="${escHtml(s.apiKey)}" placeholder="${s.hasApiKey ? 'Sudah tersimpan (kosongkan jika tidak ganti)' : 'xkeysib-...'}" autocomplete="new-password" />
+        <div class="kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));">
+          <div class="card">
+            <div class="kpi-label">Status Brevo API</div>
+            <div class="kpi-value" style="font-size:16px;margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="chip ${s.hasApiKey ? 'chip-paid' : 'chip-pending'}">${s.hasApiKey ? 'API Key Tersimpan' : 'Belum Diatur'}</span>
+              <span class="chip chip-pro">HTTP v3</span>
             </div>
-            <div class="field"><label>Email Pengirim Terverifikasi</label><input id="emailSender" value="${escHtml(s.senderEmail)}" /></div>
-            <div class="field"><label>Nama Pengirim</label><input id="emailSenderName" value="${escHtml(s.senderName)}" /></div>
+            <div class="kpi-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(s.baseUrl || 'https://api.brevo.com/v3')}</div>
           </div>
-          <div class="field" style="margin-bottom:16px;">
-            <label>Link Download APK (Google Drive / Play Store)</label>
-            <input id="emailApkUrl" value="${escHtml(s.apkDownloadUrl)}" />
+          <div class="card">
+            <div class="kpi-label">Pengirim Terverifikasi</div>
+            <div class="kpi-value" style="font-size:16px;margin-top:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(s.senderName || 'Simpun')}</div>
+            <div class="kpi-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(s.senderEmail || 'Belum diisi')}</div>
           </div>
-          <div style="padding:12px 14px;border-radius:8px;background:var(--surface-subtle);border:1px solid var(--border);font-size:12px;color:var(--text-secondary);line-height:1.5;">
-            <strong style="color:var(--text);">Aturan kirim otomatis (3 kondisi):</strong><br />
-            (1) <strong>Daftar Paket Free</strong> — langsung dikirim saat owner mendaftar di web.<br />
-            (2) <strong>Pembayaran Paket Pro (<code>paid</code>)</strong> — dikirim setelah webhook <code>doit.id</code> valid / konfirmasi manual.<br />
-            (3) <strong>Lupa / Reset Password</strong> — tautan token sekali pakai berlaku 30 menit.
+          <div class="card">
+            <div class="kpi-label">Link Download APK di Email</div>
+            <div class="kpi-value" style="font-size:15px;margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="chip ${hasValidApk ? 'chip-paid' : 'chip-pending'}">${hasValidApk ? 'Link Tersedia' : 'Belum Diatur'}</span>
+              ${hasValidApk ? `<a href="${escHtml(apkUrl)}" target="_blank" rel="noopener" style="font-size:12px;color:var(--primary);text-decoration:none;font-weight:500;">Uji Tautan &rarr;</a>` : ''}
+            </div>
+            <div class="kpi-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(apkUrl || 'Isi tautan Google Drive / Play Store')}</div>
+          </div>
+        </div>
+
+        <div class="grid-2" style="align-items:start;">
+          <div class="card">
+            <div class="card-title">
+              <span>Konfigurasi Brevo API</span>
+              <span class="chip chip-pro">HTTP API v3</span>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="emailBaseUrl">Base URL Brevo API</label>
+                <input id="emailBaseUrl" value="${escHtml(s.baseUrl)}" placeholder="https://api.brevo.com/v3" />
+              </div>
+              <div class="field">
+                <label for="emailApiKey">API Key Brevo ${s.hasApiKey ? '<span class="chip chip-paid" style="margin-left:6px;font-size:10px;">Tersimpan</span>' : '<span class="chip chip-pending" style="margin-left:6px;font-size:10px;">Belum diatur</span>'}</label>
+                <input id="emailApiKey" type="password" value="${escHtml(s.apiKey)}" placeholder="${s.hasApiKey ? 'Sudah tersimpan (kosongkan jika tidak ganti)' : 'xkeysib-...'}" autocomplete="new-password" />
+              </div>
+              <div class="field">
+                <label for="emailSender">Email Pengirim Terverifikasi</label>
+                <input id="emailSender" type="email" value="${escHtml(s.senderEmail)}" placeholder="noreply@domain.com" />
+              </div>
+              <div class="field">
+                <label for="emailSenderName">Nama Pengirim</label>
+                <input id="emailSenderName" value="${escHtml(s.senderName)}" placeholder="Simpun Laundry" />
+              </div>
+            </div>
+            <div class="field" style="margin-bottom:16px;">
+              <label for="emailApkUrl">Link Download APK (Google Drive / Play Store)</label>
+              <input id="emailApkUrl" type="url" value="${escHtml(s.apkDownloadUrl)}" placeholder="https://drive.google.com/..." />
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;border-top:1px solid var(--border);margin-top:4px;padding-top:14px;">
+              <button class="btn" type="button" onclick="sendTestEmail()">Kirim Test Email</button>
+              <button class="btn btn-primary" type="button" onclick="saveEmail()">Simpan Konfigurasi</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span>Alur Kirim Otomatis</span>
+              <span class="chip chip-free">3 Kondisi</span>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <div style="padding:11px 13px;border-radius:8px;background:var(--surface-subtle);border:1px solid var(--border);">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
+                  <strong style="font-size:12.5px;color:var(--text);">1. Daftar Paket Free</strong>
+                  <span class="chip chip-free">Otomatis</span>
+                </div>
+                <div style="font-size:12px;color:var(--text-secondary);line-height:1.45;">Langsung dikirim saat pengusaha mendaftar mandiri paket Free di web (memuat Store Key &amp; link APK).</div>
+              </div>
+              <div style="padding:11px 13px;border-radius:8px;background:var(--surface-subtle);border:1px solid var(--border);">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
+                  <strong style="font-size:12.5px;color:var(--text);">2. Pembayaran Paket Pro</strong>
+                  <span class="chip chip-paid">Saat Paid</span>
+                </div>
+                <div style="font-size:12px;color:var(--text-secondary);line-height:1.45;">Dikirim setelah webhook <code>doit.id</code> valid, cek pembayaran lunas, atau konfirmasi manual oleh Super Admin.</div>
+              </div>
+              <div style="padding:11px 13px;border-radius:8px;background:var(--surface-subtle);border:1px solid var(--border);">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
+                  <strong style="font-size:12.5px;color:var(--text);">3. Lupa / Reset Password</strong>
+                  <span class="chip chip-pending">30 Menit</span>
+                </div>
+                <div style="font-size:12px;color:var(--text-secondary);line-height:1.45;">Tautan token sekali pakai yang otomatis kedaluwarsa dalam 30 menit.</div>
+              </div>
+            </div>
+            <p style="font-size:11.5px;color:var(--muted);line-height:1.5;margin-top:12px;">
+              <strong>Tips Uji Coba:</strong> Pastikan alamat <em>Email Pengirim</em> sudah berstatus <strong>Verified</strong> di dashboard Brevo sebelum menekan <strong>Kirim Test Email</strong>.
+            </p>
           </div>
         </div>
 
         <div class="card">
           <div class="card-title">
             <span>Template Email Transaksional</span>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button class="btn" type="button" onclick="sendTestEmail()">Kirim Test Email</button>
-              <button class="btn btn-primary" type="button" onclick="saveEmail()">Simpan Konfigurasi</button>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn" type="button" id="emailTabBtn_pro" style="${tabBtnStyle('pro')}" onclick="switchEmailTemplateTab('pro')">Aktivasi Pro (Paid)</button>
+              <button class="btn" type="button" id="emailTabBtn_free" style="${tabBtnStyle('free')}" onclick="switchEmailTemplateTab('free')">Aktivasi Free</button>
+              <button class="btn" type="button" id="emailTabBtn_reset" style="${tabBtnStyle('reset')}" onclick="switchEmailTemplateTab('reset')">Reset Password</button>
             </div>
           </div>
-          <div class="form-grid" style="align-items:start;">
+
+          <div id="emailTabPane_pro" style="display:${activeTab === 'pro' ? 'block' : 'none'};">
             <div class="field" style="margin-bottom:0;">
-              <label>Template Pembelian &amp; Aktivasi Pro (Saat Paid)</label>
-              <textarea id="emailTemplate" style="min-height:280px;font-family:monospace;font-size:12px;line-height:1.55;">${escHtml(s.template)}</textarea>
-              <span style="font-size:11px;color:var(--muted);">Variabel: <code>{tenant_id}</code>, <code>{outlet_id}</code>, <code>{link_jemput_usaha}</code>, <code>{link_jemput_cabang}</code>, <code>{store_key}</code></span>
-            </div>
-            <div class="field" style="margin-bottom:0;">
-              <label>Template Aktivasi Paket Free (Saat Daftar Web)</label>
-              <textarea id="emailFreeTemplate" style="min-height:280px;font-family:monospace;font-size:12px;line-height:1.55;">${escHtml(s.freeTemplate)}</textarea>
-              <span style="font-size:11px;color:var(--muted);">Variabel: <code>{nama_owner}</code>, <code>{tenant_id}</code>, <code>{outlet_id}</code>, <code>{store_key}</code>, <code>{link_download_apk}</code></span>
+              <label for="emailTemplate">Template Pembelian &amp; Aktivasi Pro (Saat Paid)</label>
+              <textarea id="emailTemplate" style="min-height:240px;font-family:monospace;font-size:12px;line-height:1.6;">${escHtml(s.template)}</textarea>
+              <div style="font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.6;">
+                Variabel: <code>{tenant_id}</code> <code>{outlet_id}</code> <code>{store_key}</code> <code>{link_jemput_usaha}</code> <code>{link_jemput_cabang}</code>
+              </div>
             </div>
           </div>
-          <div class="field" style="margin-top:16px;margin-bottom:0;">
-            <label>Template Lupa / Reset Password (Berlaku 30 Menit)</label>
-            <textarea id="emailResetTemplate" style="min-height:150px;font-family:monospace;font-size:12px;line-height:1.55;">Halo {nama_owner},
+
+          <div id="emailTabPane_free" style="display:${activeTab === 'free' ? 'block' : 'none'};">
+            <div class="field" style="margin-bottom:0;">
+              <label for="emailFreeTemplate">Template Aktivasi Paket Free (Saat Daftar Web)</label>
+              <textarea id="emailFreeTemplate" style="min-height:240px;font-family:monospace;font-size:12px;line-height:1.6;">${escHtml(s.freeTemplate)}</textarea>
+              <div style="font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.6;">
+                Variabel: <code>{nama_owner}</code> <code>{tenant_id}</code> <code>{outlet_id}</code> <code>{store_key}</code> <code>{link_download_apk}</code>
+              </div>
+            </div>
+          </div>
+
+          <div id="emailTabPane_reset" style="display:${activeTab === 'reset' ? 'block' : 'none'};">
+            <div class="field" style="margin-bottom:0;">
+              <label for="emailResetTemplate">Template Lupa / Reset Password (Berlaku 30 Menit)</label>
+              <textarea id="emailResetTemplate" style="min-height:200px;font-family:monospace;font-size:12px;line-height:1.6;">Halo {nama_owner},
 
 Kami menerima permintaan reset password akun Simpun Anda.
 Klik tautan berikut (berlaku 30 menit, sekali pakai):
@@ -856,10 +940,27 @@ Jika Anda tidak merasa meminta reset password, abaikan email ini.
 
 Salam,
 Tim Simpun</textarea>
-            <span style="font-size:11px;color:var(--muted);">Variabel: <code>{nama_owner}</code>, <code>{reset_url}</code></span>
+              <div style="font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.6;">
+                Variabel: <code>{nama_owner}</code> <code>{reset_url}</code>
+              </div>
+            </div>
           </div>
         </div>
       `;
+    }
+
+    function switchEmailTemplateTab(tabKey) {
+      STATE.emailTab = tabKey;
+      ['pro', 'free', 'reset'].forEach((k) => {
+        const pane = document.getElementById('emailTabPane_' + k);
+        const btn = document.getElementById('emailTabBtn_' + k);
+        if (pane) pane.style.display = k === tabKey ? 'block' : 'none';
+        if (btn) {
+          btn.style.background = k === tabKey ? 'var(--primary)' : '';
+          btn.style.color = k === tabKey ? '#fff' : '';
+          btn.style.borderColor = k === tabKey ? 'var(--primary)' : '';
+        }
+      });
     }
 
     function renderAppVersion() {
@@ -1540,6 +1641,8 @@ Tim Simpun</textarea>
       STATE.email.senderName = payload.brevo_sender_name;
       STATE.email.apkDownloadUrl = payload.apk_download_url;
       STATE.email.template = document.getElementById('emailTemplate').value;
+      const freeTplEl = document.getElementById('emailFreeTemplate');
+      if (freeTplEl) STATE.email.freeTemplate = freeTplEl.value;
       render();
       showToast('Konfigurasi Brevo API disimpan');
     }
